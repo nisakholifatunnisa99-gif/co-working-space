@@ -153,7 +153,7 @@
             {{-- ================= SECTION 4: QUOTE BANNER ================= --}}
             <div class="reveal mt-10 rounded-3xl bg-[#1B3800] px-7 py-10 sm:px-12 sm:py-12 shadow-xl">
                 <blockquote class="font-sans text-xl sm:text-2xl lg:text-[28px] font-bold text-white leading-[1.35] max-w-4xl">
-                    &ldquo;Kami menghadirkan lebih dari sekadar ruang. Kami menciptakan tempat di mana ide tumbuh, koneksi terjalin, dan setiap momen memiliki arti.&rdquo;
+                    &ldquo;Kami lebih dari menyediakan ruang. Kami menciptakan tempat di mana ide tumbuh, koneksi terjalin, dan setiap momen memiliki arti.&rdquo;
                 </blockquote>
             </div>
 
