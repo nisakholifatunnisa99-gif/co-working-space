@@ -109,9 +109,9 @@
                 src="{{ asset('images/hero-cafe.jpg') }}"
                 onerror="this.src='https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1600&q=80'"
                 alt="Pangrango Space Cafe"
-                class="w-full h-full object-cover blur-[2px] scale-105"
+                class="w-full h-full scale-105"
             >
-            <div class="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/35"></div>
+            <div class="absolute inset-0 bg-gradient-to-r from-black/75 via-black/65 to-black/45"></div>
         </div>
 
         <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full">

@@ -135,9 +135,9 @@
             <img
                 src="{{ asset('images/share.jpg') }}"
                 alt="FAQ Pangrango Space"
-                class="w-full h-full object-cover blur-[2px] scale-105 opacity-45"
+                class="w-full h-full object-cover blur-[2px] scale-105 opacity-55"
             >
-            <div class="absolute inset-0 bg-gradient-to-b from-[#1B3800]/75 via-[#1B3800]/65 to-[#1B3800]/80"></div>
+            <div class="absolute inset-0 bg-gradient-to-b from-[#1B3800]/75 via-[#1B3800]/35 to-[#1B3800]/50"></div>
         </div>
 
         <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center animate-fade-up">
