@@ -385,7 +385,20 @@
                 </div>
 
                 {{-- Kolom Kanan: Info & Pilihan Varian --}}
-                <div class="lg:col-span-6 animate-fade-up">
+                <div
+                    x-data="{
+                        serving: @js($servings[0]['label'] ?? ''),
+                        size: @js($sizes[0]['label'] ?? 'Reguler'),
+                        price: @js((int) $initialPrice),
+                        orderedText: '',
+                        formatRupiah(n) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+                        orderNow() {
+                            const varian = [this.serving, this.size].filter(Boolean).join(' • ');
+                            this.orderedText = `${@js($menu->name)} (${varian}) — ${this.formatRupiah(this.price)} siap dipesan.`;
+                        }
+                    }"
+                    class="lg:col-span-6 animate-fade-up"
+                >
                     {{-- Badge Kategori --}}
                     <span class="inline-block px-4 py-1.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans font-bold text-xs tracking-wider uppercase">
                         {{ $menu->category }}
@@ -398,7 +411,7 @@
 
                     {{-- Harga Dinamis + Keterangan Pajak --}}
                     <div class="mt-3 flex flex-wrap items-baseline gap-3">
-                        <p id="detail-price" class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
+                        <p x-text="formatRupiah(price)" class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
                             Rp {{ number_format((int) $initialPrice, 0, ',', '.') }}
                         </p>
                         <span class="font-body text-xs text-slate-500">
@@ -440,20 +453,21 @@
                                 <label class="block text-xs font-bold text-[#1B3800] mb-2.5">
                                     Pilihan Penyajian
                                 </label>
-                                <div class="grid grid-cols-2 gap-3" id="serving-options">
-                                    @foreach ($servings as $index => $serving)
+                                <div class="grid grid-cols-2 gap-3">
+                                    @foreach ($servings as $serving)
                                         <button
                                             type="button"
-                                            data-serving="{{ $serving['label'] }}"
-                                            class="serving-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border text-xs sm:text-sm transition-all duration-200 cursor-pointer active:scale-95 {{ $index === 0 ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold' : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]' }}"
+                                            @click="serving = @js($serving['label'])"
+                                            :class="serving === @js($serving['label'])
+                                                ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold'
+                                                : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]'"
+                                            class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border text-xs sm:text-sm transition-all duration-200 cursor-pointer active:scale-95"
                                         >
                                             @if ($serving['key'] === 'iced')
-                                                {{-- Ikon Es / Dingin --}}
                                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20m10-10H2m15.07-5.07-10.14 10.14m0-10.14 10.14 10.14"/>
                                                 </svg>
                                             @else
-                                                {{-- Ikon Panas / Cangkir --}}
                                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4ZM6 2v2m4-2v2m4-2v2"/>
                                                 </svg>
@@ -470,13 +484,15 @@
                             <label class="block text-xs font-bold text-[#1B3800] mb-2.5">
                                 Ukuran Tersedia
                             </label>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="size-options">
-                                @foreach ($sizes as $index => $size)
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                @foreach ($sizes as $size)
                                     <button
                                         type="button"
-                                        data-size="{{ $size['label'] }}"
-                                        data-price="{{ $size['price'] }}"
-                                        class="size-btn flex items-center justify-between gap-2 py-2.5 px-4 rounded-full border text-xs transition-all duration-200 cursor-pointer active:scale-95 {{ $index === 0 ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold' : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]' }}"
+                                        @click="size = @js($size['label']); price = {{ (int) $size['price'] }}"
+                                        :class="size === @js($size['label'])
+                                            ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold'
+                                            : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]'"
+                                        class="flex items-center justify-between gap-2 py-2.5 px-4 rounded-full border text-xs transition-all duration-200 cursor-pointer active:scale-95"
                                     >
                                         <span>{{ $size['label'] }}</span>
                                         <span class="font-bold">Rp {{ number_format((int) $size['price'], 0, ',', '.') }}</span>
@@ -487,18 +503,18 @@
                     </div>
 
                     @auth
-    <button
-        id="btn-order-now"
-        type="button"
-        data-menu-name="{{ $menu->name }}"
-        class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
-    >
-        <svg class="w-4 h-4 text-[#94DD22]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/>
-        </svg>
-        <span>Pesan Sekarang</span>
-    </button>
-@else
+                        <button
+                            @click="orderNow()"
+                            type="button"
+                            class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
+                        >
+                            <svg class="w-4 h-4 text-[#94DD22]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/>
+                            </svg>
+                            <span>Pesan Sekarang</span>
+                        </button>
+                        <div x-cloak x-show="orderedText" x-transition class="mt-3 p-3 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]" x-text="orderedText"></div>
+                    @else
     <a
         href="{{ route('register') }}"
         class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95"
@@ -572,74 +588,3 @@
         </div>
     </section>
 @endsection
-
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const servingBtns = document.querySelectorAll('.serving-btn');
-        const sizeBtns = document.querySelectorAll('.size-btn');
-        const priceEl = document.getElementById('detail-price');
-        const orderBtn = document.getElementById('btn-order-now');
-        const orderToast = document.getElementById('order-toast');
-        const orderToastText = document.getElementById('order-toast-text');
-
-        let selectedServing = servingBtns[0]?.dataset.serving || '';
-        let selectedSize = sizeBtns[0]?.dataset.size || '';
-        let selectedPrice = Number(sizeBtns[0]?.dataset.price || 0);
-
-        const activeStyle = ['bg-[#94DD22]/45', 'border-[#94DD22]', 'text-[#1B3800]', 'font-bold'];
-        const inactiveStyle = ['bg-white', 'border-slate-300', 'text-[#333333]', 'font-medium', 'hover:border-[#94DD22]'];
-
-        const formatRupiah = (angka) =>
-            'Rp ' + new Intl.NumberFormat('id-ID').format(Number(angka) || 0);
-
-        const setActiveButton = (buttons, clickedBtn) => {
-            buttons.forEach((btn) => {
-                if (btn === clickedBtn) {
-                    btn.classList.remove(...inactiveStyle);
-                    btn.classList.add(...activeStyle);
-                } else {
-                    btn.classList.remove(...activeStyle);
-                    btn.classList.add(...inactiveStyle);
-                }
-            });
-        };
-
-        // 1. Pilihan Penyajian (Dingin / Panas)
-        servingBtns.forEach((btn) => {
-            btn.addEventListener('click', () => {
-                selectedServing = btn.dataset.serving || '';
-                setActiveButton(servingBtns, btn);
-            });
-        });
-
-        // 2. Pilihan Ukuran & Update Harga Otomatis
-        sizeBtns.forEach((btn) => {
-            btn.addEventListener('click', () => {
-                selectedSize = btn.dataset.size || '';
-                selectedPrice = Number(btn.dataset.price || 0);
-                setActiveButton(sizeBtns, btn);
-
-                if (priceEl) {
-                    priceEl.textContent = formatRupiah(selectedPrice);
-                    priceEl.classList.remove('price-animate');
-                    void priceEl.offsetWidth; // restart animasi
-                    priceEl.classList.add('price-animate');
-                }
-            });
-        });
-
-        // 3. Aksi Tombol "Pesan Sekarang"
-        orderBtn?.addEventListener('click', () => {
-            const menuName = orderBtn.dataset.menuName || 'Menu';
-            const detailVarian = [selectedServing, selectedSize].filter(Boolean).join(' • ');
-
-            if (orderToast && orderToastText) {
-                orderToastText.innerHTML =
-                    `<strong>${menuName}</strong> (${detailVarian}) — <strong>${formatRupiah(selectedPrice)}</strong> siap dipesan.`;
-                orderToast.classList.remove('hidden');
-            }
-        });
-    });
-</script>
-@endpush

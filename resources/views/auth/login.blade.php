@@ -61,26 +61,26 @@
                         Lupa Password?
                     </a>
                 </div>
-                <div class="relative">
+                <div x-data="{ show: false }" class="relative">
                     <input
                         id="login-password"
                         name="password"
-                        type="password"
+                        :type="show ? 'text' : 'password'"
                         required
                         placeholder="Masukkan password Anda"
                         class="w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-300 font-body text-xs sm:text-sm text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                     >
                     <button
                         type="button"
-                        data-toggle-password="login-password"
+                        @click="show = !show"
                         aria-label="Tampilkan password"
                         class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-[#1B3800] cursor-pointer"
                     >
-                        <svg class="icon-eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <svg x-show="!show" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
                             <circle cx="12" cy="12" r="3"/>
                         </svg>
-                        <svg class="icon-eye-off w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <svg x-cloak x-show="show" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m3 3 18 18M10.58 10.58a2 2 0 0 0 2.83 2.83M9.88 5.09A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a17.3 17.3 0 0 1-3.18 4.18M6.61 6.61A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.39-1.61"/>
                         </svg>
                     </button>

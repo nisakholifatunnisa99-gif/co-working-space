@@ -168,19 +168,3 @@
         </div>
     </section>
 @endsection
-
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        // Dukungan keyboard (Enter / Spasi) untuk membuka modal detail ruang
-        document.querySelectorAll('.btn-lihat-harga[tabindex="0"]').forEach((card) => {
-            card.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    card.click();
-                }
-            });
-        });
-    });
-</script>
-@endpush

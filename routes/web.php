@@ -45,3 +45,56 @@ Route::get('/faq', function () {
 Route::get('/dashboard', function () {
     return view('customer.dashboard');
 })->name('dashboard');
+Route::get('/dashboard/pesan-menu', function () {
+    return view('customer.order-menu');
+})->name('customer.menu');
+Route::get('/dashboard/pesan-ruangan', function () {
+    return view('customer.order-space');
+})->name('customer.spaces');
+Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
+    return view('customer.order-space-detail', ['id' => (int) $id]);
+})->name('customer.spaces.detail');
+Route::get('/dashboard/pesan-ruangan/{id}/add-on', function ($id) {
+    return view('customer.order-space-addon', ['id' => (int) $id]);
+})->name('customer.spaces.addon');
+Route::get('/dashboard/riwayat-pesanan', function () {
+    return view('customer.order-history');
+})->name('customer.orders');
+Route::get('/dashboard/riwayat-point', function () {
+    return view('customer.point-history');
+})->name('customer.points');
+Route::get('/dashboard/pesan-ruangan', function () {
+    return view('customer.order-space');
+})->name('customer.spaces');
+
+Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
+    return view('customer.order-space-detail', ['id' => (int) $id]);
+})->name('customer.spaces.detail');
+// route dashboard customer
+Route::get('/dashboard', function () {
+    return view('customer.dashboard');
+})->name('dashboard');
+
+Route::get('/dashboard/pesan-menu', function () {
+    return view('customer.order-menu');
+})->name('customer.menu');
+
+Route::get('/dashboard/pesan-ruangan', function () {
+    return view('customer.order-space');
+})->name('customer.spaces');
+
+Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
+    return view('customer.order-space-detail', ['id' => (int) $id]);
+})->name('customer.spaces.detail');
+
+Route::get('/dashboard/pesan-ruangan/{id}/add-on', function ($id) {
+    return view('customer.order-space-addon', ['id' => (int) $id]);
+})->name('customer.spaces.addon');
+
+Route::get('/dashboard/riwayat-pesanan', function () {
+    return view('customer.order-history');
+})->name('customer.orders');
+
+Route::get('/dashboard/riwayat-point', function () {
+    return view('customer.point-history');
+})->name('customer.points');

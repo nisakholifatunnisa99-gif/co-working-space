@@ -11,8 +11,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN --}}
+    {{-- Tailwind CSS v4 CDN & Alpine.js --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
     <style type="text/tailwindcss">
         @theme {
@@ -34,11 +35,13 @@
         .animate-fade-up {
             animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
+
+        [x-cloak] { display: none !important; }
     </style>
 
     @stack('styles')
 </head>
-<body class="bg-white text-[#333333] antialiased font-sans min-h-screen flex">
+<body x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false" class="bg-white text-[#333333] antialiased font-sans min-h-screen flex">
 
     @php
         $userName = auth()->user()->name ?? ($customer->name ?? 'Dina Aulia');
@@ -53,38 +56,45 @@
             ],
             [
                 'label' => 'Pesan Menu',
-                'href' => route('menu'),
+                'href' => route('customer.menu'),
                 'active' => request()->routeIs('customer.menu*'),
                 'icon' => 'utensils',
             ],
             [
                 'label' => 'Pesan Ruangan',
-                'href' => Route::has('coworking') ? route('coworking') : url('/coworking'),
+                'href' => route('customer.spaces'),
                 'active' => request()->routeIs('customer.spaces*'),
                 'icon' => 'calendar',
             ],
             [
                 'label' => 'Riwayat Pesanan',
-                'href' => '#riwayat-pesanan',
+                'href' => route('customer.orders'),
                 'active' => request()->routeIs('customer.orders*'),
                 'icon' => 'receipt',
             ],
             [
                 'label' => 'Riwayat Point',
-                'href' => '#riwayat-point',
+                'href' => route('customer.points'),
                 'active' => request()->routeIs('customer.points*'),
                 'icon' => 'award',
+                'badge' => $customer->points ?? 320,
             ],
         ];
     @endphp
 
     {{-- Overlay Backdrop Mobile --}}
-    <div id="sidebar-backdrop" class="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs hidden lg:hidden"></div>
+    <div
+        x-cloak
+        x-show="sidebarOpen"
+        x-transition.opacity
+        @click="sidebarOpen = false"
+        class="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
+    ></div>
 
     {{-- ================= SIDEBAR KIRI ================= --}}
     <aside
-        id="customer-sidebar"
-        class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 -translate-x-full lg:translate-x-0 transition-transform duration-300"
+        :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
+        class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300"
     >
         <div>
             {{-- Logo Brand --}}
@@ -106,7 +116,7 @@
                 </a>
 
                 <button
-                    id="sidebar-close-btn"
+                    @click="sidebarOpen = false"
                     type="button"
                     aria-label="Tutup Menu"
                     class="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-200/70 cursor-pointer"
@@ -154,7 +164,12 @@
                                     <polygon points="12 7 13.5 10.5 17 11 14.5 13.5 15 17 12 15.2 9 17 9.5 13.5 7 11 10.5 10.5 12 7"/>
                                 </svg>
                         @endswitch
-                        <span>{{ $nav['label'] }}</span>
+                            <span class="flex-1">{{ $nav['label'] }}</span>
+                        @if (!empty($nav['badge']))
+                            <span class="px-2 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] text-[10px] font-extrabold">
+                                {{ $nav['badge'] }}
+                            </span>
+                        @endif
                     </a>
                 @endforeach
             </nav>
@@ -206,7 +221,7 @@
             </div>
 
             <button
-                id="sidebar-open-btn"
+                @click="sidebarOpen = true"
                 type="button"
                 aria-label="Buka Menu"
                 class="p-2 rounded-lg text-[#1B3800] hover:bg-slate-200/70 cursor-pointer"
@@ -221,30 +236,6 @@
             @yield('content')
         </main>
     </div>
-
-    {{-- Script Toggle Sidebar Mobile --}}
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const sidebar = document.getElementById('customer-sidebar');
-            const backdrop = document.getElementById('sidebar-backdrop');
-            const openBtn = document.getElementById('sidebar-open-btn');
-            const closeBtn = document.getElementById('sidebar-close-btn');
-
-            const openSidebar = () => {
-                sidebar?.classList.remove('-translate-x-full');
-                backdrop?.classList.remove('hidden');
-            };
-
-            const closeSidebar = () => {
-                sidebar?.classList.add('-translate-x-full');
-                backdrop?.classList.add('hidden');
-            };
-
-            openBtn?.addEventListener('click', openSidebar);
-            closeBtn?.addEventListener('click', closeSidebar);
-            backdrop?.addEventListener('click', closeSidebar);
-        });
-    </script>
 
     @stack('scripts')
 </body>

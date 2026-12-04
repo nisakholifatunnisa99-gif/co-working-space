@@ -273,14 +273,15 @@
                 {{-- ================= KOLOM KANAN: FORM BOOKING & DENAH KURSI ================= --}}
                 <div class="lg:col-span-5 animate-fade-up">
                     <form
-                        id="coworking-booking-form"
+                        x-data="coworkingBooking({{ (int) $space->price }})"
+                        @click.outside="timeOpen = false"
                         action="{{ Route::has('booking') ? route('booking') : url('/booking') }}"
                         method="GET"
                         class="rounded-3xl border border-[#1B3800]/35 bg-white p-5 sm:p-6 shadow-sm"
                     >
                         <input type="hidden" name="space_id" value="{{ $space->id }}">
-                        <input type="hidden" name="selected_hours" id="input-selected-hours" value="">
-                        <input type="hidden" name="selected_seats" id="input-selected-seats" value="">
+                        <input type="hidden" name="selected_hours" :value="selectedHours.join(',')">
+                        <input type="hidden" name="selected_seats" :value="seatList">
 
                         {{-- Header Harga & Kapasitas --}}
                         <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
@@ -323,7 +324,7 @@
                             {{-- 2. PILIH JAM (CUSTOM DROPDOWN) & DURASI --}}
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {{-- Pilih Jam --}}
-                                <div class="relative" id="time-picker-wrapper">
+                                <div class="relative" @click.outside="timeOpen = false">
                                     <label class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800]">
                                         PILIH JAM
                                     </label>
@@ -332,9 +333,9 @@
                                     </span>
 
                                     <button
-                                        id="time-dropdown-btn"
+                                        @click="timeOpen = !timeOpen"
+                                        :aria-expanded="timeOpen"
                                         type="button"
-                                        aria-expanded="false"
                                         class="w-full px-3.5 py-2 rounded-full border border-[#1B3800]/60 bg-white flex items-center justify-between gap-2 text-xs text-[#1B3800] font-medium hover:border-[#94DD22] transition-colors cursor-pointer"
                                     >
                                         <span class="flex items-center gap-2 truncate">
@@ -342,17 +343,19 @@
                                                 <circle cx="12" cy="12" r="9"/>
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
                                             </svg>
-                                            <span id="time-selected-label">--:-- --</span>
+                                            <span x-text="timeRangeLabel">--:-- --</span>
                                         </span>
-                                        <svg id="time-chevron" class="w-4 h-4 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <svg :class="timeOpen && 'rotate-180'" class="w-4 h-4 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
                                         </svg>
                                     </button>
 
-                                    {{-- Panel Opsi Jam (Muncul saat tombol Pilih Jam diklik, sesuai desain kedua) --}}
+                                    {{-- Panel Opsi Jam --}}
                                     <div
-                                        id="time-dropdown-menu"
-                                        class="hidden absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-[#1B3800]/60 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
+                                        x-cloak
+                                        x-show="timeOpen"
+                                        x-transition
+                                        class="absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-[#1B3800]/60 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
                                     >
                                         @foreach ($timeSlots as $slot)
                                             @if ($slot['reserved'])
@@ -364,13 +367,13 @@
                                                     </span>
                                                 </div>
                                             @else
-                                                <label class="time-slot-row flex items-center justify-between px-3.5 py-2 bg-white hover:bg-lime-50 border-b border-slate-200 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors">
+                                                <label class="flex items-center justify-between px-3.5 py-2 bg-white hover:bg-lime-50 border-b border-slate-200 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors">
                                                     <span class="font-semibold">{{ $slot['hour'] }}</span>
                                                     <input
                                                         type="checkbox"
-                                                        value="{{ $slot['value'] }}"
-                                                        data-label="{{ $slot['hour'] }}"
-                                                        class="time-slot-checkbox w-3.5 h-3.5 accent-[#1B3800] rounded cursor-pointer"
+                                                        :checked="selectedHours.includes({{ $slot['value'] }})"
+                                                        @change="toggleHour({{ $slot['value'] }}, $event.target)"
+                                                        class="w-3.5 h-3.5 accent-[#1B3800] rounded cursor-pointer"
                                                     >
                                                 </label>
                                             @endif
@@ -386,6 +389,7 @@
                                     <select
                                         id="booking-duration"
                                         name="duration"
+                                        x-model.number="duration"
                                         class="w-full px-3.5 py-2 rounded-full border border-slate-400 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                                     >
                                         @for ($d = 1; $d <= 6; $d++)
@@ -396,7 +400,7 @@
                             </div>
 
                             {{-- Pesan Peringatan Jika Pilih Jam Tidak Berurutan --}}
-                            <p id="time-warning" class="hidden text-[11px] font-medium text-red-600">
+                            <p x-cloak x-show="timeWarning" class="text-[11px] font-medium text-red-600">
                                 Harap pilih jam secara berurutan (misal 11.00 dan 12.00).
                             </p>
 
@@ -427,7 +431,7 @@
 
                                 {{-- Kotak Preview Kursi yang Dipilih --}}
                                 <input
-                                    id="seat-display"
+                                    :value="seatList"
                                     type="text"
                                     readonly
                                     placeholder="Klik kursi hijau pada denah..."
@@ -472,8 +476,11 @@
                                                     @else
                                                         <button
                                                             type="button"
-                                                            data-seat="{{ $seat['code'] }}"
-                                                            class="seat-btn py-1 rounded-md bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] text-[9px] font-bold transition-all cursor-pointer active:scale-95"
+                                                            @click="toggleSeat(@js($seat['code']))"
+                                                            :class="selectedSeats.includes(@js($seat['code']))
+                                                                ? 'bg-[#1B3800] text-white ring-2 ring-[#94DD22]'
+                                                                : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800]'"
+                                                            class="py-1 rounded-md text-[9px] font-bold transition-all cursor-pointer active:scale-95"
                                                         >
                                                             {{ $seat['code'] }}
                                                         </button>
@@ -500,8 +507,11 @@
                                                     @else
                                                         <button
                                                             type="button"
-                                                            data-seat="{{ $seat['code'] }}"
-                                                            class="seat-btn py-1 rounded-md bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] text-[9px] font-bold transition-all cursor-pointer active:scale-95"
+                                                            @click="toggleSeat(@js($seat['code']))"
+                                                            :class="selectedSeats.includes(@js($seat['code']))
+                                                                ? 'bg-[#1B3800] text-white ring-2 ring-[#94DD22]'
+                                                                : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800]'"
+                                                            class="py-1 rounded-md text-[9px] font-bold transition-all cursor-pointer active:scale-95"
                                                         >
                                                             {{ $seat['code'] }}
                                                         </button>
@@ -521,6 +531,7 @@
                                 <select
                                     id="booking-fnb"
                                     name="fnb_package"
+                                    @change="fnbPrice = Number($event.target.selectedOptions[0]?.dataset.price || 0)"
                                     class="w-full px-4 py-2 rounded-full border border-slate-400 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                                 >
                                     @foreach ($fnbPackages as $pkg)
@@ -535,20 +546,20 @@
                         {{-- Ringkasan Biaya --}}
                         <div class="mt-4 pt-3 border-t border-slate-200 space-y-1.5 text-xs">
                             <div class="flex items-center justify-between text-slate-600">
-                                <span id="summary-room-label">Sewa Ruang (1 Jam)</span>
-                                <span id="summary-room-price" class="font-semibold text-[#1B3800]">
+                                <span x-text="`Sewa Ruang (${duration} Jam)`">Sewa Ruang (1 Jam)</span>
+                                <span x-text="formatRupiah(basePrice * duration)" class="font-semibold text-[#1B3800]">
                                     Rp {{ number_format((int) $space->price, 0, ',', '.') }}
                                 </span>
                             </div>
 
-                            <div id="summary-fnb-row" class="hidden items-center justify-between text-slate-600">
+                            <div x-cloak x-show="fnbPrice > 0" class="flex items-center justify-between text-slate-600">
                                 <span>Paket F&amp;B</span>
-                                <span id="summary-fnb-price" class="font-semibold text-[#1B3800]">Rp 0</span>
+                                <span x-text="formatRupiah(fnbPrice)" class="font-semibold text-[#1B3800]">Rp 0</span>
                             </div>
 
                             <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
                                 <span class="font-sans text-sm font-extrabold text-[#1B3800]">Total</span>
-                                <span id="summary-total-price" class="font-sans text-lg font-extrabold text-[#1B3800]">
+                                <span x-text="formatRupiah((basePrice * duration) + fnbPrice)" class="font-sans text-lg font-extrabold text-[#1B3800]">
                                     Rp {{ number_format((int) $space->price, 0, ',', '.') }}
                                 </span>
                             </div>
@@ -578,164 +589,43 @@
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const basePricePerHour = @json((int) $space->price);
-
-        // Elemen Pilih Jam (Dropdown Custom)
-        const timeWrapper = document.getElementById('time-picker-wrapper');
-        const timeBtn = document.getElementById('time-dropdown-btn');
-        const timeMenu = document.getElementById('time-dropdown-menu');
-        const timeChevron = document.getElementById('time-chevron');
-        const timeLabel = document.getElementById('time-selected-label');
-        const timeCheckboxes = Array.from(document.querySelectorAll('.time-slot-checkbox'));
-        const timeWarning = document.getElementById('time-warning');
-        const inputSelectedHours = document.getElementById('input-selected-hours');
-
-        // Elemen Durasi, F&B, Ringkasan Total
-        const durationSelect = document.getElementById('booking-duration');
-        const fnbSelect = document.getElementById('booking-fnb');
-        const roomLabelEl = document.getElementById('summary-room-label');
-        const roomPriceEl = document.getElementById('summary-room-price');
-        const fnbRowEl = document.getElementById('summary-fnb-row');
-        const fnbPriceEl = document.getElementById('summary-fnb-price');
-        const totalPriceEl = document.getElementById('summary-total-price');
-
-        // Elemen Denah Kursi
-        const seatBtns = document.querySelectorAll('.seat-btn');
-        const seatDisplay = document.getElementById('seat-display');
-        const inputSelectedSeats = document.getElementById('input-selected-seats');
-        const selectedSeats = new Set();
-
-        const formatRupiah = (angka) =>
-            'Rp ' + new Intl.NumberFormat('id-ID').format(Number(angka) || 0);
-
-        const formatHour = (hourInt) =>
-            String(hourInt).padStart(2, '0') + '.00';
-
-        // 1. Toggle Dropdown Pilih Jam
-        const toggleTimeDropdown = (forceClose = false) => {
-            if (!timeMenu || !timeBtn) return;
-            const willOpen = forceClose ? false : timeMenu.classList.contains('hidden');
-
-            timeMenu.classList.toggle('hidden', !willOpen);
-            timeMenu.classList.toggle('dropdown-open', willOpen);
-            timeBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-            timeChevron?.classList.toggle('rotate-180', willOpen);
-        };
-
-        timeBtn?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toggleTimeDropdown();
-        });
-
-        document.addEventListener('click', (e) => {
-            if (timeWrapper && !timeWrapper.contains(e.target)) {
-                toggleTimeDropdown(true);
-            }
-        });
-
-        // 2. Hitung Total Biaya Sewa Ruang + F&B
-        const updateSummary = () => {
-            const duration = Number(durationSelect?.value || 1);
-            const selectedOption = fnbSelect?.options[fnbSelect.selectedIndex];
-            const fnbPrice = Number(selectedOption?.dataset.price || 0);
-
-            const roomSubtotal = basePricePerHour * duration;
-            const grandTotal = roomSubtotal + fnbPrice;
-
-            if (roomLabelEl) roomLabelEl.textContent = `Sewa Ruang (${duration} Jam)`;
-            if (roomPriceEl) roomPriceEl.textContent = formatRupiah(roomSubtotal);
-
-            if (fnbRowEl && fnbPriceEl) {
-                if (fnbPrice > 0) {
-                    fnbRowEl.classList.remove('hidden');
-                    fnbRowEl.classList.add('flex');
-                    fnbPriceEl.textContent = formatRupiah(fnbPrice);
-                } else {
-                    fnbRowEl.classList.add('hidden');
-                    fnbRowEl.classList.remove('flex');
-                }
-            }
-
-            if (totalPriceEl) totalPriceEl.textContent = formatRupiah(grandTotal);
-        };
-
-        // 3. Validasi & Sinkronisasi Slot Jam Berurutan
-        timeCheckboxes.forEach((cb) => {
-            cb.addEventListener('change', () => {
-                const checkedValues = timeCheckboxes
-                    .filter((item) => item.checked)
-                    .map((item) => Number(item.value))
-                    .sort((a, b) => a - b);
-
-                if (checkedValues.length === 0) {
-                    timeWarning?.classList.add('hidden');
-                    if (timeLabel) timeLabel.textContent = '--:-- --';
-                    if (inputSelectedHours) inputSelectedHours.value = '';
-                    updateSummary();
+    function coworkingBooking(basePrice) {
+        return {
+            basePrice,
+            timeOpen: false,
+            timeWarning: false,
+            selectedHours: [],
+            duration: 1,
+            selectedSeats: [],
+            fnbPrice: 0,
+            formatRupiah(n) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+            get timeRangeLabel() {
+                if (!this.selectedHours.length) return '--:-- --';
+                const start = String(this.selectedHours[0]).padStart(2, '0') + '.00';
+                const end = String(this.selectedHours[this.selectedHours.length - 1] + 1).padStart(2, '0') + '.00';
+                return `${start} - ${end}`;
+            },
+            get seatList() { return [...this.selectedSeats].sort().join(', '); },
+            toggleHour(hour, checkbox) {
+                const next = checkbox.checked
+                    ? [...this.selectedHours, hour].sort((a, b) => a - b)
+                    : this.selectedHours.filter((h) => h !== hour);
+                const consecutive = next.every((v, i) => i === 0 || v - next[i - 1] === 1);
+                if (!consecutive) {
+                    checkbox.checked = false;
+                    this.timeWarning = true;
                     return;
                 }
-
-                // Cek apakah jam yang dicentang berurutan (selisih masing-masing 1 jam)
-                let isConsecutive = true;
-                for (let i = 1; i < checkedValues.length; i++) {
-                    if (checkedValues[i] - checkedValues[i - 1] !== 1) {
-                        isConsecutive = false;
-                        break;
-                    }
-                }
-
-                if (!isConsecutive) {
-                    cb.checked = false;
-                    timeWarning?.classList.remove('hidden');
-                    return;
-                }
-
-                timeWarning?.classList.add('hidden');
-                const startHour = checkedValues[0];
-                const endHour = checkedValues[checkedValues.length - 1] + 1;
-                const duration = checkedValues.length;
-
-                if (timeLabel) {
-                    timeLabel.textContent = `${formatHour(startHour)} - ${formatHour(endHour)}`;
-                }
-                if (inputSelectedHours) {
-                    inputSelectedHours.value = checkedValues.join(',');
-                }
-                if (durationSelect && duration <= 6) {
-                    durationSelect.value = String(duration);
-                }
-
-                updateSummary();
-            });
-        });
-
-        durationSelect?.addEventListener('change', updateSummary);
-        fnbSelect?.addEventListener('change', updateSummary);
-
-        // 4. Interaksi Klik Kursi pada Denah Zona A - D
-        seatBtns.forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const seatCode = btn.dataset.seat;
-                if (!seatCode) return;
-
-                if (selectedSeats.has(seatCode)) {
-                    selectedSeats.delete(seatCode);
-                    btn.classList.remove('bg-[#1B3800]', 'text-white', 'ring-2', 'ring-[#94DD22]');
-                    btn.classList.add('bg-[#94DD22]', 'text-[#1B3800]');
-                } else {
-                    selectedSeats.add(seatCode);
-                    btn.classList.remove('bg-[#94DD22]', 'text-[#1B3800]');
-                    btn.classList.add('bg-[#1B3800]', 'text-white', 'ring-2', 'ring-[#94DD22]');
-                }
-
-                const seatList = Array.from(selectedSeats).sort().join(', ');
-                if (seatDisplay) seatDisplay.value = seatList;
-                if (inputSelectedSeats) inputSelectedSeats.value = seatList;
-            });
-        });
-
-        updateSummary();
-    });
+                this.timeWarning = false;
+                this.selectedHours = next;
+                if (next.length && next.length <= 6) this.duration = next.length;
+            },
+            toggleSeat(code) {
+                this.selectedSeats = this.selectedSeats.includes(code)
+                    ? this.selectedSeats.filter((s) => s !== code)
+                    : [...this.selectedSeats, code];
+            }
+        };
+    }
 </script>
 @endpush

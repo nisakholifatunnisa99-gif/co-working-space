@@ -11,8 +11,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN --}}
+    {{-- Tailwind CSS v4 CDN & Alpine.js --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
     <style type="text/tailwindcss">
         @theme {
@@ -40,6 +41,8 @@
         .animate-auth-card {
             animation: authCardIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
+
+        [x-cloak] { display: none !important; }
     </style>
 </head>
 <body class="relative min-h-screen flex flex-col justify-center overflow-x-hidden antialiased font-sans bg-[#1B3800]">
@@ -69,25 +72,5 @@
     <main class="w-full min-h-screen px-4 pt-14 pb-6 sm:py-6 flex items-center justify-center">
         @yield('content')
     </main>
-
-    {{-- Script Show / Hide Password untuk Semua Input Password --}}
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const targetId = btn.dataset.togglePassword;
-                    const input = document.getElementById(targetId);
-                    const iconShow = btn.querySelector('.icon-eye-open');
-                    const iconHide = btn.querySelector('.icon-eye-off');
-                    if (!input) return;
-
-                    const isPassword = input.type === 'password';
-                    input.type = isPassword ? 'text' : 'password';
-                    iconShow?.classList.toggle('hidden', isPassword);
-                    iconHide?.classList.toggle('hidden', !isPassword);
-                });
-            });
-        });
-    </script>
 </body>
 </html>

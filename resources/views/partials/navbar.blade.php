@@ -1,4 +1,10 @@
-<header id="main-navbar" class="sticky top-0 z-50 bg-white transition-all duration-300">
+<header
+    id="main-navbar"
+    x-data="{ mobileOpen: false, scrolled: window.scrollY > 20 }"
+    @scroll.window="scrolled = window.scrollY > 20"
+    :class="scrolled ? 'bg-white/90 backdrop-blur-md shadow-sm border-b border-slate-100' : 'bg-white'"
+    class="sticky top-0 z-50 transition-all duration-300"
+>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {{-- Logo --}}
         <a href="{{ url('/') }}" class="flex items-center gap-3 group">
@@ -71,15 +77,16 @@
             @endauth
 
             <button
-                id="mobile-menu-btn"
+                @click="mobileOpen = !mobileOpen"
+                :aria-expanded="mobileOpen"
                 type="button"
                 class="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
                 aria-label="Toggle Menu"
             >
-                <svg id="menu-icon-open" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <svg x-show="!mobileOpen" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
                 </svg>
-                <svg id="menu-icon-close" class="w-6 h-6 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <svg x-cloak x-show="mobileOpen" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>
             </button>
@@ -87,7 +94,7 @@
     </div>
 
     {{-- Menu Drawer Mobile --}}
-    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-100">
+    <div x-cloak x-show="mobileOpen" x-transition @click="if ($event.target.closest('a')) mobileOpen = false" class="md:hidden bg-white border-t border-slate-100">
         <div class="px-4 py-4 flex flex-col gap-2">
             <a href="{{ $isHomeRoute ? '#home' : route('home') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isHomeRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Home</a>
             <a href="{{ route('coworking') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isCoworkingRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Coworking</a>

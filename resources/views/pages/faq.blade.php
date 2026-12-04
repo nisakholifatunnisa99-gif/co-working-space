@@ -109,6 +109,26 @@
 @endpush
 
 @section('content')
+    <div
+        x-data="{
+            tab: 'umum',
+            tabLabel: 'Umum',
+            query: '',
+            openId: null,
+            contactSent: false,
+            get isSearching() { return this.query.trim().length > 0; },
+            matches(cat, search) {
+                const q = this.query.trim().toLowerCase();
+                return q.length > 0 ? search.includes(q) : cat === this.tab;
+            },
+            get visibleCount() {
+                const q = this.query.trim().toLowerCase();
+                return Array.from(this.$refs.faqList?.querySelectorAll('[data-category]') || [])
+                    .filter((el) => q.length > 0 ? el.dataset.search.includes(q) : el.dataset.category === this.tab)
+                    .length;
+            }
+        }"
+    >
     {{-- ================= SECTION 1: HERO BANNER & SEARCH ================= --}}
     <section class="relative py-16 sm:py-20 overflow-hidden bg-[#1B3800]">
         <div class="absolute inset-0">
@@ -129,7 +149,7 @@
             </p>
 
             {{-- Form Search FAQ --}}
-            <form id="faq-search-form" class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto">
+            <form @submit.prevent class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto">
                 <div class="relative w-full">
                     <span class="absolute inset-y-0 left-4 flex items-center text-slate-400 pointer-events-none">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -139,7 +159,7 @@
                     </span>
 
                     <input
-                        id="faq-search-input"
+                        x-model="query"
                         type="text"
                         placeholder="Informasi apa yang Anda cari?"
                         aria-label="Cari pertanyaan FAQ"
@@ -147,10 +167,12 @@
                     >
 
                     <button
-                        id="faq-search-clear"
+                        x-cloak
+                        x-show="isSearching"
+                        @click="query = ''"
                         type="button"
                         aria-label="Hapus kata kunci"
-                        class="hidden absolute inset-y-0 right-3.5 items-center text-slate-400 hover:text-[#1B3800] cursor-pointer"
+                        class="absolute inset-y-0 right-3.5 flex items-center text-slate-400 hover:text-[#1B3800] cursor-pointer"
                     >
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -173,16 +195,17 @@
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- Tab Kategori --}}
-            <div id="faq-tabs" class="flex flex-wrap items-center justify-center gap-3 sm:gap-10" role="tablist">
+            <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-10" role="tablist">
                 @foreach ($faqCategories as $slug => $category)
-                    @php $isFirst = $loop->first; @endphp
                     <button
                         type="button"
                         role="tab"
-                        data-tab="{{ $slug }}"
-                        data-label="{{ $category['label'] }}"
-                        aria-selected="{{ $isFirst ? 'true' : 'false' }}"
-                        class="faq-tab-btn px-5 py-2 rounded-xl text-xs sm:text-sm transition-all duration-200 cursor-pointer {{ $isFirst ? 'bg-slate-100 text-[#1B3800] font-bold shadow-2xs' : 'bg-transparent text-[#333333] font-semibold hover:bg-slate-100/70 hover:text-[#1B3800]' }}"
+                        :aria-selected="tab === @js($slug)"
+                        @click="tab = @js($slug); tabLabel = @js($category['label']); query = ''; openId = null"
+                        :class="tab === @js($slug)
+                            ? 'bg-slate-100 text-[#1B3800] font-bold shadow-2xs'
+                            : 'bg-transparent text-[#333333] font-semibold hover:bg-slate-100/70 hover:text-[#1B3800]'"
+                        class="px-5 py-2 rounded-xl text-xs sm:text-sm transition-all duration-200 cursor-pointer"
                     >
                         {{ $category['label'] }}
                     </button>
@@ -191,41 +214,58 @@
 
             {{-- Judul Kategori Aktif / Hasil Pencarian --}}
             <div class="mt-10 flex items-center justify-between gap-4">
-                <h2 id="faq-active-heading" class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
+                <h2
+                    x-text="isSearching ? `Hasil pencarian &quot;${query.trim()}&quot;` : tabLabel"
+                    class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]"
+                >
                     Umum
                 </h2>
                 <button
-                    id="faq-reset-search"
+                    x-cloak
+                    x-show="isSearching"
+                    @click="query = ''"
                     type="button"
-                    class="hidden text-xs font-bold text-[#1B3800] underline hover:text-[#5b8e09] cursor-pointer"
+                    class="text-xs font-bold text-[#1B3800] underline hover:text-[#5b8e09] cursor-pointer"
                 >
                     Reset Pencarian
                 </button>
             </div>
 
             {{-- Daftar Accordion Pertanyaan --}}
-            <div id="faq-list" class="mt-4 divide-y divide-slate-300 border-b border-slate-300">
+            <div x-ref="faqList" class="mt-4 divide-y divide-slate-300 border-b border-slate-300">
                 @foreach ($faqCategories as $slug => $category)
                     @foreach ($category['items'] as $idx => $item)
+                        @php $itemKey = $slug . '-' . $idx; @endphp
                         <div
-                            class="faq-item py-5 {{ $slug === 'umum' ? 'faq-animate' : 'hidden' }}"
+                            x-show="matches(@js($slug), @js(\Illuminate\Support\Str::lower($item['q'] . ' ' . $item['a'])))"
+                            class="py-5"
                             data-category="{{ $slug }}"
                             data-search="{{ \Illuminate\Support\Str::lower($item['q'] . ' ' . $item['a']) }}"
                         >
                             <button
                                 type="button"
-                                aria-expanded="false"
-                                class="faq-question-btn w-full flex items-center justify-between gap-4 text-left group cursor-pointer"
+                                @click="openId = openId === @js($itemKey) ? null : @js($itemKey)"
+                                :aria-expanded="openId === @js($itemKey)"
+                                class="w-full flex items-center justify-between gap-4 text-left group cursor-pointer"
                             >
                                 <span class="font-sans text-sm sm:text-[15px] font-semibold text-[#1B3800] group-hover:text-[#5b8e09] transition-colors leading-snug">
                                     {{ $item['q'] }}
                                 </span>
-                                <svg class="faq-chevron w-4 h-4 text-[#1B3800] shrink-0 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <svg
+                                    :class="openId === @js($itemKey) && 'rotate-180'"
+                                    class="w-4 h-4 text-[#1B3800] shrink-0 transition-transform duration-300"
+                                    fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"
+                                >
                                     <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
                                 </svg>
                             </button>
 
-                            <div class="faq-answer hidden mt-3 pr-6 font-body text-xs sm:text-sm text-[#333333] leading-[1.6]">
+                            <div
+                                x-cloak
+                                x-show="openId === @js($itemKey)"
+                                x-transition
+                                class="mt-3 pr-6 font-body text-xs sm:text-sm text-[#333333] leading-[1.6]"
+                            >
                                 {{ $item['a'] }}
                             </div>
                         </div>
@@ -234,7 +274,7 @@
             </div>
 
             {{-- Empty State Pencarian FAQ --}}
-            <div id="faq-empty" class="hidden mt-8 py-10 px-6 rounded-2xl border border-dashed border-[#C3E69A] bg-lime-50/40 text-center">
+            <div x-cloak x-show="visibleCount === 0" class="mt-8 py-10 px-6 rounded-2xl border border-dashed border-[#C3E69A] bg-lime-50/40 text-center">
                 <p class="font-sans text-base font-bold text-[#1B3800]">
                     Pertanyaan tidak ditemukan
                 </p>
@@ -346,7 +386,7 @@
                             Kirim pesan
                         </h3>
 
-                        <form id="faq-contact-form" class="mt-5 space-y-4">
+                        <form @submit.prevent="contactSent = true; $el.reset()" class="mt-5 space-y-4">
                             @csrf
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -425,8 +465,10 @@
 
                             {{-- Notifikasi Sukses Sementara (Frontend Preview) --}}
                             <div
-                                id="contact-success-alert"
-                                class="hidden p-3.5 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]"
+                                x-cloak
+                                x-show="contactSent"
+                                x-transition
+                                class="p-3.5 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]"
                             >
                                 Terima kasih! Pesan Anda telah dicatat dan tim Pangrango Space akan segera menghubungi Anda.
                             </div>
@@ -437,135 +479,5 @@
             </div>
         </div>
     </section>
+    </div>
 @endsection
-
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const tabBtns = document.querySelectorAll('.faq-tab-btn');
-        const faqItems = Array.from(document.querySelectorAll('.faq-item'));
-        const activeHeading = document.getElementById('faq-active-heading');
-        const searchForm = document.getElementById('faq-search-form');
-        const searchInput = document.getElementById('faq-search-input');
-        const clearSearchBtn = document.getElementById('faq-search-clear');
-        const resetSearchBtn = document.getElementById('faq-reset-search');
-        const emptyState = document.getElementById('faq-empty');
-
-        let activeTab = 'umum';
-        let activeTabLabel = 'Umum';
-
-        const activeTabClass = ['bg-slate-100', 'text-[#1B3800]', 'font-bold', 'shadow-2xs'];
-        const inactiveTabClass = ['bg-transparent', 'text-[#333333]', 'font-semibold', 'hover:bg-slate-100/70', 'hover:text-[#1B3800]'];
-
-        const updateTabStyles = (selectedSlug) => {
-            tabBtns.forEach((btn) => {
-                const isSelected = btn.dataset.tab === selectedSlug;
-                btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-                if (isSelected) {
-                    btn.classList.remove(...inactiveTabClass);
-                    btn.classList.add(...activeTabClass);
-                } else {
-                    btn.classList.remove(...activeTabClass);
-                    btn.classList.add(...inactiveTabClass);
-                }
-            });
-        };
-
-        // 1. Filter berdasarkan Tab Kategori atau Kata Kunci Search
-        const renderFaq = () => {
-            const keyword = (searchInput?.value || '').trim().toLowerCase();
-            const isSearching = keyword.length > 0;
-            let visibleCount = 0;
-
-            clearSearchBtn?.classList.toggle('hidden', !isSearching);
-            clearSearchBtn?.classList.toggle('flex', isSearching);
-            resetSearchBtn?.classList.toggle('hidden', !isSearching);
-
-            if (activeHeading) {
-                activeHeading.textContent = isSearching
-                    ? `Hasil pencarian "${searchInput.value.trim()}"`
-                    : activeTabLabel;
-            }
-
-            faqItems.forEach((item) => {
-                const matchTab = item.dataset.category === activeTab;
-                const matchSearch = (item.dataset.search || '').includes(keyword);
-                const shouldShow = isSearching ? matchSearch : matchTab;
-
-                if (shouldShow) {
-                    item.classList.remove('hidden');
-                    item.classList.remove('faq-animate');
-                    void item.offsetWidth;
-                    item.classList.add('faq-animate');
-                    visibleCount++;
-                } else {
-                    item.classList.add('hidden');
-                }
-            });
-
-            emptyState?.classList.toggle('hidden', visibleCount > 0);
-        };
-
-        // Klik Tab Kategori
-        tabBtns.forEach((btn) => {
-            btn.addEventListener('click', () => {
-                activeTab = btn.dataset.tab || 'umum';
-                activeTabLabel = btn.dataset.label || 'Umum';
-                if (searchInput) searchInput.value = '';
-                updateTabStyles(activeTab);
-                renderFaq();
-            });
-        });
-
-        // Search Live & Submit
-        searchInput?.addEventListener('input', renderFaq);
-        searchForm?.addEventListener('submit', (e) => {
-            e.preventDefault();
-            renderFaq();
-        });
-
-        const resetSearch = () => {
-            if (searchInput) searchInput.value = '';
-            renderFaq();
-        };
-
-        clearSearchBtn?.addEventListener('click', resetSearch);
-        resetSearchBtn?.addEventListener('click', resetSearch);
-
-        // 2. Accordion Buka / Tutup Jawaban
-        document.querySelectorAll('.faq-question-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const item = btn.closest('.faq-item');
-                const answer = item?.querySelector('.faq-answer');
-                const chevron = btn.querySelector('.faq-chevron');
-                if (!answer) return;
-
-                const isOpen = !answer.classList.contains('hidden');
-
-                // Tutup item lain yang sedang terbuka agar rapi
-                document.querySelectorAll('.faq-item').forEach((other) => {
-                    if (other !== item) {
-                        other.querySelector('.faq-answer')?.classList.add('hidden');
-                        other.querySelector('.faq-question-btn')?.setAttribute('aria-expanded', 'false');
-                        other.querySelector('.faq-chevron')?.classList.remove('rotate-180');
-                    }
-                });
-
-                answer.classList.toggle('hidden', isOpen);
-                btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-                chevron?.classList.toggle('rotate-180', !isOpen);
-            });
-        });
-
-        // 3. Simulasi Kirim Pesan (Frontend Preview sebelum dihubungkan ke Controller Backend)
-        const contactForm = document.getElementById('faq-contact-form');
-        const contactSuccess = document.getElementById('contact-success-alert');
-
-        contactForm?.addEventListener('submit', (e) => {
-            e.preventDefault();
-            contactSuccess?.classList.remove('hidden');
-            contactForm.reset();
-        });
-    });
-</script>
-@endpush

@@ -53,6 +53,7 @@
 @endphp
 
 @section('content')
+    <div x-data="{ qrOpen: false }" @keydown.escape.window="qrOpen = false">
     {{-- ================= HEADER SAPAAN & AKSI ================= --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fade-up">
         <div>
@@ -66,7 +67,7 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <button
-                id="btn-open-qr"
+                @click="qrOpen = true"
                 type="button"
                 class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-[#94DD22] text-[#1B3800] font-sans font-semibold text-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
@@ -267,96 +268,69 @@
     </div>
 
     {{-- ================= MODAL QR CHECK-IN ================= --}}
-    <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-        <div id="qr-modal-box" class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl transform scale-95 opacity-0 transition-all duration-200">
-            <div class="flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-[11px] font-bold">
-                    QR Check-in Aktif
-                </span>
-                <button
-                    id="btn-close-qr"
-                    type="button"
-                    aria-label="Tutup QR"
-                    class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
-                >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+    <template x-teleport="body">
+        <div
+            x-cloak
+            x-show="qrOpen"
+            x-transition.opacity
+            @click.self="qrOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+        >
+            <div
+                x-show="qrOpen"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="scale-95 opacity-0"
+                x-transition:enter-end="scale-100 opacity-100"
+                class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl"
+            >
+                <div class="flex items-center justify-between">
+                    <span class="px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-[11px] font-bold">
+                        QR Check-in Aktif
+                    </span>
+                    <button
+                        @click="qrOpen = false"
+                        type="button"
+                        aria-label="Tutup QR"
+                        class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                {{-- Ilustrasi QR Code SVG --}}
+                <div class="mt-5 mx-auto w-44 h-44 rounded-2xl border-2 border-[#C3E69A] bg-white p-4 flex items-center justify-center">
+                    <svg class="w-full h-full text-[#1B3800]" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h4v2h-4v-2zm5 0h2v4h-2v-4zm-5 3h2v1h-2v-1zm3 0h2v1h-2v-1zM11 3h2v4h-2V3zm0 6h2v2h-2V9zm-8 2h4v2H3v-2zm6 0h2v2H9v-2z"/>
                     </svg>
-                </button>
-            </div>
+                </div>
 
-            {{-- Ilustrasi QR Code SVG --}}
-            <div class="mt-5 mx-auto w-44 h-44 rounded-2xl border-2 border-[#C3E69A] bg-white p-4 flex items-center justify-center">
-                <svg class="w-full h-full text-[#1B3800]" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h4v2h-4v-2zm5 0h2v4h-2v-4zm-5 3h2v1h-2v-1zm3 0h2v1h-2v-1zM11 3h2v4h-2V3zm0 6h2v2h-2V9zm-8 2h4v2H3v-2zm6 0h2v2H9v-2z"/>
-                </svg>
+                <p class="mt-4 font-sans text-lg font-extrabold text-[#1B3800]">
+                    {{ $bookings[0]->code ?? 'PGW-2056' }}
+                </p>
+                <p class="mt-1 font-body text-xs text-slate-500">
+                    Tunjukkan kode QR ini ke kasir Pangrango Space saat tiba untuk check-in ruangan.
+                </p>
             </div>
-
-            <p class="mt-4 font-sans text-lg font-extrabold text-[#1B3800]">
-                {{ $bookings[0]->code ?? 'PGW-2056' }}
-            </p>
-            <p class="mt-1 font-body text-xs text-slate-500">
-                Tunjukkan kode QR ini ke kasir Pangrango Space saat tiba untuk check-in ruangan.
-            </p>
         </div>
+    </template>
     </div>
 @endsection
 
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', () => {
-        // 1. Animasi Counter Angka Statistik
         document.querySelectorAll('.stat-counter').forEach((el) => {
             const target = parseInt(el.dataset.target || '0', 10);
-            const duration = 700;
             const start = performance.now();
-
             const tick = (now) => {
-                const progress = Math.min((now - start) / duration, 1);
-                const eased = 1 - Math.pow(1 - progress, 3);
-                el.textContent = Math.floor(target * eased);
-                if (progress < 1) {
-                    requestAnimationFrame(tick);
-                } else {
-                    el.textContent = target;
-                }
+                const progress = Math.min((now - start) / 700, 1);
+                el.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3)));
+                if (progress < 1) requestAnimationFrame(tick);
+                else el.textContent = target;
             };
             requestAnimationFrame(tick);
-        });
-
-        // 2. Modal QR Check-in Interaktif
-        const qrModal = document.getElementById('qr-modal');
-        const qrBox = document.getElementById('qr-modal-box');
-        const openQrBtn = document.getElementById('btn-open-qr');
-        const closeQrBtn = document.getElementById('btn-close-qr');
-
-        const openQrModal = () => {
-            if (!qrModal || !qrBox) return;
-            qrModal.classList.remove('hidden');
-            qrModal.classList.add('flex');
-            requestAnimationFrame(() => {
-                qrBox.classList.remove('scale-95', 'opacity-0');
-                qrBox.classList.add('scale-100', 'opacity-100');
-            });
-        };
-
-        const closeQrModal = () => {
-            if (!qrModal || !qrBox) return;
-            qrBox.classList.add('scale-95', 'opacity-0');
-            qrBox.classList.remove('scale-100', 'opacity-100');
-            setTimeout(() => {
-                qrModal.classList.add('hidden');
-                qrModal.classList.remove('flex');
-            }, 200);
-        };
-
-        openQrBtn?.addEventListener('click', openQrModal);
-        closeQrBtn?.addEventListener('click', closeQrModal);
-        qrModal?.addEventListener('click', (e) => {
-            if (e.target === qrModal) closeQrModal();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeQrModal();
         });
     });
 </script>
