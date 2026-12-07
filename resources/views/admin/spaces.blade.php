@@ -1,12 +1,7 @@
 @extends('layouts.admin')
 
 @php
-    $spaces = $spaces ?? [
-        ['id' => 1, 'name' => 'Private Room — Saga',   'category' => 'Private', 'seats' => 8, 'price' => 150000, 'desc' => 'Smart TV 55", Whiteboard, Wi-Fi 600 Mbps',    'image' => asset('images/private.jpg')],
-        ['id' => 2, 'name' => 'Dedicated Corner',      'category' => 'Shared',  'seats' => 8, 'price' => 35000,  'desc' => 'Meja ergonomis, colokan tiap kursi, loker',    'image' => asset('images/chill.jpg')],
-        ['id' => 3, 'name' => 'Private Room — Gede',   'category' => 'Private', 'seats' => 6, 'price' => 135000, 'desc' => 'Ruang rapat akustik + proyektor & kopi',      'image' => asset('images/private.jpg')],
-        ['id' => 4, 'name' => 'Shared Desk B',         'category' => 'Shared',  'seats' => 6, 'price' => 12000,  'desc' => 'Meja ergonomis dekat taman indoor + monitor', 'image' => asset('images/share.jpg')],
-    ];
+    $spaces = $spaces ?? [];
 @endphp
 
 @section('title', 'Manajemen Ruangan — Admin Pangrango Space')
@@ -70,7 +65,7 @@
         </div>
 
         {{-- Grid 3 Kartu --}}
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div x-show="paginated.length > 0" class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <template x-for="space in paginated" :key="space.id">
                 <article class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col justify-between">
                     <div>
@@ -102,6 +97,10 @@
                     </div>
                 </article>
             </template>
+        </div>
+
+        <div x-cloak x-show="paginated.length === 0" class="rounded-3xl border border-slate-200 bg-white p-8 text-center font-body text-xs text-slate-500">
+            Belum ada data ruangan di database.
         </div>
 
         {{-- Pagination --}}

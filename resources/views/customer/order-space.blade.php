@@ -1,69 +1,19 @@
 @extends('layouts.customer')
 
 @php
-    // =========================================================================
-    // DATA FALLBACK DUMMY DAFTAR RUANGAN (Nantinya ditimpa Controller Backend)
-    // =========================================================================
-    $spaces = $spaces ?? [
-        (object) [
-            'id' => 1,
-            'name' => 'Shared Desk A',
-            'button_label' => 'Pesan Shared Desk A',
-            'category' => 'shared',
-            'type_label' => 'Shared Desk',
-            'capacity_label' => '8 kursi',
-            'price' => 10000,
-            'image' => asset('images/chill.jpg'),
-            'description' => 'Area komunal tenang dengan pencahayaan alami dan akses langsung ke area kopi.',
-            'facilities' => ['Wi-Fi', 'AC', 'Stop Kontak'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 2,
-            'name' => 'Ruang Merapi (Private)',
-            'button_label' => 'Pesan Ruang Merapi',
-            'category' => 'private',
-            'type_label' => 'Private Room',
-            'capacity_label' => '6 kursi',
-            'price' => 120000,
-            'image' => asset('images/private.jpg'),
-            'description' => 'Ruang rapat privat berdinding kaca dengan Smart TV dan papan tulis untuk tim.',
-            'facilities' => ['Smart TV', 'Whiteboard', 'AC'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 3,
-            'name' => 'Shared Desk B',
-            'button_label' => 'Pesan Shared Desk B',
-            'category' => 'shared',
-            'type_label' => 'Shared Desk',
-            'capacity_label' => '6 kursi',
-            'price' => 12000,
-            'image' => asset('images/share.jpg'),
-            'description' => 'Meja kerja ergonomis dekat taman indoor dengan stop kontak individu di tiap kursi.',
-            'facilities' => ['Wi-Fi', 'AC', 'Stop Kontak', 'Monitor'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 4,
-            'name' => 'Ruang Rinjani (Private)',
-            'button_label' => 'Pesan Ruang Rinjani',
-            'category' => 'private',
-            'type_label' => 'Private Pod',
-            'capacity_label' => '2 kursi',
-            'price' => 45000,
-            'image' => asset('images/private.jpg'),
-            'description' => 'Ruang fokus kedap suara dengan pencahayaan hangat dan koneksi Wi-Fi dedicated.',
-            'facilities' => ['Kedap Suara', 'Wi-Fi Dedicated', 'AC'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
+    $spaces = collect($spaces ?? []);
+
+    $counts = [
+        'all'     => $spaces->count(),
+        'shared'  => $spaces->where('category', 'shared')->count(),
+        'private' => $spaces->where('category', 'private')->count(),
     ];
 @endphp
 
 @section('title', 'Pesan Ruangan — Pangrango Space')
 
 @section('content')
-    <div x-data="{ filter: 'all' }" class="space-y-6 animate-fade-up">
+    <div x-data="{ filter: 'all', counts: @js($counts) }" class="space-y-6 animate-fade-up">
 
         {{-- ================= HEADER & FILTER KATEGORI ================= --}}
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -93,75 +43,91 @@
             </div>
         </div>
 
-        {{-- ================= GRID 4 KARTU RUANGAN ================= --}}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            @foreach ($spaces as $space)
-                <article
-                    x-show="filter === 'all' || filter === @js($space->category)"
-                    x-transition.opacity.duration.200ms
-                    class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs hover:border-[#94DD22] hover:shadow-md transition-all duration-300 flex flex-col justify-between"
-                >
-                    <div>
-                        {{-- Gambar Ruangan --}}
-                        <div class="aspect-[16/9] bg-slate-100 overflow-hidden">
-                            <img
-                                src="{{ $space->image }}"
-                                alt="{{ $space->name }}"
-                                class="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+        {{-- ================= GRID KARTU RUANGAN ================= --}}
+        @if ($spaces->isNotEmpty())
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                @foreach ($spaces as $space)
+                    <article
+                        x-show="filter === 'all' || filter === @js($space->category)"
+                        x-transition.opacity.duration.200ms
+                        class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs hover:border-[#94DD22] hover:shadow-md transition-all duration-300 flex flex-col justify-between"
+                    >
+                        <div>
+                            {{-- Gambar Ruangan --}}
+                            <div class="aspect-[16/9] bg-slate-100 overflow-hidden">
+                                <img
+                                    src="{{ $space->image }}"
+                                    alt="{{ $space->name }}"
+                                    class="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                                >
+                            </div>
+
+                            {{-- Konten Detail Kartu --}}
+                            <div class="p-5 sm:p-6">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p class="font-body text-[11px] font-medium text-slate-500">
+                                            {{ $space->type_label }} &middot; {{ $space->capacity_label }}
+                                        </p>
+                                        <h2 class="mt-0.5 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
+                                            {{ $space->name }}
+                                        </h2>
+                                    </div>
+
+                                    <div class="text-right shrink-0">
+                                        <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
+                                            Rp{{ number_format((int) $space->price, 0, ',', '.') }}
+                                        </p>
+                                        <span class="block font-body text-[11px] text-slate-500">
+                                            per jam
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <p class="mt-3 font-body text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                                    {{ $space->description }}
+                                </p>
+
+                                <div class="mt-3.5 space-y-1.5 font-body text-xs text-slate-700">
+                                    <p>
+                                        <span class="font-bold text-[#1B3800]">Fasilitas:</span>
+                                        @if (!empty($space->facilities))
+                                            @foreach ($space->facilities as $facility)
+                                                <span @if (!empty($facility->description)) title="{{ $facility->description }}" @endif>{{ $facility->name }}</span>@if (!$loop->last) &middot; @endif
+                                            @endforeach
+                                        @else
+                                            -
+                                        @endif
+                                    </p>
+                                    <p class="leading-relaxed">
+                                        <span class="font-bold text-[#1B3800]">Bonus Ruangan (Gratis Rp0):</span>
+                                        {{ !empty($space->bonus) ? $space->bonus : '-' }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Tombol Pesan ke Detail Ruangan --}}
+                        <div class="px-5 sm:px-6 pb-5 sm:pb-6">
+                            <a
+                                href="{{ route('customer.spaces.detail', $space->id) }}"
+                                class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
                             >
+                                <span>{{ $space->button_label }}</span>
+                                <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
+                            </a>
                         </div>
+                    </article>
+                @endforeach
+            </div>
+        @endif
 
-                        {{-- Konten Detail Kartu --}}
-                        <div class="p-5 sm:p-6">
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
-                                    <p class="font-body text-[11px] font-medium text-slate-500">
-                                        {{ $space->type_label }} &middot; {{ $space->capacity_label }}
-                                    </p>
-                                    <h2 class="mt-0.5 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
-                                        {{ $space->name }}
-                                    </h2>
-                                </div>
-
-                                <div class="text-right shrink-0">
-                                    <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
-                                        Rp{{ number_format((int) $space->price, 0, ',', '.') }}
-                                    </p>
-                                    <span class="block font-body text-[11px] text-slate-500">
-                                        per jam
-                                    </span>
-                                </div>
-                            </div>
-
-                            <p class="mt-3 font-body text-xs sm:text-[13px] text-slate-600 leading-relaxed">
-                                {{ $space->description }}
-                            </p>
-
-                            <div class="mt-3.5 space-y-1.5 font-body text-xs text-slate-700">
-                                <p>
-                                    <span class="font-bold text-[#1B3800]">Fasilitas:</span>
-                                    {{ implode(' · ', $space->facilities) }}
-                                </p>
-                                <p class="leading-relaxed">
-                                    <span class="font-bold text-[#1B3800]">Bonus Ruangan (Gratis Rp0):</span>
-                                    {{ $space->bonus }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Tombol Pesan ke Detail Ruangan --}}
-                    <div class="px-5 sm:px-6 pb-5 sm:pb-6">
-                        <a
-                            href="{{ route('customer.spaces.detail', $space->id) }}"
-                            class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
-                        >
-                            <span>{{ $space->button_label }}</span>
-                            <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
-                        </a>
-                    </div>
-                </article>
-            @endforeach
+        <div
+            x-cloak
+            x-show="counts[filter] === 0"
+            class="rounded-3xl border border-slate-200 bg-white p-8 text-center font-body text-xs text-slate-500"
+        >
+            Belum ada ruangan yang tersedia pada kategori ini.
         </div>
 
     </div>

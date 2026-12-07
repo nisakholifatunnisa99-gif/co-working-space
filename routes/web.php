@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\SpaceController as AdminSpaceController;
+use App\Http\Controllers\Customer\OrderSpaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -41,69 +44,22 @@ Route::get('/faq', function () {
     return view('pages.faq');
 })->name('faq');
 
-// route dashboard customer
-Route::get('/dashboard', function () {
-    return view('customer.dashboard');
-})->name('dashboard');
-Route::get('/dashboard/pesan-menu', function () {
-    return view('customer.order-menu');
-})->name('customer.menu');
-Route::get('/dashboard/pesan-ruangan', function () {
-    return view('customer.order-space');
-})->name('customer.spaces');
-Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
-    return view('customer.order-space-detail', ['id' => (int) $id]);
-})->name('customer.spaces.detail');
-Route::get('/dashboard/pesan-ruangan/{id}/add-on', function ($id) {
-    return view('customer.order-space-addon', ['id' => (int) $id]);
-})->name('customer.spaces.addon');
-Route::get('/dashboard/riwayat-pesanan', function () {
-    return view('customer.order-history');
-})->name('customer.orders');
-Route::get('/dashboard/riwayat-point', function () {
-    return view('customer.point-history');
-})->name('customer.points');
-Route::get('/dashboard/pesan-ruangan', function () {
-    return view('customer.order-space');
-})->name('customer.spaces');
-
-Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
-    return view('customer.order-space-detail', ['id' => (int) $id]);
-})->name('customer.spaces.detail');
-// route dashboard customer
-Route::get('/dashboard', function () {
-    return view('customer.dashboard');
-})->name('dashboard');
-
-Route::get('/dashboard/pesan-menu', function () {
-    return view('customer.order-menu');
-})->name('customer.menu');
-
-Route::get('/dashboard/pesan-ruangan', function () {
-    return view('customer.order-space');
-})->name('customer.spaces');
-
-Route::get('/dashboard/pesan-ruangan/{id}', function ($id) {
-    return view('customer.order-space-detail', ['id' => (int) $id]);
-})->name('customer.spaces.detail');
-
-Route::get('/dashboard/pesan-ruangan/{id}/add-on', function ($id) {
-    return view('customer.order-space-addon', ['id' => (int) $id]);
-})->name('customer.spaces.addon');
-
-Route::get('/dashboard/riwayat-pesanan', function () {
-    return view('customer.order-history');
-})->name('customer.orders');
-
-Route::get('/dashboard/riwayat-point', function () {
-    return view('customer.point-history');
-})->name('customer.points');
+// ================= ROUTE DASHBOARD CUSTOMER =================
+Route::prefix('dashboard')->group(function () {
+    Route::get('/', fn () => view('customer.dashboard'))->name('dashboard');
+    Route::get('/pesan-menu', fn () => view('customer.order-menu'))->name('customer.menu');
+    Route::get('/pesan-ruangan', [OrderSpaceController::class, 'index'])->name('customer.spaces');
+    Route::get('/pesan-ruangan/{id}', fn ($id) => view('customer.order-space-detail', ['id' => (int) $id]))->name('customer.spaces.detail');
+    Route::get('/pesan-ruangan/{id}/add-on', fn ($id) => view('customer.order-space-addon', ['id' => (int) $id]))->name('customer.spaces.addon');
+    Route::get('/riwayat-pesanan', fn () => view('customer.order-history'))->name('customer.orders');
+    Route::get('/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
+});
 
 // ================= ROUTE DASHBOARD ADMIN =================
 Route::prefix('admin')->name('admin.')->group(function () {
-    Route::get('/', fn () => view('admin.dashboard'))->name('dashboard');
+    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/ruangan', fn () => view('admin.spaces'))->name('spaces');
+    Route::get('/ruangan', [AdminSpaceController::class, 'index'])->name('spaces');
     Route::get('/ruangan/tambah', fn () => view('admin.spaces-form'))->name('spaces.create');
 
     Route::get('/menu-paket', fn () => view('admin.menus'))->name('menus');
