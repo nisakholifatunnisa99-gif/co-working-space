@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Dashboard Kasir — Pangrango Space')</title>
 
     {{-- Google Fonts: Plus Jakarta Sans & Inter --}}
@@ -11,10 +12,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
+    {{-- Tailwind CSS v4 CDN & Iconify (Alpine.js disediakan otomatis oleh Livewire 3) --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+    @livewireStyles
 
     <style type="text/tailwindcss">
         @theme {
@@ -38,7 +39,7 @@
 >
 
     @php
-        $kasirName = auth()->user()->name ?? ($kasir->name ?? 'Barista Nadia');
+        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Barista Nadia');
         $kasirMeta = $kasir->shift_label ?? 'Shift Pagi · Bogor';
         $pendingStatusBadge = $pendingStatusBadge ?? 3;
 
@@ -47,6 +48,7 @@
             ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),        'icon' => 'lucide:utensils'],
             ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*'),'icon' => 'lucide:receipt-text'],
             ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge],
+            ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round'],
         ];
     @endphp
 
@@ -60,7 +62,7 @@
     >
         <div>
             <div class="flex items-center justify-between px-2">
-                <a href="{{ route('kasir.dashboard') }}" class="flex items-center gap-3">
+                <a href="{{ route('kasir.dashboard') }}" wire:navigate class="flex items-center gap-3">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space Logo" class="w-9 h-9 object-contain">
                     <div class="leading-tight">
                         <span class="block font-bold text-base text-[#1B3800] tracking-tight">Pangrango Space</span>
@@ -77,6 +79,7 @@
                 @foreach ($kasirMenus as $nav)
                     <a
                         href="{{ $nav['href'] }}"
+                        wire:navigate
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
@@ -96,10 +99,13 @@
             <p class="font-sans text-xs font-bold text-[#1B3800]">{{ $kasirName }}</p>
             <p class="font-body text-[11px] text-slate-500 mt-0.5">{{ $kasirMeta }}</p>
 
-            <a href="{{ route('home') }}" class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors">
-                <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
-                <span>Tutup Shift</span>
-            </a>
+            <form action="{{ route('logout') }}" method="POST" class="mt-3">
+                @csrf
+                <button type="submit" class="inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors cursor-pointer">
+                    <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
+                    <span>Tutup Shift / Keluar</span>
+                </button>
+            </form>
         </div>
     </aside>
 
@@ -118,7 +124,7 @@
                     <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
                 </button>
 
-                <a href="{{ route('kasir.dashboard') }}" class="flex items-center gap-2.5">
+                <a href="{{ route('kasir.dashboard') }}" wire:navigate class="flex items-center gap-2.5">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
                     <div class="leading-tight">
                         <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
@@ -143,6 +149,7 @@
         </main>
     </div>
 
+    @livewireScripts
     @stack('scripts')
 </body>
 </html>

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Dashboard Finance — Pangrango Space')</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,8 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+    @livewireStyles
 
     <style type="text/tailwindcss">
         @theme {
@@ -36,7 +37,7 @@
 >
 
     @php
-        $financeName = auth()->user()->name ?? ($finance->name ?? 'Rina Oktavia');
+        $financeName = auth()->user()->nama ?? ($finance->name ?? 'Rina Oktavia');
         $financeMeta = $finance->role_label ?? 'Finance · Bogor';
         $pendingRefundBadge = $pendingRefundBadge ?? 3;
 
@@ -45,6 +46,7 @@
             ['label' => 'Daftar Refund',     'href' => route('finance.refunds'),      'active' => request()->routeIs('finance.refunds*'),     'icon' => 'lucide:wallet', 'badge' => $pendingRefundBadge],
             ['label' => 'Riwayat Transaksi', 'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*'),'icon' => 'lucide:receipt-text'],
             ['label' => 'Laporan Keuangan',  'href' => route('finance.reports'),      'active' => request()->routeIs('finance.reports*'),     'icon' => 'lucide:landmark'],
+            ['label' => 'Ubah Password',     'href' => route('password.change'),      'active' => request()->routeIs('password.change'),      'icon' => 'lucide:key-round'],
         ];
     @endphp
 
@@ -58,7 +60,7 @@
     >
         <div>
             <div class="flex items-center justify-between px-2">
-                <a href="{{ route('finance.dashboard') }}" class="flex items-center gap-3">
+                <a href="{{ route('finance.dashboard') }}" wire:navigate class="flex items-center gap-3">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space Logo" class="w-9 h-9 object-contain">
                     <div class="leading-tight">
                         <span class="block font-bold text-base text-[#1B3800] tracking-tight">Pangrango Space</span>
@@ -75,6 +77,7 @@
                 @foreach ($financeMenus as $nav)
                     <a
                         href="{{ $nav['href'] }}"
+                        wire:navigate
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
@@ -94,10 +97,13 @@
             <p class="font-sans text-xs font-bold text-[#1B3800]">{{ $financeName }}</p>
             <p class="font-body text-[11px] text-slate-500 mt-0.5">{{ $financeMeta }}</p>
 
-            <a href="{{ route('home') }}" class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors">
-                <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
-                <span>Keluar Akun</span>
-            </a>
+            <form action="{{ route('logout') }}" method="POST" class="mt-3">
+                @csrf
+                <button type="submit" class="inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors cursor-pointer">
+                    <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
+                    <span>Keluar Akun</span>
+                </button>
+            </form>
         </div>
     </aside>
 
@@ -116,7 +122,7 @@
                     <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
                 </button>
 
-                <a href="{{ route('finance.dashboard') }}" class="flex items-center gap-2.5">
+                <a href="{{ route('finance.dashboard') }}" wire:navigate class="flex items-center gap-2.5">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
                     <div class="leading-tight">
                         <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
@@ -141,6 +147,7 @@
         </main>
     </div>
 
+    @livewireScripts
     @stack('scripts')
 </body>
 </html>

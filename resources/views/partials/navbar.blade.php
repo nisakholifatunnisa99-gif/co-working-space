@@ -7,7 +7,7 @@
 >
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {{-- Logo --}}
-        <a href="{{ url('/') }}" class="flex items-center gap-3 group">
+        <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-3 group">
             <img
                 src="{{ asset('images/logo-dark.png') }}"
                 alt="Pangrango Space Logo"
@@ -44,6 +44,7 @@
             @foreach ($navLinks as $link)
                 <a
                     href="{{ $link['href'] }}"
+                    @if (!str_starts_with($link['href'], '#')) wire:navigate @endif
                     class="text-sm font-semibold relative py-1 group transition-colors {{ $link['active'] ? 'text-[#1B3800]' : 'text-slate-700 hover:text-[#1B3800]' }}"
                 >
                     {{ $link['label'] }}
@@ -56,20 +57,23 @@
         <div class="flex items-center gap-3">
             @auth
                 <a
-                    href="{{ url('/dashboard') }}"
+                    href="{{ route(auth()->user()->dashboardRouteName()) }}"
+                    wire:navigate
                     class="hidden sm:inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
-                    {{ auth()->user()->name }}
+                    {{ auth()->user()->nama }}
                 </a>
             @else
                 <a
                     href="{{ Route::has('register') ? route('register') : url('/register') }}"
+                    wire:navigate
                     class="hidden sm:inline-flex items-center justify-center px-6 py-2 rounded-full border border-[#1B3800] text-[#1B3800] hover:bg-[#1B3800]/5 font-bold text-sm transition-all hover:scale-105 active:scale-95"
                 >
                     Daftar
                 </a>
                 <a
                     href="{{ Route::has('login') ? route('login') : url('/login') }}"
+                    wire:navigate
                     class="hidden sm:inline-flex items-center justify-center px-7 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
                     Masuk
@@ -92,29 +96,32 @@
     {{-- Menu Drawer Mobile --}}
     <div x-cloak x-show="mobileOpen" x-transition @click="if ($event.target.closest('a')) mobileOpen = false" class="md:hidden bg-white border-t border-slate-100">
         <div class="px-4 py-4 flex flex-col gap-2">
-            <a href="{{ $isHomeRoute ? '#home' : route('home') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isHomeRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Home</a>
-            <a href="{{ route('coworking') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isCoworkingRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Coworking</a>
-            <a href="{{ route('menu') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isMenuRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Menu</a>
-            <a href="{{ route('about') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isAboutRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">About</a>
-            <a href="{{ route('faq') }}" class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isFaqRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">FAQ</a>
+            <a href="{{ $isHomeRoute ? '#home' : route('home') }}" @if (!$isHomeRoute) wire:navigate @endif class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isHomeRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Home</a>
+            <a href="{{ route('coworking') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isCoworkingRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Coworking</a>
+            <a href="{{ route('menu') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isMenuRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Menu</a>
+            <a href="{{ route('about') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isAboutRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">About</a>
+            <a href="{{ route('faq') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isFaqRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">FAQ</a>
 
             @auth
                 <a
-                    href="{{ url('/dashboard') }}"
+                    href="{{ route(auth()->user()->dashboardRouteName()) }}"
+                    wire:navigate
                     class="mt-2 text-center py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
                 >
-                    {{ auth()->user()->name }}
+                    {{ auth()->user()->nama }}
                 </a>
             @else
                 <div class="mt-2 grid grid-cols-2 gap-2">
                     <a
                         href="{{ Route::has('register') ? route('register') : url('/register') }}"
+                        wire:navigate
                         class="text-center py-2.5 rounded-full border border-[#1B3800] text-[#1B3800] font-bold text-sm"
                     >
                         Daftar
                     </a>
                     <a
                         href="{{ Route::has('login') ? route('login') : url('/login') }}"
+                        wire:navigate
                         class="text-center py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
                     >
                         Masuk

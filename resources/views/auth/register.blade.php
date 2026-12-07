@@ -141,7 +141,7 @@
 
         <p class="mt-3.5 text-center font-body text-[11px] sm:text-xs text-[#333333]">
             Sudah punya akun?
-            <a href="{{ route('login') }}" class="font-bold text-[#1B3800] hover:text-[#5b8e09] underline-offset-2 hover:underline">
+            <a href="{{ route('login') }}" wire:navigate class="font-bold text-[#1B3800] hover:text-[#5b8e09] underline-offset-2 hover:underline">
                 Masuk
             </a>
         </p>

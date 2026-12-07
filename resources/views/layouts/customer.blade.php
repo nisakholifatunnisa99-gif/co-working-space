@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Dashboard Pelanggan — Pangrango Space')</title>
 
     {{-- Google Fonts: Plus Jakarta Sans & Inter --}}
@@ -11,10 +12,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
+    {{-- Tailwind CSS v4 CDN & Iconify (Alpine.js disediakan otomatis oleh Livewire 3) --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+    @livewireStyles
 
     <style type="text/tailwindcss">
         @theme {
@@ -50,7 +51,7 @@
 >
 
     @php
-        $userName = auth()->user()->name ?? ($customer->name ?? 'Dina Aulia');
+        $userName = auth()->user()->nama ?? ($customer->name ?? 'Dina Aulia');
         $userMeta = $customer->membership ?? 'Member Dedicated · Bogor';
 
         $sidebarMenus = [
@@ -83,7 +84,13 @@
                 'href' => route('customer.points'),
                 'active' => request()->routeIs('customer.points*'),
                 'icon' => 'lucide:award',
-                'badge' => $customer->points ?? 320,
+                'badge' => auth()->user()?->poin?->total_poin ?? ($customer->points ?? 0),
+            ],
+            [
+                'label' => 'Ubah Password',
+                'href' => route('password.change'),
+                'active' => request()->routeIs('password.change'),
+                'icon' => 'lucide:key-round',
             ],
         ];
     @endphp
@@ -105,7 +112,7 @@
         <div>
             {{-- Logo Brand --}}
             <div class="flex items-center justify-between px-2">
-                <a href="{{ route('home') }}" class="flex items-center gap-3 group">
+                <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-3 group">
                     <img
                         src="{{ asset('images/logo-dark.png') }}"
                         alt="Pangrango Space Logo"
@@ -136,6 +143,7 @@
                 @foreach ($sidebarMenus as $nav)
                     <a
                         href="{{ $nav['href'] }}"
+                        wire:navigate
                         class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-[13px] transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
@@ -198,7 +206,7 @@
                     <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
                 </button>
 
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5">
+                <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2.5">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
                     <div class="leading-tight">
                         <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
@@ -223,6 +231,7 @@
         </main>
     </div>
 
+    @livewireScripts
     @stack('scripts')
 </body>
 </html>

@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class MenuPageTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_home_page_links_to_menu_page(): void
     {
         $response = $this->get('/');
@@ -17,6 +21,8 @@ class MenuPageTest extends TestCase
 
     public function test_menu_page_renders_successfully_with_categories_and_items(): void
     {
+        $this->seed(DatabaseSeeder::class);
+
         $response = $this->get('/menu');
 
         $response->assertStatus(200);
