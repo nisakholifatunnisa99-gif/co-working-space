@@ -11,9 +11,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN & Alpine.js --}}
+    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
 
     <style type="text/tailwindcss">
         @theme {
@@ -52,31 +53,31 @@
                 'label' => 'Beranda',
                 'href' => route('dashboard'),
                 'active' => request()->routeIs('dashboard'),
-                'icon' => 'home',
+                'icon' => 'lucide:home',
             ],
             [
                 'label' => 'Pesan Menu',
                 'href' => route('customer.menu'),
                 'active' => request()->routeIs('customer.menu*'),
-                'icon' => 'utensils',
+                'icon' => 'lucide:utensils',
             ],
             [
                 'label' => 'Pesan Ruangan',
                 'href' => route('customer.spaces'),
                 'active' => request()->routeIs('customer.spaces*'),
-                'icon' => 'calendar',
+                'icon' => 'lucide:calendar',
             ],
             [
                 'label' => 'Riwayat Pesanan',
                 'href' => route('customer.orders'),
                 'active' => request()->routeIs('customer.orders*'),
-                'icon' => 'receipt',
+                'icon' => 'lucide:receipt-text',
             ],
             [
                 'label' => 'Riwayat Point',
                 'href' => route('customer.points'),
                 'active' => request()->routeIs('customer.points*'),
-                'icon' => 'award',
+                'icon' => 'lucide:award',
                 'badge' => $customer->points ?? 320,
             ],
         ];
@@ -121,9 +122,7 @@
                     aria-label="Tutup Menu"
                     class="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-200/70 cursor-pointer"
                 >
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
+                    <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
                 </button>
             </div>
 
@@ -134,37 +133,8 @@
                         href="{{ $nav['href'] }}"
                         class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-[13px] transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
-                        @switch($nav['icon'])
-                            @case('home')
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 22V12h6v10"/>
-                                </svg>
-                                @break
-                            @case('utensils')
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
-                                </svg>
-                                @break
-                            @case('calendar')
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <rect width="18" height="18" x="3" y="4" rx="2"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 2v4M8 2v4M3 10h18"/>
-                                </svg>
-                                @break
-                            @case('receipt')
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 2v20l3-2 2 2 3-2 3 2 2-2 3 2V2l-3 2-2-2-3 2-3-2-2 2-3-2Z"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5"/>
-                                </svg>
-                                @break
-                            @default
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <circle cx="12" cy="12" r="9"/>
-                                    <polygon points="12 7 13.5 10.5 17 11 14.5 13.5 15 17 12 15.2 9 17 9.5 13.5 7 11 10.5 10.5 12 7"/>
-                                </svg>
-                        @endswitch
-                            <span class="flex-1">{{ $nav['label'] }}</span>
+                        <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
+                        <span class="flex-1">{{ $nav['label'] }}</span>
                         @if (!empty($nav['badge']))
                             <span class="px-2 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] text-[10px] font-extrabold">
                                 {{ $nav['badge'] }}
@@ -191,9 +161,7 @@
                         type="submit"
                         class="inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/>
-                        </svg>
+                        <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
                         <span>Keluar Akun</span>
                     </button>
                 </form>
@@ -202,9 +170,7 @@
                     href="{{ route('home') }}"
                     class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/>
-                    </svg>
+                    <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
                     <span>Keluar Akun</span>
                 </a>
             @endif
@@ -226,9 +192,7 @@
                 aria-label="Buka Menu"
                 class="p-2 rounded-lg text-[#1B3800] hover:bg-slate-200/70 cursor-pointer"
             >
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-                </svg>
+                <iconify-icon icon="lucide:menu" width="20" height="20" class="block"></iconify-icon>
             </button>
         </div>
 

@@ -11,9 +11,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN & Alpine.js --}}
+    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
 
     <style type="text/tailwindcss">
         @theme {
@@ -62,9 +63,7 @@
         href="{{ route('home') }}"
         class="fixed top-4 left-4 sm:top-6 sm:left-6 z-20 inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-white/90 hover:bg-white text-[#1B3800] text-xs font-bold shadow-sm backdrop-blur-sm transition-all hover:scale-105"
     >
-        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m7-7-7 7 7 7"/>
-        </svg>
+        <iconify-icon icon="lucide:arrow-left" width="15" height="15" class="shrink-0"></iconify-icon>
         Kembali ke Beranda
     </a>
 

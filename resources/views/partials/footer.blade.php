@@ -36,25 +36,17 @@
                 <h3 class="text-xs font-bold tracking-wider uppercase text-white mb-4">KONTAK</h3>
                 <ul class="space-y-3 text-xs sm:text-sm text-slate-200">
                     <li class="flex items-start gap-2.5">
-                        <svg class="w-4 h-4 text-[#94E214] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.686 7-11a7 7 0 1 0-14 0c0 5.314 7 11 7 11z"/>
-                            <circle cx="12" cy="10" r="2.5"/>
-                        </svg>
+                        <iconify-icon icon="lucide:map-pin" width="16" height="16" class="text-[#94E214] shrink-0 mt-0.5"></iconify-icon>
                         <span>
                             Graha Kartika Pratama Blok F2 Nomor 11 Kelurahan Bojong Baru Kecamatan Bojong Gede Kabupaten Bogor Jawa Barat
                         </span>
                     </li>
                     <li class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 text-[#94E214] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/>
-                        </svg>
+                        <iconify-icon icon="lucide:phone" width="16" height="16" class="text-[#94E214] shrink-0"></iconify-icon>
                         <a href="tel:089518829438" class="hover:text-[#94E214] transition-colors">0895-1882-9438</a>
                     </li>
                     <li class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 text-[#94E214] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <rect width="20" height="16" x="2" y="4" rx="2"/>
-                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-                        </svg>
+                        <iconify-icon icon="lucide:mail" width="16" height="16" class="text-[#94E214] shrink-0"></iconify-icon>
                         <a href="mailto:PangrangoSpace@gmail.com" class="hover:text-[#94E214] transition-colors">PangrangoSpace@gmail.com</a>
                     </li>
                 </ul>

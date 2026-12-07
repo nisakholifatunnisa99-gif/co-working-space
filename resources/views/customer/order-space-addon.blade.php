@@ -51,10 +51,7 @@
                 {{-- Search Add-on --}}
                 <div class="relative w-full lg:w-72 shrink-0">
                     <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="11" cy="11" r="8"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                        </svg>
+                        <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
                     </span>
                     <input
                         x-model="search"

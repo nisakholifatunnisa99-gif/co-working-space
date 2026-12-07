@@ -270,10 +270,7 @@
                         </div>
 
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-xs font-bold shrink-0">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                                <circle cx="9" cy="7" r="4"/>
-                            </svg>
+                            <iconify-icon icon="lucide:users" width="14" height="14"></iconify-icon>
                             {{ $space->pax_badge }}
                         </span>
                     </div>
@@ -306,15 +303,10 @@
                                 class="w-full px-4 py-2.5 rounded-full border border-slate-300 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-[#1B3800] font-medium hover:border-[#94DD22] transition-colors cursor-pointer"
                             >
                                 <span class="flex items-center gap-2 truncate">
-                                    <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                        <circle cx="12" cy="12" r="9"/>
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
-                                    </svg>
+                                    <iconify-icon icon="lucide:clock" width="16" height="16" class="shrink-0 text-slate-500"></iconify-icon>
                                     <span x-text="selectedHours.length ? `${timeRangeText} WIB` : 'Pilih jam'"></span>
                                 </span>
-                                <svg :class="timeOpen && 'rotate-180'" class="w-4 h-4 shrink-0 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
-                                </svg>
+                                <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="timeOpen && 'rotate-180'" class="shrink-0 text-slate-500 transition-transform duration-200"></iconify-icon>
                             </button>
 
                             <span class="block mt-1 text-[10px] text-red-500">
@@ -399,9 +391,7 @@
                         {{-- Bar Preview Kursi Terpilih --}}
                         <div class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] flex items-center justify-between text-xs font-bold text-[#1B3800]">
                             <span x-text="seatSummaryLabel"></span>
-                            <svg class="w-4 h-4 text-[#1B3800]/70 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 19v-8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8M4 15h16M7 19h10"/>
-                            </svg>
+                            <iconify-icon icon="lucide:armchair" width="16" height="16" class="text-[#1B3800]/70 shrink-0"></iconify-icon>
                         </div>
 
                         {{-- Legenda Status Kursi --}}
@@ -603,9 +593,7 @@
                         class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-95"
                     >
                         <span>Pesan Sekarang</span>
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                        </svg>
+                        <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                     </button>
 
                     <p class="text-center font-body text-[11px] text-slate-500">
@@ -633,9 +621,7 @@
                     class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl"
                 >
                     <div class="w-12 h-12 rounded-2xl bg-[#94DD22]/30 text-[#1B3800] flex items-center justify-center mx-auto">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/>
-                        </svg>
+                        <iconify-icon icon="lucide:check" width="24" height="24"></iconify-icon>
                     </div>
                     <h3 class="mt-3 font-sans text-lg font-extrabold text-[#1B3800]">Booking Ruangan Berhasil</h3>
                     <p

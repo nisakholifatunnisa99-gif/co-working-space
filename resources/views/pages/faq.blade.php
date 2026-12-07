@@ -152,10 +152,7 @@
             <form @submit.prevent class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto">
                 <div class="relative w-full">
                     <span class="absolute inset-y-0 left-4 flex items-center text-slate-400 pointer-events-none">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="11" cy="11" r="8"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                        </svg>
+                        <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
                     </span>
 
                     <input
@@ -174,9 +171,7 @@
                         aria-label="Hapus kata kunci"
                         class="absolute inset-y-0 right-3.5 flex items-center text-slate-400 hover:text-[#1B3800] cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                        <iconify-icon icon="lucide:x" width="16" height="16"></iconify-icon>
                     </button>
                 </div>
 
@@ -251,13 +246,12 @@
                                 <span class="font-sans text-sm sm:text-[15px] font-semibold text-[#1B3800] group-hover:text-[#5b8e09] transition-colors leading-snug">
                                     {{ $item['q'] }}
                                 </span>
-                                <svg
+                                <iconify-icon
+                                    icon="lucide:chevron-down"
+                                    width="16" height="16"
                                     :class="openId === @js($itemKey) && 'rotate-180'"
-                                    class="w-4 h-4 text-[#1B3800] shrink-0 transition-transform duration-300"
-                                    fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"
-                                >
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
-                                </svg>
+                                    class="text-[#1B3800] shrink-0 transition-transform duration-300"
+                                ></iconify-icon>
                             </button>
 
                             <div
@@ -311,10 +305,7 @@
                         <ul class="mt-5 space-y-4 font-body text-xs text-[#333333]">
                             {{-- Alamat --}}
                             <li class="flex items-start gap-3">
-                                <svg class="w-4 h-4 text-[#1B3800] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.686 7-11a7 7 0 1 0-14 0c0 5.314 7 11 7 11z"/>
-                                    <circle cx="12" cy="10" r="2.5"/>
-                                </svg>
+                                <iconify-icon icon="lucide:map-pin" width="16" height="16" class="text-[#1B3800] shrink-0 mt-0.5"></iconify-icon>
                                 <div>
                                     <span class="block font-bold text-[#1B3800]">Alamat</span>
                                     <p class="mt-0.5 leading-relaxed">
@@ -325,9 +316,7 @@
 
                             {{-- Telepon --}}
                             <li class="flex items-start gap-3">
-                                <svg class="w-4 h-4 text-[#6da813] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/>
-                                </svg>
+                                <iconify-icon icon="lucide:phone" width="16" height="16" class="text-[#6da813] shrink-0 mt-0.5"></iconify-icon>
                                 <div>
                                     <span class="block font-bold text-[#1B3800]">Telepon</span>
                                     <a href="tel:089518829438" class="mt-0.5 inline-block hover:text-[#1B3800] hover:underline">
@@ -338,10 +327,7 @@
 
                             {{-- Email --}}
                             <li class="flex items-start gap-3">
-                                <svg class="w-4 h-4 text-[#94DD22] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <rect width="20" height="16" x="2" y="4" rx="2"/>
-                                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-                                </svg>
+                                <iconify-icon icon="lucide:mail" width="16" height="16" class="text-[#94DD22] shrink-0 mt-0.5"></iconify-icon>
                                 <div>
                                     <span class="block font-bold text-[#1B3800]">Email</span>
                                     <a href="mailto:PangrangoSpace@gmail.com" class="mt-0.5 inline-block underline hover:text-[#1B3800]">
@@ -352,10 +338,7 @@
 
                             {{-- Jam Operasional --}}
                             <li class="flex items-start gap-3">
-                                <svg class="w-4 h-4 text-[#1B3800] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <circle cx="12" cy="12" r="9"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
-                                </svg>
+                                <iconify-icon icon="lucide:clock" width="16" height="16" class="text-[#1B3800] shrink-0 mt-0.5"></iconify-icon>
                                 <div class="w-full">
                                     <span class="block font-bold text-[#1B3800]">Jam Operasional</span>
                                     <div class="mt-1 flex items-center justify-between text-xs">
@@ -457,10 +440,7 @@
                                 class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
                             >
                                 <span>Kirim pesan</span>
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m22 2-7 20-4-9-9-4Z"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M22 2 11 13"/>
-                                </svg>
+                                <iconify-icon icon="lucide:send" width="16" height="16"></iconify-icon>
                             </button>
 
                             {{-- Notifikasi Sukses Sementara (Frontend Preview) --}}

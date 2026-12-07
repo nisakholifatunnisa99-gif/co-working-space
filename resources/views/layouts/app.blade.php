@@ -11,9 +11,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN & Alpine.js --}}
+    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
 
     {{-- Konfigurasi Theme Tailwind v4 --}}
     <style type="text/tailwindcss">

@@ -6,22 +6,22 @@
     // Data 4 kartu nilai utama (mudah diubah atau dikirim dari Controller nanti)
     $values = $values ?? [
         [
-            'icon' => 'heart',
+            'icon' => 'lucide:message-circle-heart',
             'title' => 'Pelayanan Tulus',
             'desc' => 'Menghadirkan keramahan dan kenyamanan dalam setiap kunjungan.',
         ],
         [
-            'icon' => 'nature',
+            'icon' => 'lucide:leaf',
             'title' => 'Selaras dengan Alam',
             'desc' => 'Suasana alami yang memberikan ketenangan dan kesegaran.',
         ],
         [
-            'icon' => 'coffee',
+            'icon' => 'lucide:cup-soda',
             'title' => 'Kopi penuh Cinta',
             'desc' => 'Sajian pilihan untuk menemani setiap obrolan dan inspirasi.',
         ],
         [
-            'icon' => 'community',
+            'icon' => 'lucide:users',
             'title' => 'Ruang Komunitas',
             'desc' => 'Tempat bertemu, berbagi ide, dan membangun hubungan.',
         ],
@@ -43,10 +43,7 @@
             {{-- ================= SECTION 1: TENTANG KAMI ================= --}}
             <div class="animate-fade-up">
                 <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#1B3800]">
-                    <svg class="w-5 h-5 text-[#1B3800]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2 4 6.5v11L12 22l8-4.5v-11L12 2Z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 16v-4m0-4h.01"/>
-                    </svg>
+                    <iconify-icon icon="lucide:info" width="20" height="20" class="text-[#1B3800]"></iconify-icon>
                     <span>TENTANG KAMI</span>
                 </div>
 
@@ -62,9 +59,7 @@
             {{-- ================= SECTION 2: KONSEP (2 KOLOM) ================= --}}
             <div class="mt-10 sm:mt-12 animate-fade-up">
                 <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#1B3800]">
-                    <svg class="w-4 h-4 text-[#1B3800]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 14.5 3 21m11.5-11.5a4.5 4.5 0 1 1 6.36 6.36L14.5 22l-3-3 1.5-1.5-2-2 1.5-1.5-2-2 4-4.5Z"/>
-                    </svg>
+                    <iconify-icon icon="lucide:sparkles" width="16" height="16" class="text-[#1B3800]"></iconify-icon>
                     <span>KONSEP</span>
                 </div>
 
@@ -110,32 +105,7 @@
                     >
                         <div class="flex items-center gap-3">
                             <span class="w-9 h-9 rounded-xl bg-[#94DD22]/15 text-[#1B3800] group-hover:bg-[#94DD22]/30 flex items-center justify-center shrink-0 transition-colors">
-                                @switch($val['icon'])
-                                    @case('heart')
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 14.5s-2.5-1.6-2.5-3.3a1.4 1.4 0 0 1 2.5-.9 1.4 1.4 0 0 1 2.5.9c0 1.7-2.5 3.3-2.5 3.3Z"/>
-                                        </svg>
-                                        @break
-                                    @case('nature')
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-                                        </svg>
-                                        @break
-                                    @case('coffee')
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 7h14l-1.5 13h-11L5 7Z"/>
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18M8 3h8"/>
-                                        </svg>
-                                        @break
-                                    @default
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                                            <circle cx="9" cy="7" r="4"/>
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-                                        </svg>
-                                @endswitch
+                                <iconify-icon icon="{{ $val['icon'] }}" width="20" height="20"></iconify-icon>
                             </span>
 
                             <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">

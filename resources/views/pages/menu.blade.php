@@ -266,10 +266,7 @@
             {{-- ================= HEADER SECTION ================= --}}
             <div class="animate-fade-up">
                 <div class="inline-flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#1B3800]">
-                    <svg class="w-6 h-6 text-[#1B3800]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 2v2m4-2v2m4-2v2M2 20h16"/>
-                    </svg>
+                    <iconify-icon icon="lucide:coffee" width="24" height="24" class="text-[#1B3800]"></iconify-icon>
                     <span>MENU CAFE</span>
                 </div>
 
@@ -306,10 +303,7 @@
                 {{-- Search Input --}}
                 <div class="relative w-full lg:w-72 shrink-0">
                     <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="11" cy="11" r="8"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                        </svg>
+                        <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
                     </span>
 
                     <input
@@ -329,9 +323,7 @@
                         aria-label="Hapus pencarian"
                         class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-[#1B3800] cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                        <iconify-icon icon="lucide:x" width="16" height="16"></iconify-icon>
                     </button>
                 </div>
             </div>
@@ -387,9 +379,7 @@
                                 {{-- Badge Rekomendasi --}}
                                 @if (!empty($item->badge))
                                     <span class="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm text-[11px] font-bold text-[#1B3800] shadow-sm">
-                                        <svg class="w-3.5 h-3.5 text-[#94DD22] fill-[#94DD22]" viewBox="0 0 24 24">
-                                            <path d="M7 10v12H3V10h4Zm2 12h8.28a2 2 0 0 0 1.98-1.71l1.14-8A2 2 0 0 0 18.42 10H14l.66-4.18A1.82 1.82 0 0 0 12.87 3.7L9 10v12Z"/>
-                                        </svg>
+                                        <iconify-icon icon="lucide:thumbs-up" width="14" height="14" class="text-[#94DD22]"></iconify-icon>
                                         {{ $item->badge }}
                                     </span>
                                 @endif
@@ -410,9 +400,7 @@
                         <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 flex items-center justify-between gap-2">
                             <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200">
                                 Detail
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                                </svg>
+                                <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
                             </span>
 
                             <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-tight ml-auto">
@@ -426,10 +414,7 @@
             {{-- ================= EMPTY STATE JIKA TIDAK ADA HASIL ================= --}}
             <div x-cloak x-show="visibleCount === 0" class="mt-12 py-16 px-6 rounded-3xl border border-dashed border-[#C3E69A] bg-lime-50/40 text-center">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-[#94DD22]/20 text-[#1B3800] flex items-center justify-center">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="11" cy="11" r="8"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                    </svg>
+                    <iconify-icon icon="lucide:search" width="28" height="28"></iconify-icon>
                 </div>
                 <h3 class="mt-4 font-sans text-lg font-extrabold text-[#1B3800]">
                     Menu tidak ditemukan
@@ -457,9 +442,7 @@
             aria-label="Kembali ke atas"
             class="fixed bottom-6 right-6 z-40 w-11 h-11 rounded-full bg-[#1B3800] text-[#94DD22] shadow-lg flex items-center justify-center hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
         >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="m18 15-6-6-6 6"/>
-            </svg>
+            <iconify-icon icon="lucide:chevron-up" width="20" height="20"></iconify-icon>
         </button>
     </section>
 @endsection

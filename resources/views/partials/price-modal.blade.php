@@ -43,9 +43,7 @@
                 class="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 text-slate-800 flex items-center justify-center hover:bg-white shadow cursor-pointer"
                 aria-label="Tutup Modal"
             >
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                </svg>
+                <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
             </button>
         </div>
 
@@ -64,9 +62,7 @@
                 class="mt-5 w-full inline-flex items-center justify-center gap-2 py-3 rounded-full bg-[#94E214] hover:bg-[#83CA10] text-[#1A3C0E] font-bold text-sm transition-colors"
             >
                 Pesan / Booking Sekarang
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                </svg>
+                <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
             </a>
         </div>
     </div>

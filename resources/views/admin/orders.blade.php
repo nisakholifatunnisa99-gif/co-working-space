@@ -1,0 +1,119 @@
+@extends('layouts.admin')
+
+@php
+    $orders = $orders ?? [
+        ['code' => 'PGW-2056', 'customer' => 'Dina Aulia',   'room' => 'Dedicated Desk — Corner #3', 'date' => '2026-12-01', 'schedule' => '1 Des 2026 · 10:00-18:00',  'total' => 140000, 'status' => 'Check-in'],
+        ['code' => 'PGW-2048', 'customer' => 'Raka Pratama', 'room' => 'Private Room — Saga',        'date' => '2026-12-01', 'schedule' => '1 Des 2026 · 10:00-13:00',  'total' => 450000, 'status' => 'Booked'],
+        ['code' => 'PGW-2041', 'customer' => 'Clara Sinta',  'room' => 'Private Room — Gede',        'date' => '2026-11-30', 'schedule' => '30 Nov 2026 · 14:00-16:00', 'total' => 380000, 'status' => 'Selesai'],
+        ['code' => 'PGW-2039', 'customer' => 'Budi Santoso', 'room' => 'Shared Desk A',              'date' => '2026-11-29', 'schedule' => '29 Nov 2026 · 09:00-12:00', 'total' => 60000,  'status' => 'Selesai'],
+    ];
+@endphp
+
+@section('title', 'Daftar Booking & Pesanan — Admin Pangrango Space')
+
+@section('content')
+    <div
+        x-data="{
+            status: 'all',
+            dateStart: '',
+            dateEnd: '',
+            search: '',
+            page: 1,
+            perPage: 3,
+            orders: @js($orders),
+            formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+            badgeClass(s) {
+                if (s === 'Check-in') return 'bg-[#D7F59E] text-[#1B3800]';
+                if (s === 'Booked') return 'bg-[#94DD22] text-[#1B3800]';
+                return 'bg-slate-200/80 text-slate-600';
+            },
+            get filtered() {
+                const q = this.search.trim().toLowerCase();
+                return this.orders.filter((o) =>
+                    (this.status === 'all' || o.status === this.status) &&
+                    (!q || `${o.code} ${o.customer} ${o.room}`.toLowerCase().includes(q)) &&
+                    (!this.dateStart || o.date >= this.dateStart) &&
+                    (!this.dateEnd || o.date <= this.dateEnd)
+                );
+            },
+            get totalPages() { return Math.max(1, Math.ceil(this.filtered.length / this.perPage)); },
+            get paginated() {
+                const s = (this.page - 1) * this.perPage;
+                return this.filtered.slice(s, s + this.perPage);
+            }
+        }"
+        class="space-y-6"
+    >
+        <div class="pb-4 border-b border-slate-200">
+            <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Daftar Booking &amp; Pesanan</h1>
+            <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Pantau seluruh transaksi booking ruangan pelanggan beserta jadwal dan statusnya</p>
+        </div>
+
+        {{-- Filter Bar --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
+                <select x-model="status" @change="page = 1" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
+                    <option value="all">Semua Status</option>
+                    <option value="Check-in">Check-in</option>
+                    <option value="Booked">Booked</option>
+                    <option value="Selesai">Selesai</option>
+                </select>
+            </div>
+            <div class="lg:col-span-3">
+                <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Mulai</label>
+                <input x-model="dateStart" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+            </div>
+            <div class="lg:col-span-3">
+                <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Akhir</label>
+                <input x-model="dateEnd" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+            </div>
+            <div class="lg:col-span-4">
+                <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Booking</label>
+                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode transaksi, customer, atau ruangan..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+            </div>
+        </div>
+
+        {{-- Tabel Booking --}}
+        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                    <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                        <th class="py-3.5 px-5">Kode Transaksi</th>
+                        <th class="py-3.5 px-4">Nama Customer</th>
+                        <th class="py-3.5 px-4">Nama Ruangan</th>
+                        <th class="py-3.5 px-4">Tanggal &amp; Jam Dipesan</th>
+                        <th class="py-3.5 px-4">Nominal</th>
+                        <th class="py-3.5 px-5">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 font-body text-xs">
+                    <template x-for="o in paginated" :key="o.code">
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="py-4 px-5 font-mono font-semibold text-slate-600" x-text="o.code"></td>
+                            <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="o.customer"></td>
+                            <td class="py-4 px-4 text-[#1B3800]" x-text="o.room"></td>
+                            <td class="py-4 px-4 font-mono text-[11px] text-slate-600" x-text="o.schedule"></td>
+                            <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(o.total)"></td>
+                            <td class="py-4 px-5">
+                                <span :class="badgeClass(o.status)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="o.status"></span>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        {{-- Pagination --}}
+        <div class="flex items-center justify-between text-xs text-slate-500">
+            <span x-text="`Menampilkan halaman ${page} dari ${totalPages}`"></span>
+            <div class="flex items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page === 1" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+                <template x-for="p in totalPages" :key="p">
+                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                </template>
+                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+            </div>
+        </div>
+    </div>
+@endsection

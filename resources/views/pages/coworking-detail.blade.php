@@ -16,12 +16,12 @@
             'image' => asset('images/chill.jpg'),
             'description' => 'Ruang coworking bergaya lounge dengan sofa empuk, meja santai, dan pencahayaan hangat. Dilengkapi area duduk yang nyaman serta suasana tenang, cocok untuk bekerja, mengerjakan tugas, berdiskusi, maupun bersantai sambil menikmati kopi.',
             'facilities' => [
-                ['icon' => 'wifi', 'label' => 'Wifi berkecepatan tinggi'],
-                ['icon' => 'plug', 'label' => 'Stop kontak'],
-                ['icon' => 'sofa', 'label' => 'Sofa dan tempat duduk yang nyaman'],
-                ['icon' => 'tv', 'label' => 'Layar Display'],
-                ['icon' => 'ac', 'label' => 'Air conditioning'],
-                ['icon' => 'coffee', 'label' => 'Akses menu cafe'],
+                ['icon' => 'lucide:wifi', 'label' => 'Wifi berkecepatan tinggi'],
+                ['icon' => 'lucide:plug', 'label' => 'Stop kontak'],
+                ['icon' => 'lucide:armchair', 'label' => 'Sofa dan tempat duduk yang nyaman'],
+                ['icon' => 'lucide:tv', 'label' => 'Layar Display'],
+                ['icon' => 'lucide:wind', 'label' => 'Air conditioning'],
+                ['icon' => 'lucide:coffee', 'label' => 'Akses menu cafe'],
             ],
         ],
         2 => (object) [
@@ -34,12 +34,12 @@
             'image' => asset('images/share.jpg'),
             'description' => 'Area kerja terbuka (hot desking) dengan meja luas dan pencahayaan alami yang terang. Ideal bagi pekerja remote, freelancer, atau mahasiswa yang membutuhkan fokus tinggi dan suasana kerja yang produktif.',
             'facilities' => [
-                ['icon' => 'wifi', 'label' => 'Wifi berkecepatan tinggi'],
-                ['icon' => 'plug', 'label' => 'Stop kontak tiap meja'],
-                ['icon' => 'desk', 'label' => 'Meja & kursi kerja ergonomis'],
-                ['icon' => 'lamp', 'label' => 'Lampu meja pribadi'],
-                ['icon' => 'ac', 'label' => 'Air conditioning'],
-                ['icon' => 'coffee', 'label' => 'Akses menu cafe'],
+                ['icon' => 'lucide:wifi', 'label' => 'Wifi berkecepatan tinggi'],
+                ['icon' => 'lucide:plug', 'label' => 'Stop kontak tiap meja'],
+                ['icon' => 'lucide:armchair', 'label' => 'Meja & kursi kerja ergonomis'],
+                ['icon' => 'lucide:lamp-desk', 'label' => 'Lampu meja pribadi'],
+                ['icon' => 'lucide:wind', 'label' => 'Air conditioning'],
+                ['icon' => 'lucide:coffee', 'label' => 'Akses menu cafe'],
             ],
         ],
         3 => (object) [
@@ -52,12 +52,12 @@
             'image' => asset('images/private.jpg'),
             'description' => 'Ruangan tertutup dan kedap suara yang dirancang khusus untuk rapat tim, presentasi klien, kelas kecil, atau acara privat tanpa terganggu keramaian area kafe.',
             'facilities' => [
-                ['icon' => 'wifi', 'label' => 'Wifi dedicated 100 Mbps'],
-                ['icon' => 'lock', 'label' => 'Ruang tertutup & kedap suara'],
-                ['icon' => 'tv', 'label' => 'Smart TV & HDMI Presentasi'],
-                ['icon' => 'board', 'label' => 'Whiteboard & spidol'],
-                ['icon' => 'ac', 'label' => 'Air conditioning'],
-                ['icon' => 'coffee', 'label' => 'Gratis air mineral & akses cafe'],
+                ['icon' => 'lucide:wifi', 'label' => 'Wifi dedicated 100 Mbps'],
+                ['icon' => 'lucide:lock', 'label' => 'Ruang tertutup & kedap suara'],
+                ['icon' => 'lucide:tv', 'label' => 'Smart TV & HDMI Presentasi'],
+                ['icon' => 'lucide:presentation', 'label' => 'Whiteboard & spidol'],
+                ['icon' => 'lucide:wind', 'label' => 'Air conditioning'],
+                ['icon' => 'lucide:coffee', 'label' => 'Gratis air mineral & akses cafe'],
             ],
         ],
     ];
@@ -209,57 +209,7 @@
                             @foreach ($space->facilities as $facility)
                                 <div class="rounded-2xl border border-slate-300 bg-white px-4 py-3 flex items-center gap-3 hover:border-[#94DD22] hover:bg-lime-50/40 transition-all duration-200">
                                     <span class="w-8 h-8 rounded-xl bg-[#94DD22]/15 text-[#75b812] flex items-center justify-center shrink-0">
-                                        @switch($facility['icon'])
-                                            @case('wifi')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01M2 9.5a15 15 0 0 1 20 0"/>
-                                                </svg>
-                                                @break
-                                            @case('plug')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 22v-5m-3-9V2m6 6V2M6 8h12v3a6 6 0 0 1-12 0V8Z"/>
-                                                </svg>
-                                                @break
-                                            @case('sofa')
-                                            @case('desk')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3m14 0a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2m14 0H5m2 9v2m10-2v2"/>
-                                                </svg>
-                                                @break
-                                            @case('tv')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <rect width="20" height="14" x="2" y="3" rx="2"/>
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-4v4"/>
-                                                </svg>
-                                                @break
-                                            @case('ac')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <rect width="20" height="8" x="2" y="4" rx="2"/>
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 16v3m6-3v4m6-4v3"/>
-                                                </svg>
-                                                @break
-                                            @case('lock')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <rect width="18" height="11" x="3" y="11" rx="2"/>
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                                                </svg>
-                                                @break
-                                            @case('board')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <rect width="18" height="12" x="3" y="4" rx="2"/>
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l5-4 5 4"/>
-                                                </svg>
-                                                @break
-                                            @case('lamp')
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6m-5 3h4M8 14a5 5 0 1 1 8 0c-.6.6-1 1.4-1 2H9c0-.6-.4-1.4-1-2Z"/>
-                                                </svg>
-                                                @break
-                                            @default
-                                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                                                </svg>
-                                        @endswitch
+                                        <iconify-icon icon="{{ $facility['icon'] }}" width="20" height="20"></iconify-icon>
                                     </span>
                                     <span class="font-body text-xs font-medium text-[#333333] leading-snug">
                                         {{ $facility['label'] }}
@@ -296,11 +246,7 @@
                             </div>
 
                             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-[11px] font-bold">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                                    <circle cx="9" cy="7" r="4"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-                                </svg>
+                                <iconify-icon icon="lucide:users" width="14" height="14"></iconify-icon>
                                 {{ $space->pax }}
                             </span>
                         </div>
@@ -339,15 +285,10 @@
                                         class="w-full px-3.5 py-2 rounded-full border border-[#1B3800]/60 bg-white flex items-center justify-between gap-2 text-xs text-[#1B3800] font-medium hover:border-[#94DD22] transition-colors cursor-pointer"
                                     >
                                         <span class="flex items-center gap-2 truncate">
-                                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <circle cx="12" cy="12" r="9"/>
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
-                                            </svg>
+                                            <iconify-icon icon="lucide:clock" width="16" height="16" class="shrink-0"></iconify-icon>
                                             <span x-text="timeRangeLabel">--:-- --</span>
                                         </span>
-                                        <svg :class="timeOpen && 'rotate-180'" class="w-4 h-4 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
-                                        </svg>
+                                        <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="timeOpen && 'rotate-180'" class="shrink-0 transition-transform duration-200"></iconify-icon>
                                     </button>
 
                                     {{-- Panel Opsi Jam --}}
@@ -571,9 +512,7 @@
                             class="mt-4 w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
                         >
                             <span>Pesan Sekarang</span>
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                            </svg>
+                            <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
                         </button>
 
                         <p class="mt-2.5 text-center font-body text-[10px] text-slate-500">

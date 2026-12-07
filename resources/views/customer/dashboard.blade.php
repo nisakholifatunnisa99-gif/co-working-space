@@ -71,10 +71,7 @@
                 type="button"
                 class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-[#94DD22] text-[#1B3800] font-sans font-semibold text-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/>
-                    <rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3m5-5v5m-5-5h5M12 7v3m0 4h.01M12 3h.01M7 12h3"/>
-                </svg>
+                <iconify-icon icon="lucide:qr-code" width="16" height="16" class="shrink-0"></iconify-icon>
                 <span>QR Check-in</span>
             </button>
 
@@ -94,10 +91,7 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="font-body text-xs font-medium text-slate-600">Booking Menunggu</span>
                 <span class="w-6 h-6 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="9"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
-                    </svg>
+                    <iconify-icon icon="lucide:clock" width="14" height="14"></iconify-icon>
                 </span>
             </div>
             <div class="mt-4 flex items-end justify-between gap-2">
@@ -117,10 +111,7 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="font-body text-xs font-medium text-slate-600">Booking Selesai</span>
                 <span class="w-6 h-6 rounded-full bg-lime-50 text-[#5b8e09] flex items-center justify-center">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="9"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4"/>
-                    </svg>
+                    <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
                 </span>
             </div>
             <div class="mt-4 flex items-baseline justify-between gap-2">
@@ -136,10 +127,7 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="font-body text-xs font-medium text-slate-600">Booking Dibatalkan</span>
                 <span class="w-6 h-6 rounded-full bg-red-50 text-red-500 flex items-center justify-center">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="9"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m15 9-6 6m0-6 6 6"/>
-                    </svg>
+                    <iconify-icon icon="lucide:x-circle" width="14" height="14"></iconify-icon>
                 </span>
             </div>
             <div class="mt-4 flex items-baseline justify-between gap-2">
@@ -155,10 +143,7 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="font-body text-xs font-medium text-slate-600">Saldo Reward Poin</span>
                 <span class="w-6 h-6 rounded-full bg-lime-50 text-[#5b8e09] flex items-center justify-center">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="9"/>
-                        <polygon points="12 7 13.3 10.2 16.5 10.6 14 12.8 14.7 16 12 14.3 9.3 16 10 12.8 7.5 10.6 10.7 10.2 12 7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:award" width="14" height="14"></iconify-icon>
                 </span>
             </div>
             <div class="mt-4 flex items-baseline justify-between gap-2">
@@ -236,9 +221,7 @@
         <div class="lg:col-span-4 animate-fade-up">
             <div class="rounded-3xl bg-[#1B3800] p-6 sm:p-7 text-white shadow-lg">
                 <div class="w-11 h-11 rounded-2xl bg-[#94DD22] text-[#1B3800] flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:utensils" width="20" height="20"></iconify-icon>
                 </div>
 
                 <h3 class="mt-5 font-sans text-xl font-extrabold text-white">
@@ -254,9 +237,7 @@
                     class="mt-6 w-full py-3 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95"
                 >
                     <span>Pesan Menu Sekarang</span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                 </a>
 
                 <p class="mt-3 text-center font-body text-[10px] text-slate-300">
@@ -293,9 +274,7 @@
                         aria-label="Tutup QR"
                         class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                        <iconify-icon icon="lucide:x" width="16" height="16"></iconify-icon>
                     </button>
                 </div>
 

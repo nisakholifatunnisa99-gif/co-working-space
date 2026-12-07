@@ -117,9 +117,7 @@
                 class="fixed top-5 right-5 z-[60] max-w-sm rounded-2xl border border-[#C3E69A] bg-[#1B3800] text-white px-4 py-3 shadow-xl flex items-center gap-3"
             >
                 <span class="w-6 h-6 rounded-full bg-[#94DD22] text-[#1B3800] flex items-center justify-center shrink-0">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/>
-                    </svg>
+                    <iconify-icon icon="lucide:check" width="14" height="14"></iconify-icon>
                 </span>
                 <p x-text="toast" class="font-body text-xs font-medium leading-snug"></p>
             </div>
@@ -153,10 +151,7 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5">
             <div class="relative flex-1 min-w-[210px]">
                 <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="11" cy="11" r="8"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                    </svg>
+                    <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
                 </span>
                 <input
                     x-model="search"
@@ -224,9 +219,7 @@
                                 :aria-expanded="order.expanded"
                                 class="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] flex items-center justify-center cursor-pointer"
                             >
-                                <svg :class="order.expanded && 'rotate-180'" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
-                                </svg>
+                                <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="order.expanded && 'rotate-180'" class="transition-transform duration-200"></iconify-icon>
                             </button>
                         </div>
                     </div>
@@ -296,9 +289,7 @@
                             aria-label="Tutup modal"
                             class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
                         >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
+                            <iconify-icon icon="lucide:x" width="16" height="16"></iconify-icon>
                         </button>
                     </div>
 

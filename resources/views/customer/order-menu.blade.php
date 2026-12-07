@@ -174,10 +174,7 @@
         {{-- Search Input --}}
         <div class="relative w-full md:w-72 shrink-0">
             <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <circle cx="11" cy="11" r="8"/>
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3"/>
-                </svg>
+                <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
             </span>
             <input
                 x-model="search"
@@ -207,10 +204,7 @@
                     </div>
 
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E2F4C7] text-[#1B3800] font-body text-[11px] font-semibold shrink-0">
-                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.686 7-11a7 7 0 1 0-14 0c0 5.314 7 11 7 11z"/>
-                            <circle cx="12" cy="10" r="2.5"/>
-                        </svg>
+                        <iconify-icon icon="lucide:map-pin" width="14" height="14" class="shrink-0"></iconify-icon>
                         <span x-text="`Cowork · ${location} · ${seatLabel}`"></span>
                     </span>
                 </div>
@@ -231,9 +225,7 @@
                                 :class="roomType === 'shared' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
                                 class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
                             >
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                                </svg>
+                                <iconify-icon icon="lucide:coffee" width="16" height="16"></iconify-icon>
                             </span>
                             <div>
                                 <span class="block font-sans text-xs font-bold text-[#1B3800]">Shared Space</span>
@@ -251,10 +243,7 @@
                                 :class="roomType === 'private' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
                                 class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
                             >
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>
-                                    <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
-                                </svg>
+                                <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
                             </span>
                             <div>
                                 <span class="block font-sans text-xs font-bold text-[#1B3800]">Private Space</span>
@@ -298,9 +287,7 @@
                                     : (seat === s.code ? 'bg-[#1B3800] border-[#1B3800] text-white shadow-xs cursor-pointer' : 'bg-white border-slate-300 text-[#1B3800] hover:border-[#94DD22] cursor-pointer')"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all"
                             >
-                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M4 12h16v5H4v-5Zm2 5v2m12-2v2"/>
-                                </svg>
+                                <iconify-icon icon="lucide:armchair" width="14" height="14" class="shrink-0"></iconify-icon>
                                 <span x-text="s.code"></span>
                             </button>
                         </template>
@@ -463,9 +450,7 @@
             class="fixed top-5 right-5 z-[60] max-w-sm rounded-2xl border border-[#C3E69A] bg-[#1B3800] text-white px-4 py-3 shadow-xl flex items-center gap-3"
         >
             <span class="w-6 h-6 rounded-full bg-[#94DD22] text-[#1B3800] flex items-center justify-center shrink-0">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/>
-                </svg>
+                <iconify-icon icon="lucide:check" width="14" height="14"></iconify-icon>
             </span>
             <p x-text="toast" class="font-body text-xs font-medium leading-snug"></p>
         </div>
@@ -483,9 +468,7 @@
                         Konfirmasi Pesanan Menu
                     </span>
                     <button @click="checkoutOpen = false" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                        <iconify-icon icon="lucide:x" width="16" height="16"></iconify-icon>
                     </button>
                 </div>
 

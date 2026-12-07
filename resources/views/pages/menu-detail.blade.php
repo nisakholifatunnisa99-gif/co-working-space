@@ -464,13 +464,9 @@
                                             class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border text-xs sm:text-sm transition-all duration-200 cursor-pointer active:scale-95"
                                         >
                                             @if ($serving['key'] === 'iced')
-                                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20m10-10H2m15.07-5.07-10.14 10.14m0-10.14 10.14 10.14"/>
-                                                </svg>
+                                                <iconify-icon icon="lucide:snowflake" width="16" height="16" class="shrink-0"></iconify-icon>
                                             @else
-                                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4ZM6 2v2m4-2v2m4-2v2"/>
-                                                </svg>
+                                                <iconify-icon icon="lucide:coffee" width="16" height="16" class="shrink-0"></iconify-icon>
                                             @endif
                                             <span>{{ $serving['label'] }}</span>
                                         </button>
@@ -508,9 +504,7 @@
                             type="button"
                             class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
                         >
-                            <svg class="w-4 h-4 text-[#94DD22]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/>
-                            </svg>
+                            <iconify-icon icon="lucide:shopping-bag" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
                             <span>Pesan Sekarang</span>
                         </button>
                         <div x-cloak x-show="orderedText" x-transition class="mt-3 p-3 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]" x-text="orderedText"></div>
@@ -519,9 +513,7 @@
         href="{{ route('register') }}"
         class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95"
     >
-        <svg class="w-4 h-4 text-[#94DD22]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/>
-        </svg>
+        <iconify-icon icon="lucide:shopping-bag" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
         <span>Daftar / Masuk untuk Memesan</span>
     </a>
 @endauth
@@ -545,9 +537,7 @@
                         class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#1B3800] hover:text-[#5b8e09] transition-colors group shrink-0"
                     >
                         <span>Lihat Semua Menu</span>
-                        <svg class="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                        </svg>
+                        <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
                     </a>
                 </div>
 

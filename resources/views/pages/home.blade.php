@@ -137,9 +137,7 @@
                         href="#menu"
                         class="inline-flex items-center gap-2.5 px-7 py-3 rounded-full border border-[#94E214] bg-black/30 backdrop-blur-sm hover:bg-[#94E214]/15 text-white font-bold text-sm sm:text-base transition-all hover:scale-105 active:scale-95"
                     >
-                        <svg class="w-4 h-4 text-[#94E214]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
-                        </svg>
+                        <iconify-icon icon="lucide:book-open" width="16" height="16" class="text-[#94E214]"></iconify-icon>
                         Lihat Menu
                     </a>
                 </div>
@@ -156,9 +154,7 @@
     </div>
     <div class="pl-6 sm:pl-8">
         <p class="text-2xl sm:text-3xl font-extrabold flex items-center gap-1.5">
-            <svg class="w-6 h-6 fill-amber-400 text-amber-400" viewBox="0 0 24 24">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-            </svg>
+            <iconify-icon icon="material-symbols:star" width="24" height="24" class="text-amber-400"></iconify-icon>
             <span class="counter-value" data-target="{{ $stats['rating'] }}" data-decimal="true">{{ $stats['rating'] }}</span>
         </p>
         <p class="text-xs sm:text-sm text-slate-200 mt-0.5">Rating</p>
@@ -191,9 +187,7 @@
                 {{-- 1. Koneksi Internet --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="0">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01M2 9.5a15 15 0 0 1 20 0"/>
-                        </svg>
+                        <iconify-icon icon="lucide:wifi" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Koneksi Internet</p>
                 </div>
@@ -201,9 +195,7 @@
                 {{-- 2. Akses 8-9 --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="80">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
-                        </svg>
+                        <iconify-icon icon="lucide:clock" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Akses 8-9</p>
                 </div>
@@ -211,10 +203,7 @@
                 {{-- 3. Lokasi mudah dan terjangkau --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="160">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15s5-4.35 5-8a5 5 0 0 0-10 0c0 3.65 5 8 5 8Z"/><circle cx="12" cy="7" r="1.5"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 17l8 4 8-4"/>
-                        </svg>
+                        <iconify-icon icon="lucide:map-pin" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Lokasi mudah dan terjangkau</p>
                 </div>
@@ -222,9 +211,7 @@
                 {{-- 4. Area santai --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="240">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3m14 0a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2m14 0H5m2 9v2m10-2v2"/>
-                        </svg>
+                        <iconify-icon icon="lucide:armchair" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Area santai</p>
                 </div>
@@ -232,9 +219,7 @@
                 {{-- 5. Gratis minuman --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="320">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                        </svg>
+                        <iconify-icon icon="lucide:coffee" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Gratis minuman</p>
                 </div>
@@ -242,10 +227,7 @@
                 {{-- 6. Jaringan dan Manfaat Keanggotaan --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="400">
                     <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><circle cx="12" cy="19" r="2.5"/>
-                            <path d="M10.2 6.8 6.8 10.2m7-3.4 3.4 3.4m-10.4 3.6 3.4 3.4m7-3.4-3.4 3.4"/>
-                        </svg>
+                        <iconify-icon icon="lucide:share-2" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Jaringan dan Manfaat Keanggotaan</p>
                 </div>
@@ -258,9 +240,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="reveal">
                 <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#1A3C0E]">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4ZM6 2v2m4-2v2m4-2v2"/>
-                    </svg>
+                    <iconify-icon icon="lucide:coffee" width="20" height="20"></iconify-icon>
                     <span>MENU PILIHAN</span>
                 </div>
 
@@ -276,9 +256,7 @@
                     href="{{ route('menu') }}"
                     class="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#94E214] text-sm font-bold text-[#1A3C0E] hover:bg-[#94E214]/15 transition-all hover:scale-105"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
-                    </svg>
+                    <iconify-icon icon="lucide:book-open" width="16" height="16"></iconify-icon>
                     Semua Menu
                 </a>
             </div>
@@ -298,9 +276,7 @@
                                 >
                                 @if (!empty($item->badge))
                                     <span class="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm text-xs font-bold text-[#1A3C0E] shadow">
-                                        <svg class="w-3.5 h-3.5 text-[#94E214] fill-[#94E214]" viewBox="0 0 24 24">
-                                            <path d="M7 10v12H3V10h4Zm2 12h8.28a2 2 0 0 0 1.98-1.71l1.14-8A2 2 0 0 0 18.42 10H14l.66-4.18A1.82 1.82 0 0 0 12.87 3.7L9 10v12Z"/>
-                                        </svg>
+                                        <iconify-icon icon="lucide:thumbs-up" width="14" height="14" class="text-[#94E214]"></iconify-icon>
                                         {{ $item->badge }}
                                     </span>
                                 @endif
@@ -323,9 +299,7 @@
                                 data-image="{{ $item->image }}"
                             >
                                 Lihat Harga
-                                <svg class="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                                </svg>
+                                <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover/btn:translate-x-1 transition-transform"></iconify-icon>
                             </button>
                         </div>
                     </article>
@@ -340,10 +314,7 @@
             <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div class="reveal">
                     <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#94E214]">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>
-                            <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
-                        </svg>
+                        <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
                         <span>RUANG COWORKING</span>
                     </div>
                     <h2 class="mt-2 text-2xl sm:text-4xl font-extrabold text-white">
@@ -356,9 +327,7 @@
                     class="inline-flex items-center gap-2 self-start md:self-auto px-6 py-2.5 rounded-full bg-white text-[#1A3C0E] font-bold text-sm shadow hover:bg-lime-50 transition-all hover:scale-105"
                 >
                     Lihat Semua Ruang
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
                 </a>
             </div>
 
@@ -388,9 +357,7 @@
         class="inline-flex items-center gap-1.5 text-sm font-bold text-[#1A3C0E] hover:text-[#5b8e09] transition-colors group/btn"
     >
         Lihat Harga
-        <svg class="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-        </svg>
+        <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover/btn:translate-x-1 transition-transform"></iconify-icon>
     </a>
 </div>
                     </article>
@@ -404,10 +371,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="reveal text-center">
                 <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-slate-600">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m9 14 2 2 4-4"/>
-                    </svg>
+                    <iconify-icon icon="lucide:clipboard-check" width="16" height="16"></iconify-icon>
                     <span>CARA BOOKING</span>
                 </div>
                 <h2 class="mt-2 text-2xl sm:text-4xl font-extrabold text-[#1A3C0E]">
@@ -462,9 +426,7 @@
                             <div class="flex items-start justify-between gap-2">
                                 <div class="flex items-center gap-2.5">
                                     <div class="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-                                        </svg>
+                                        <iconify-icon icon="lucide:user" width="16" height="16"></iconify-icon>
                                     </div>
                                     <div>
                                         <p class="text-xs font-bold text-slate-900">{{ $item->name }}</p>
@@ -476,9 +438,7 @@
 
                                 <div class="flex items-center gap-0.5 text-amber-400 shrink-0">
                                     @for ($i = 0; $i < ($item->rating ?? 5); $i++)
-                                        <svg class="w-3.5 h-3.5 fill-amber-400" viewBox="0 0 24 24">
-                                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                                        </svg>
+                                        <iconify-icon icon="material-symbols:star" width="14" height="14"></iconify-icon>
                                     @endfor
                                 </div>
                             </div>
@@ -511,9 +471,7 @@
                     class="inline-flex items-center justify-center gap-2 self-start lg:self-end px-8 py-3.5 rounded-full bg-[#94E214] hover:bg-[#83CA10] text-[#1A3C0E] font-bold text-base shadow-lg transition-all hover:scale-105 active:scale-95 shrink-0"
                 >
                     Booking Sekarang
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
                 </a>
             </div>
         </div>

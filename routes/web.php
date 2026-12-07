@@ -98,3 +98,36 @@ Route::get('/dashboard/riwayat-pesanan', function () {
 Route::get('/dashboard/riwayat-point', function () {
     return view('customer.point-history');
 })->name('customer.points');
+
+// ================= ROUTE DASHBOARD ADMIN =================
+Route::prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', fn () => view('admin.dashboard'))->name('dashboard');
+
+    Route::get('/ruangan', fn () => view('admin.spaces'))->name('spaces');
+    Route::get('/ruangan/tambah', fn () => view('admin.spaces-form'))->name('spaces.create');
+
+    Route::get('/menu-paket', fn () => view('admin.menus'))->name('menus');
+    Route::get('/menu-paket/tambah', fn () => view('admin.menus-form'))->name('menus.create');
+
+    Route::get('/fasilitas', fn () => view('admin.facilities'))->name('facilities');
+    Route::get('/fasilitas/tambah', fn () => view('admin.facilities-form'))->name('facilities.create');
+
+    Route::get('/pesanan', fn () => view('admin.orders'))->name('orders');
+    Route::get('/riwayat-pengajuan', fn () => view('admin.submissions'))->name('submissions');
+});
+
+// ================= ROUTE DASHBOARD FINANCE =================
+Route::prefix('finance')->name('finance.')->group(function () {
+    Route::get('/', fn () => view('finance.dashboard'))->name('dashboard');
+    Route::get('/refund', fn () => view('finance.refunds'))->name('refunds');
+    Route::get('/transaksi', fn () => view('finance.transactions'))->name('transactions');
+    Route::get('/laporan', fn () => view('finance.reports'))->name('reports');
+});
+
+// ================= ROUTE DASHBOARD KASIR =================
+Route::prefix('kasir')->name('kasir.')->group(function () {
+    Route::get('/', fn () => view('kasir.dashboard'))->name('dashboard');
+    Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
+    Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
+    Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
+});

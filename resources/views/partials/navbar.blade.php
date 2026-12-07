@@ -83,12 +83,8 @@
                 class="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
                 aria-label="Toggle Menu"
             >
-                <svg x-show="!mobileOpen" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-                </svg>
-                <svg x-cloak x-show="mobileOpen" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                </svg>
+                <iconify-icon x-show="!mobileOpen" icon="lucide:menu" width="24" height="24" class="block"></iconify-icon>
+                <iconify-icon x-cloak x-show="mobileOpen" icon="lucide:x" width="24" height="24" class="block"></iconify-icon>
             </button>
         </div>
     </div>

@@ -68,12 +68,7 @@
             {{-- ================= HEADER SECTION ================= --}}
             <div class="animate-fade-up">
                 <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#1B3800]">
-                    <svg class="w-5 h-5 text-[#1B3800]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <rect width="7" height="7" x="3" y="3" rx="1"/>
-                        <rect width="7" height="7" x="14" y="3" rx="1"/>
-                        <rect width="7" height="7" x="14" y="14" rx="1"/>
-                        <rect width="7" height="7" x="3" y="14" rx="1"/>
-                    </svg>
+                    <iconify-icon icon="lucide:layout-grid" width="20" height="20" class="text-[#1B3800]"></iconify-icon>
                     <span>COWORKING SPACE</span>
                 </div>
 
@@ -127,9 +122,7 @@
                         <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-2 flex items-baseline justify-between gap-2">
                             <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200">
                                 Lihat detail
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                                </svg>
+                                <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
                             </span>
 
                             <p class="ml-auto font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800] tracking-tight">
@@ -159,9 +152,7 @@
                     class="inline-flex items-center justify-center gap-2 self-start lg:self-end px-8 py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-sm sm:text-base shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 shrink-0"
                 >
                     <span>Booking Sekarang</span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
-                    </svg>
+                    <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
                 </a>
             </div>
 
