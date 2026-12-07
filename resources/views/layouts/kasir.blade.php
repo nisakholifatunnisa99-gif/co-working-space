@@ -30,7 +30,12 @@
 
     @stack('styles')
 </head>
-<body x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false" class="bg-white text-[#333333] antialiased font-sans min-h-screen flex">
+<body
+    x-data="{ sidebarOpen: false }"
+    @keydown.escape.window="sidebarOpen = false"
+    @keydown.window.ctrl.b.prevent="sidebarOpen = !sidebarOpen"
+    class="bg-white text-[#333333] antialiased font-sans min-h-screen flex flex-col"
+>
 
     @php
         $kasirName = auth()->user()->name ?? ($kasir->name ?? 'Barista Nadia');
@@ -45,13 +50,13 @@
         ];
     @endphp
 
-    {{-- Backdrop Mobile --}}
-    <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"></div>
+    {{-- Backdrop --}}
+    <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] print:hidden"></div>
 
-    {{-- ================= SIDEBAR KIRI KASIR ================= --}}
+    {{-- ================= SIDEBAR DRAWER DINAMIS KASIR ================= --}}
     <aside
-        :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-        class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300"
+        :class="sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'"
+        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300 ease-out print:hidden"
     >
         <div>
             <div class="flex items-center justify-between px-2">
@@ -63,7 +68,9 @@
                     </div>
                 </a>
 
-                <button @click="sidebarOpen = false" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-200/70 cursor-pointer">&times;</button>
+                <button @click="sidebarOpen = false" type="button" aria-label="Tutup Menu" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200/70 hover:text-[#1B3800] transition-colors cursor-pointer">
+                    <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
+                </button>
             </div>
 
             <nav class="mt-8 space-y-1.5">
@@ -96,19 +103,42 @@
         </div>
     </aside>
 
-    {{-- ================= KONTEN KANAN ================= --}}
+    {{-- ================= KONTEN UTAMA ================= --}}
     <div class="flex-1 min-w-0 flex flex-col bg-white">
-        <div class="lg:hidden flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-[#F4F6EE]">
-            <div class="flex items-center gap-2.5">
-                <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
-                <span class="font-bold text-sm text-[#1B3800]">Kasir Pangrango</span>
-            </div>
-            <button @click="sidebarOpen = true" type="button" class="p-2 rounded-lg text-[#1B3800] hover:bg-slate-200/70 cursor-pointer">
-                <iconify-icon icon="lucide:menu" width="20" height="20" class="block"></iconify-icon>
-            </button>
-        </div>
+        <header class="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE]/95 backdrop-blur-sm print:hidden">
+            <div class="flex items-center gap-3">
+                <button
+                    @click="sidebarOpen = !sidebarOpen"
+                    type="button"
+                    aria-label="Buka atau Tutup Menu"
+                    title="Menu Navigasi (Ctrl+B)"
+                    class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/90 text-[#1B3800] hover:bg-[#D7F59E]/50 hover:border-[#94DD22] transition-colors shadow-2xs cursor-pointer"
+                >
+                    <iconify-icon icon="lucide:panel-left-open" width="18" height="18" class="block"></iconify-icon>
+                    <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
+                </button>
 
-        <main class="flex-1 p-5 sm:p-8 lg:p-9 max-w-7xl w-full">
+                <a href="{{ route('kasir.dashboard') }}" class="flex items-center gap-2.5">
+                    <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
+                    <div class="leading-tight">
+                        <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
+                        <span class="block text-[10px] font-medium text-slate-500">Kasir</span>
+                    </div>
+                </a>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <div class="hidden sm:block text-right leading-tight">
+                    <span class="block font-sans text-xs font-bold text-[#1B3800]">{{ $kasirName }}</span>
+                    <span class="block font-body text-[10px] text-slate-500">{{ $kasirMeta }}</span>
+                </div>
+                <span class="w-8 h-8 rounded-full bg-[#1B3800] text-[#94DD22] font-sans text-xs font-extrabold inline-flex items-center justify-center">
+                    {{ strtoupper(substr($kasirName, 0, 1)) }}
+                </span>
+            </div>
+        </header>
+
+        <main class="flex-1 p-5 sm:p-8 lg:p-9 max-w-7xl mx-auto w-full">
             @yield('content')
         </main>
     </div>

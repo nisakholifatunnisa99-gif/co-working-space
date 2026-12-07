@@ -103,18 +103,18 @@
 @section('content')
 
     {{-- ================= SECTION 1: HERO ================= --}}
-    <section id="home" class="relative min-h-[600px] lg:min-h-[660px] flex items-center overflow-hidden">
+    <section id="home" class="relative min-h-[540px] sm:min-h-[600px] lg:min-h-[660px] flex items-center overflow-hidden">
         <div class="absolute inset-0 z-0">
             <img
                 src="{{ asset('images/hero-cafe.jpg') }}"
                 onerror="this.src='https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1600&q=80'"
                 alt="Pangrango Space Cafe"
-                class="w-full h-full scale-105"
+                class="w-full h-full object-cover object-center scale-105"
             >
             <div class="absolute inset-0 bg-gradient-to-r from-black/75 via-black/65 to-black/45"></div>
         </div>
 
-        <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full">
+        <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 w-full">
             <div class="max-w-2xl animate-fade-up">
                 <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.12] tracking-tight">
                     Where Good Ideas<br>Find Their Place
