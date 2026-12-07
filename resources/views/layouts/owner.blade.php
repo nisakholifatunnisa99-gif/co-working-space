@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Dashboard Owner — Pangrango Space')</title>
+
+    {{-- Google Fonts: Plus Jakarta Sans & Inter --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+
+    <style type="text/tailwindcss">
+        @theme {
+            --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+            --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+        }
+    </style>
+
+    <style>
+        .font-body { font-family: "Inter", ui-sans-serif, system-ui, sans-serif; }
+        [x-cloak] { display: none !important; }
+    </style>
+
+    @stack('styles')
+</head>
+<body
+    x-data="{ sidebarOpen: false }"
+    @keydown.escape.window="sidebarOpen = false"
+    @keydown.window.ctrl.b.prevent="sidebarOpen = !sidebarOpen"
+    class="bg-white text-[#333333] antialiased font-sans min-h-screen flex flex-col"
+>
+
+    @php
+        $ownerName = auth()->user()->name ?? ($owner->name ?? 'Hendra Kusuma');
+        $ownerMeta = $owner->role_label ?? 'Pemilik · Bogor';
+        $pendingApprovalsBadge = $pendingApprovalsBadge ?? 2;
+
+        $ownerMenus = [
+            ['label' => 'Beranda',               'href' => route('owner.dashboard'),   'active' => request()->routeIs('owner.dashboard'),   'icon' => 'lucide:home'],
+            ['label' => 'Persetujuan Perubahan', 'href' => route('owner.approvals'),   'active' => request()->routeIs('owner.approvals*'),  'icon' => 'lucide:clipboard-check', 'badge' => $pendingApprovalsBadge],
+            ['label' => 'Audit Log',             'href' => route('owner.audit'),       'active' => request()->routeIs('owner.audit*'),      'icon' => 'lucide:history'],
+            ['label' => 'Laporan Operasional',   'href' => route('owner.operational'), 'active' => request()->routeIs('owner.operational*'),'icon' => 'lucide:bar-chart-3'],
+            ['label' => 'Laporan Keuangan',      'href' => route('owner.financial'),   'active' => request()->routeIs('owner.financial*'),  'icon' => 'lucide:landmark'],
+        ];
+    @endphp
+
+    {{-- Backdrop --}}
+    <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] print:hidden"></div>
+
+    {{-- ================= SIDEBAR DRAWER DINAMIS OWNER ================= --}}
+    <aside
+        :class="sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'"
+        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300 ease-out print:hidden"
+    >
+        <div>
+            <div class="flex items-center justify-between px-2">
+                <a href="{{ route('owner.dashboard') }}" class="flex items-center gap-3">
+                    <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space Logo" class="w-9 h-9 object-contain">
+                    <div class="leading-tight">
+                        <span class="block font-bold text-base text-[#1B3800] tracking-tight">Pangrango Space</span>
+                        <span class="block text-[11px] font-medium text-slate-600">Coffee &amp; Work</span>
+                    </div>
+                </a>
+
+                <button @click="sidebarOpen = false" type="button" aria-label="Tutup Menu" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200/70 hover:text-[#1B3800] transition-colors cursor-pointer">
+                    <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
+                </button>
+            </div>
+
+            <nav class="mt-8 space-y-1.5">
+                @foreach ($ownerMenus as $nav)
+                    <a
+                        href="{{ $nav['href'] }}"
+                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
+                    >
+                        <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
+                        <span class="flex-1 truncate">{{ $nav['label'] }}</span>
+
+                        @if (!empty($nav['badge']))
+                            <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}">
+                                {{ $nav['badge'] }}
+                            </span>
+                        @endif
+                    </a>
+                @endforeach
+            </nav>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200/80 px-2">
+            <p class="font-sans text-xs font-bold text-[#1B3800]">{{ $ownerName }}</p>
+            <p class="font-body text-[11px] text-slate-500 mt-0.5">{{ $ownerMeta }}</p>
+
+            <a href="{{ route('home') }}" class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors">
+                <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
+                <span>Keluar Akun</span>
+            </a>
+        </div>
+    </aside>
+
+    {{-- ================= KONTEN UTAMA ================= --}}
+    <div class="flex-1 min-w-0 flex flex-col bg-white">
+        <header class="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE]/95 backdrop-blur-sm print:hidden">
+            <div class="flex items-center gap-3">
+                <button
+                    @click="sidebarOpen = !sidebarOpen"
+                    type="button"
+                    aria-label="Buka atau Tutup Menu"
+                    title="Menu Navigasi (Ctrl+B)"
+                    class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/90 text-[#1B3800] hover:bg-[#D7F59E]/50 hover:border-[#94DD22] transition-colors shadow-2xs cursor-pointer"
+                >
+                    <iconify-icon icon="lucide:panel-left-open" width="18" height="18" class="block"></iconify-icon>
+                    <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
+                </button>
+
+                <a href="{{ route('owner.dashboard') }}" class="flex items-center gap-2.5">
+                    <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
+                    <div class="leading-tight">
+                        <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
+                        <span class="block text-[10px] font-medium text-slate-500">Owner Executive</span>
+                    </div>
+                </a>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <div class="hidden sm:block text-right leading-tight">
+                    <span class="block font-sans text-xs font-bold text-[#1B3800]">{{ $ownerName }}</span>
+                    <span class="block font-body text-[10px] text-slate-500">{{ $ownerMeta }}</span>
+                </div>
+                <span class="w-8 h-8 rounded-full bg-[#1B3800] text-[#94DD22] font-sans text-xs font-extrabold inline-flex items-center justify-center">
+                    {{ strtoupper(substr($ownerName, 0, 1)) }}
+                </span>
+            </div>
+        </header>
+
+        <main class="flex-1 p-5 sm:p-8 lg:p-9 max-w-7xl mx-auto w-full">
+            @yield('content')
+        </main>
+    </div>
+
+    @stack('scripts')
+</body>
+</html>

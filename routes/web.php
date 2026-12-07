@@ -131,3 +131,20 @@ Route::prefix('kasir')->name('kasir.')->group(function () {
     Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
     Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
 });
+
+// ================= ROUTE DASHBOARD SUPER ADMIN =================
+Route::prefix('superadmin')->name('superadmin.')->group(function () {
+    Route::get('/', fn () => view('superadmin.dashboard'))->name('dashboard');
+    Route::get('/akun', fn () => view('superadmin.accounts'))->name('accounts');
+    Route::get('/hak-akses', fn () => view('superadmin.permissions'))->name('permissions');
+    Route::get('/poin-pajak', fn () => view('superadmin.settings'))->name('settings');
+});
+
+// ================= ROUTE DASHBOARD OWNER =================
+Route::prefix('owner')->name('owner.')->group(function () {
+    Route::get('/', fn () => view('owner.dashboard'))->name('dashboard');
+    Route::get('/persetujuan', fn () => view('owner.approvals'))->name('approvals');
+    Route::get('/audit-log', fn () => view('owner.audit'))->name('audit');
+    Route::get('/laporan-operasional', fn () => view('owner.operational'))->name('operational');
+    Route::get('/laporan-keuangan', fn () => view('owner.financial'))->name('financial');
+});
