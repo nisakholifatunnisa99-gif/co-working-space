@@ -65,6 +65,47 @@
 @section('content')
     <div x-data="{ filter: 'all' }" class="space-y-6 animate-fade-up">
 
+        @if (session('success'))
+            <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs sm:text-sm font-body text-[#1B3800] flex items-center gap-2.5">
+                <iconify-icon icon="lucide:check-circle-2" width="18" height="18" class="shrink-0 text-[#5b8e09]"></iconify-icon>
+                <span>{{ session('success') }}</span>
+            </div>
+        @endif
+
+        @if (session('warning'))
+            <div class="p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-xs sm:text-sm font-body text-amber-900 flex items-center gap-2.5">
+                <iconify-icon icon="lucide:alert-triangle" width="18" height="18" class="shrink-0 text-amber-600"></iconify-icon>
+                <span>{{ session('warning') }}</span>
+            </div>
+        @endif
+
+        @if (!empty($activeHold))
+            <div class="rounded-2xl border border-amber-300 bg-amber-50/90 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <p class="font-sans text-xs sm:text-sm font-extrabold text-amber-950">
+                        Anda memiliki pesanan menunggu pembayaran ({{ $activeHold->kode_transaksi }})
+                    </p>
+                    <p class="font-body text-xs text-amber-900">
+                        {{ $activeHold->ruangan?->nama_ruangan }} &middot; Total
+                        <strong>Rp{{ number_format((int) $activeHold->total_bayar, 0, ',', '.') }}</strong>
+                        &middot; Batas bayar s/d
+                        <strong>{{ $activeHold->batas_waktu_bayar?->copy()->timezone('Asia/Jakarta')->format('H:i') }} WIB</strong>.
+                        Selesaikan atau batalkan hold ini sebelum membuat pesanan baru.
+                    </p>
+                </div>
+
+                <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST" class="shrink-0">
+                    @csrf
+                    <button
+                        type="submit"
+                        class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                    >
+                        Batalkan Hold
+                    </button>
+                </form>
+            </div>
+        @endif
+
         {{-- ================= HEADER & FILTER KATEGORI ================= --}}
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div class="max-w-xl">
@@ -154,6 +195,7 @@
                     <div class="px-5 sm:px-6 pb-5 sm:pb-6">
                         <a
                             href="{{ route('customer.spaces.detail', $space->id) }}"
+                            wire:navigate
                             class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
                         >
                             <span>{{ $space->button_label }}</span>

@@ -84,5 +84,12 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(15)->by('otp-verify|'.$email.'|'.$request->ip());
         });
+
+        // Booking online: maks 20 permintaan per menit per akun/IP
+        RateLimiter::for('booking', function (Request $request) {
+            $actorKey = $request->user()?->id_pengguna ?? $request->ip();
+
+            return Limit::perMinute(20)->by('booking|'.$actorKey);
+        });
     }
 }
