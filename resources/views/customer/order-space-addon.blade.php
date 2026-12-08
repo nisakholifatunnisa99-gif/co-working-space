@@ -9,7 +9,7 @@
     ];
 
     $spaceId = (int) ($id ?? 1);
-    $currentSpace = $currentSpace ?? ($spaceMeta[$spaceId] ?? $spaceMeta[1]);
+    $currentSpace = $spaceMeta[$spaceId] ?? $spaceMeta[1];
 
     $addonMenus = $addonMenus ?? [
         ['id' => 1, 'name' => 'Kopi Susu Gula Aren',     'category' => 'Minuman',        'price' => 32000, 'image' => asset('images/latte.jpg'),        'default_qty' => 1],
@@ -20,7 +20,7 @@
         ['id' => 6, 'name' => 'Chicken Katsu Rice Bowl', 'category' => 'Makanan Berat',  'price' => 48000, 'image' => asset('images/katsu.jpg'),        'default_qty' => 0],
     ];
 
-    $categories = $categories ?? ['Semua', 'Minuman', 'Pastry & Snack', 'Makanan Berat'];
+    $categories = ['Semua', 'Minuman', 'Pastry & Snack', 'Makanan Berat'];
 @endphp
 
 @section('title', 'Tambahan Menu Add-on Berbayar — Pangrango Space')

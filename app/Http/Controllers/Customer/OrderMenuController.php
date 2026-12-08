@@ -35,38 +35,29 @@ class OrderMenuController extends Controller
         $sharedRooms = $ruangans->filter(fn (Ruangan $r) => ! $r->isPrivate());
         $privateRooms = $ruangans->filter(fn (Ruangan $r) => $r->isPrivate());
 
-        $buildRoomSeatsMap = function ($roomCollection) {
-            $map = [];
-            foreach ($roomCollection as $room) {
-                $map[$room->nama_ruangan] = $room->kursiAktif
-                    ->map(fn ($k) => [
-                        'code'   => $k->kode_kursi,
-                        'booked' => false,
-                    ])
-                    ->values()
-                    ->all();
-            }
-
-            return $map;
+        $buildSeats = function ($roomCollection) {
+            return $roomCollection
+                ->flatMap(fn (Ruangan $r) => $r->kursiAktif->map(fn ($k) => [
+                    'code'   => $k->kode_kursi,
+                    'booked' => false,
+                ]))
+                ->unique('code')
+                ->values()
+                ->all();
         };
-
-        $sharedSeatMap = $buildRoomSeatsMap($sharedRooms);
-        $privateSeatMap = $buildRoomSeatsMap($privateRooms);
 
         $roomTypes = [
             'shared' => [
-                'label'           => 'Shared Space',
-                'desc'            => 'Dine-in area kafe · pilih nomor meja',
-                'locations'       => $sharedRooms->pluck('nama_ruangan')->values()->all() ?: ['Shared Space'],
-                'seatsByLocation' => $sharedSeatMap,
-                'seats'           => $sharedSeatMap[$sharedRooms->first()?->nama_ruangan] ?? [],
+                'label'     => 'Shared Space',
+                'desc'      => 'Dine-in area kafe · pilih nomor meja',
+                'locations' => $sharedRooms->pluck('nama_ruangan')->values()->all() ?: ['Shared Space'],
+                'seats'     => $buildSeats($sharedRooms),
             ],
             'private' => [
-                'label'           => 'Private Space',
-                'desc'            => 'Ruang kerja · pilih ruangan & kursi',
-                'locations'       => $privateRooms->pluck('nama_ruangan')->values()->all() ?: ['Private Space'],
-                'seatsByLocation' => $privateSeatMap,
-                'seats'           => $privateSeatMap[$privateRooms->first()?->nama_ruangan] ?? [],
+                'label'     => 'Private Space',
+                'desc'      => 'Ruang kerja · pilih ruangan & kursi',
+                'locations' => $privateRooms->pluck('nama_ruangan')->values()->all() ?: ['Private Space'],
+                'seats'     => $buildSeats($privateRooms),
             ],
         ];
 
@@ -126,12 +117,12 @@ class OrderMenuController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'room_type'     => ['required', 'in:shared,private'],
-            'location'      => ['required', 'string', 'max:150'],
-            'seat'          => ['nullable', 'string', 'max:20'],
-            'items'         => ['required', 'array', 'min:1'],
-            'items.*.id'    => ['required', 'string'],
-            'items.*.qty'   => ['required', 'integer', 'min:1', 'max:99'],
+            'room_type'   => ['required', 'in:shared,private'],
+            'location'    => ['required', 'string', 'max:150'],
+            'seat'        => ['nullable', 'string', 'max:20'],
+            'items'       => ['required', 'array', 'min:1'],
+            'items.*.id'  => ['required', 'string'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
         ]);
 
         $ruangan = Ruangan::query()
@@ -151,7 +142,7 @@ class OrderMenuController extends Controller
         if (! $ruangan) {
             return response()->json([
                 'ok'      => false,
-                'message' => 'Data ruangan belum tersedia di database. Silakan isi tabel ruangan terlebih dahulu.',
+                'message' => 'Data ruangan belum tersedia di database coworking_space. Silakan isi tabel ruangan terlebih dahulu.',
             ], 422);
         }
 
@@ -213,18 +204,8 @@ class OrderMenuController extends Controller
             $aturan = $this->context->activeAturanPoin();
             $now = now();
 
-            // Pastikan jam_selesai > jam_mulai (constraint chk_transaksi_jam)
-            $startTime = $now->copy();
-            if ($startTime->hour >= 23) {
-                $jamMulai = '22:00:00';
-                $jamSelesai = '23:00:00';
-            } else {
-                $jamMulai = $startTime->format('H:i:s');
-                $jamSelesai = $startTime->copy()->addHour()->format('H:i:s');
-            }
-
             $kode = $this->context->generateUniqueCode('MNU');
-            $invoice = 'INV-' . $kode;
+            $invoice = 'INV-' . $now->format('Ymd') . '-' . random_int(1000, 9999);
 
             $transaksi = Transaksi::create([
                 'kode_transaksi'     => $kode,
@@ -236,9 +217,6 @@ class OrderMenuController extends Controller
                 'nama_tamu'          => $pelanggan->nama,
                 'no_hp_tamu'         => $pelanggan->no_hp,
                 'email_tamu'         => $pelanggan->email,
-                'tanggal_booking'    => $now->toDateString(),
-                'jam_mulai'          => $jamMulai,
-                'jam_selesai'        => $jamSelesai,
                 'waktu_mulai'        => $now,
                 'waktu_selesai'      => $now->copy()->addHour(),
                 'jumlah_orang'       => 1,
@@ -259,7 +237,7 @@ class OrderMenuController extends Controller
                 'status_transaksi'   => 'terkonfirmasi',
                 'batas_waktu_bayar'  => $now->copy()->addMinutes(15),
                 'jumlah_reschedule'  => 0,
-                'waktu_setuju_s_dan_k' => $now,
+                'waktu_setuju_snk'   => $now,
             ]);
 
             foreach ($resolvedItems as $item) {

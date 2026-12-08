@@ -20,7 +20,7 @@ class Pembayaran extends Model
         'referensi_penyedia',
         'token_snap',
         'metode_pembayaran',
-        'no_rekening_pembayaran',
+        'no_rekening_pengirim',
         'jumlah_dibayar',
         'mata_uang',
         'status_pembayaran',

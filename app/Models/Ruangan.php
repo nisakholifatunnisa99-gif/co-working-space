@@ -27,7 +27,6 @@ class Ruangan extends Model
         'deskripsi',
         'jenis_ruangan',
         'kapasitas',
-        'jumlah_kursi',
         'foto_ruangan',
         'harga_ruangan',
         'status_persetujuan',
@@ -39,7 +38,6 @@ class Ruangan extends Model
 
     protected $casts = [
         'kapasitas' => 'integer',
-        'jumlah_kursi' => 'integer',
         'harga_ruangan' => 'integer',
         'status_aktif' => 'boolean',
         'versi' => 'integer',
@@ -120,10 +118,6 @@ class Ruangan extends Model
     {
         if (isset($this->kursi_aktif_count) && (int) $this->kursi_aktif_count > 0) {
             return (int) $this->kursi_aktif_count;
-        }
-
-        if ((int) ($this->jumlah_kursi ?? 0) > 0) {
-            return (int) $this->jumlah_kursi;
         }
 
         return (int) ($this->kapasitas ?? 1);

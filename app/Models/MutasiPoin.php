@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class MutasiPoin extends Model
 {
     protected $table = 'mutasi_poin';
-    protected $primaryKey = 'id_mutasi_poin';
+    protected $primaryKey = 'id_mutasi';
 
     public $timestamps = false;
 

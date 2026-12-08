@@ -91,13 +91,7 @@
                                 <div class="mt-3.5 space-y-1.5 font-body text-xs text-slate-700">
                                     <p>
                                         <span class="font-bold text-[#1B3800]">Fasilitas:</span>
-                                        @if (!empty($space->facilities))
-                                            @foreach ($space->facilities as $facility)
-                                                <span @if (!empty($facility->description)) title="{{ $facility->description }}" @endif>{{ $facility->name }}</span>@if (!$loop->last) &middot; @endif
-                                            @endforeach
-                                        @else
-                                            -
-                                        @endif
+                                        {{ !empty($space->facilities) ? implode(' · ', $space->facilities) : '-' }}
                                     </p>
                                     <p class="leading-relaxed">
                                         <span class="font-bold text-[#1B3800]">Bonus Ruangan (Gratis Rp0):</span>

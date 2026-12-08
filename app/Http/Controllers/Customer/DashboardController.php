@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Transaksi;
 use App\Services\CustomerContext;
-use Carbon\Carbon;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -45,13 +44,15 @@ class DashboardController extends Controller
                 ->values()
                 ->all();
 
+            if (empty($seatCodes) && ! empty($trx->snapshot_harga['kode_kursi'])) {
+                $seatCodes = (array) $trx->snapshot_harga['kode_kursi'];
+            }
+
             $seatText = ! empty($seatCodes) ? ' (Kursi ' . implode(', ', $seatCodes) . ')' : '';
 
-            if ($isMenuOnly) {
-                $roomTitle = 'Pesanan Menu — ' . ($trx->ruangan?->nama_ruangan ?? 'Cafe') . $seatText;
-            } else {
-                $roomTitle = ($trx->ruangan?->nama_ruangan ?? 'Ruangan Coworking') . $seatText;
-            }
+            $roomTitle = $isMenuOnly
+                ? 'Pesanan Menu — ' . ($trx->ruangan?->nama_ruangan ?? 'Cafe') . $seatText
+                : ($trx->ruangan?->nama_ruangan ?? 'Ruangan Coworking') . $seatText;
 
             $menuSummary = $trx->detailMenu
                 ->map(fn ($dm) => $dm->jumlah . 'x ' . $dm->nama_item_saat_pesan)
@@ -59,16 +60,17 @@ class DashboardController extends Controller
 
             $addonText = $menuSummary !== '' ? 'Menu/Add-on: ' . $menuSummary : 'Tanpa add-on F&B';
 
-            $dateObj = $trx->tanggal_booking ? Carbon::parse($trx->tanggal_booking)->locale('id') : null;
-            $dateStr = $dateObj
-                ? ($dateObj->isToday() ? 'Hari ini' : $dateObj->translatedFormat('j M Y'))
-                : '-';
+            $start = $trx->waktu_mulai?->copy()->timezone(config('app.timezone', 'Asia/Jakarta'))->locale('id');
+            $end = $trx->waktu_selesai?->copy()->timezone(config('app.timezone', 'Asia/Jakarta'));
 
-            $jamMulai = substr((string) $trx->jam_mulai, 0, 5);
-            $jamSelesai = substr((string) $trx->jam_selesai, 0, 5);
-            $schedule = $isMenuOnly
-                ? $dateStr . ', ' . $jamMulai
-                : $dateStr . ', ' . $jamMulai . '-' . $jamSelesai;
+            if ($start) {
+                $dateStr = $start->isToday() ? 'Hari ini' : $start->translatedFormat('j M Y');
+                $schedule = $isMenuOnly
+                    ? $dateStr . ', ' . $start->format('H:i')
+                    : $dateStr . ', ' . $start->format('H:i') . '-' . ($end ? $end->format('H:i') : $start->copy()->addHour()->format('H:i'));
+            } else {
+                $schedule = '-';
+            }
 
             [$statusLabel, $badge] = match ($trx->status_transaksi) {
                 'menunggu_pembayaran' => ['Menunggu Bayar', 'active'],

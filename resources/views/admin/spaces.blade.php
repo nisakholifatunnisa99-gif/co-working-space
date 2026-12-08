@@ -1,7 +1,12 @@
 @extends('layouts.admin')
 
 @php
-    $spaces = $spaces ?? [];
+    $spaces = $spaces ?? [
+        ['id' => 1, 'name' => 'Private Room — Saga',   'category' => 'Private', 'seats' => 8, 'price' => 150000, 'desc' => 'Smart TV 55", Whiteboard, Wi-Fi 600 Mbps',    'image' => asset('images/private.jpg')],
+        ['id' => 2, 'name' => 'Dedicated Corner',      'category' => 'Shared',  'seats' => 8, 'price' => 35000,  'desc' => 'Meja ergonomis, colokan tiap kursi, loker',    'image' => asset('images/chill.jpg')],
+        ['id' => 3, 'name' => 'Private Room — Gede',   'category' => 'Private', 'seats' => 6, 'price' => 135000, 'desc' => 'Ruang rapat akustik + proyektor & kopi',      'image' => asset('images/private.jpg')],
+        ['id' => 4, 'name' => 'Shared Desk B',         'category' => 'Shared',  'seats' => 6, 'price' => 12000,  'desc' => 'Meja ergonomis dekat taman indoor + monitor', 'image' => asset('images/share.jpg')],
+    ];
 @endphp
 
 @section('title', 'Manajemen Ruangan — Admin Pangrango Space')
@@ -27,17 +32,16 @@
             get paginated() {
                 const start = (this.page - 1) * this.perPage;
                 return this.filtered.slice(start, start + this.perPage);
+            },
+            confirmDelete() {
+                this.spaces = this.spaces.filter((s) => s.id !== this.deleteItem.id);
+                this.deleteItem = null;
+                if (this.page > this.totalPages) this.page = this.totalPages;
             }
         }"
         @keydown.escape.window="deleteItem = null"
         class="space-y-6"
     >
-        @if (session('success'))
-            <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs font-semibold text-[#1B3800]">
-                {{ session('success') }}
-            </div>
-        @endif
-
         {{-- Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -66,7 +70,7 @@
         </div>
 
         {{-- Grid 3 Kartu --}}
-        <div x-show="paginated.length > 0" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <template x-for="space in paginated" :key="space.id">
                 <article class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col justify-between">
                     <div>
@@ -89,7 +93,7 @@
                     </div>
 
                     <div class="px-5 pb-5 grid grid-cols-2 gap-2.5">
-                        <a :href="space.edit_url" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
+                        <a href="{{ route('admin.spaces.create') }}" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
                             Edit
                         </a>
                         <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
@@ -98,10 +102,6 @@
                     </div>
                 </article>
             </template>
-        </div>
-
-        <div x-cloak x-show="paginated.length === 0" class="rounded-3xl border border-slate-200 bg-white p-8 text-center font-body text-xs text-slate-500">
-            Belum ada data ruangan di database.
         </div>
 
         {{-- Pagination --}}
@@ -124,11 +124,7 @@
                     <p class="font-body text-xs text-slate-600">Yakin ingin menghapus <strong x-text="deleteItem?.name"></strong>?</p>
                     <div class="grid grid-cols-2 gap-2.5">
                         <button @click="deleteItem = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
-                        <form :action="deleteItem?.delete_url" method="POST">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
-                        </form>
+                        <button @click="confirmDelete()" type="button" class="py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
                     </div>
                 </div>
             </div>

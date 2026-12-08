@@ -261,7 +261,6 @@
                     <select
                         id="location-select"
                         x-model="location"
-                        @change="syncSeatForLocation()"
                         class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
                         <template x-for="loc in currentRoom.locations" :key="loc">
@@ -278,7 +277,7 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <template x-for="s in currentSeats" :key="s.code">
+                        <template x-for="s in currentRoom.seats" :key="s.code">
                             <button
                                 type="button"
                                 :disabled="s.booked"
@@ -442,7 +441,7 @@
 
     </div>
 
-    {{-- ================= TOAST & MODAL KONFIRMASI PESANAN ================= --}}
+    {{-- ================= MODAL KONFIRMASI PESANAN (PREVIEW FRONTEND) ================= --}}
     <template x-teleport="body">
         <div
             x-cloak
@@ -455,9 +454,7 @@
             </span>
             <p x-text="toast" class="font-body text-xs font-medium leading-snug"></p>
         </div>
-    </template>
 
-    <template x-teleport="body">
         <div
             x-cloak
             x-show="checkoutOpen"
@@ -512,13 +509,11 @@
 <script>
     function orderMenu() {
         const roomData = @json($roomTypes);
-        const initialLocation = roomData.shared?.locations?.[0] || '-';
-        const initialSeats = roomData.shared?.seatsByLocation?.[initialLocation] || roomData.shared?.seats || [];
-        const firstSeat = initialSeats.find((s) => !s.booked)?.code || '';
+        const firstSeat = (roomData.shared?.seats || []).find((s) => !s.booked)?.code || '';
         return {
             roomData,
             roomType: 'shared',
-            location: initialLocation,
+            location: roomData.shared?.locations?.[0] || '-',
             seat: firstSeat,
             category: 'semua',
             search: '',
@@ -527,10 +522,7 @@
             toast: '',
             cart: [],
             get currentRoom() { return this.roomData[this.roomType]; },
-            get currentSeats() {
-                return this.currentRoom.seatsByLocation?.[this.location] || this.currentRoom.seats || [];
-            },
-            get availableSeatsCount() { return this.currentSeats.filter((s) => !s.booked).length; },
+            get availableSeatsCount() { return this.currentRoom.seats.filter((s) => !s.booked).length; },
             get seatLabel() { return this.seat ? `Kursi ${this.seat}` : 'Pilih Kursi'; },
             get cartTotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
             get visibleMenusCount() {
@@ -540,20 +532,12 @@
                     .length;
             },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
-            syncSeatForLocation() {
-                const avail = this.currentSeats.filter((s) => !s.booked);
-                if (!avail.some((s) => s.code === this.seat)) {
-                    this.seat = avail[0]?.code || '';
-                }
-            },
             setRoomType(type) {
                 this.roomType = type;
                 const data = this.roomData[type];
-                this.location = data.locations[0] || '-';
-                this.$nextTick(() => {
-                    this.location = data.locations[0] || '-';
-                    this.syncSeatForLocation();
-                });
+                const avail = data.seats.filter((s) => !s.booked);
+                if (!avail.some((s) => s.code === this.seat)) this.seat = avail[0]?.code || '';
+                this.$nextTick(() => { this.location = data.locations[0]; });
             },
             matches(cat, searchText) {
                 const q = this.search.trim().toLowerCase();

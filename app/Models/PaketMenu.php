@@ -24,11 +24,10 @@ class PaketMenu extends Model
         'id_kategori',
         'nama_paket',
         'slug',
-        'foto',
         'deskripsi',
+        'foto_paket',
         'harga',
         'harga_promo',
-        'status',
         'status_tersedia',
         'tampil_beranda',
         'status_persetujuan',
@@ -76,7 +75,7 @@ class PaketMenu extends Model
 
     public function fotoUrl(): string
     {
-        $path = $this->foto;
+        $path = $this->foto_paket;
 
         if (blank($path)) {
             return asset('images/sandwich.jpg');

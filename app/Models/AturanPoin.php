@@ -14,7 +14,6 @@ class AturanPoin extends Model
 
     protected $fillable = [
         'versi',
-        'minimal_transaksi',
         'nominal_per_poin',
         'poin_diperoleh',
         'nilai_rupiah_per_poin',
@@ -25,7 +24,6 @@ class AturanPoin extends Model
 
     protected $casts = [
         'versi' => 'integer',
-        'minimal_transaksi' => 'integer',
         'nominal_per_poin' => 'integer',
         'poin_diperoleh' => 'integer',
         'nilai_rupiah_per_poin' => 'integer',

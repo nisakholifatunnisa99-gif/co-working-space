@@ -27,7 +27,6 @@ class Menu extends Model
         'foto_menu',
         'harga',
         'harga_promo',
-        'status',
         'status_tersedia',
         'tampil_beranda',
         'status_persetujuan',

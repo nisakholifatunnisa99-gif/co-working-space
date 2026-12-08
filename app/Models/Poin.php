@@ -12,7 +12,7 @@ class Poin extends Model
     protected $primaryKey = 'id_poin';
 
     public const CREATED_AT = 'tanggal_dibuat';
-    public const UPDATED_AT = 'update_at';
+    public const UPDATED_AT = 'tanggal_diubah';
 
     protected $fillable = [
         'id_pengguna',

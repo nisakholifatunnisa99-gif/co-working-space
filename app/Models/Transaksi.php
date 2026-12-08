@@ -26,9 +26,6 @@ class Transaksi extends Model
         'nama_tamu',
         'no_hp_tamu',
         'email_tamu',
-        'tanggal_booking',
-        'jam_mulai',
-        'jam_selesai',
         'waktu_mulai',
         'waktu_selesai',
         'jumlah_orang',
@@ -43,12 +40,10 @@ class Transaksi extends Model
         'status_transaksi',
         'batas_waktu_bayar',
         'jumlah_reschedule',
-        'waktu_setuju_s_dan_k',
-        'waktu_kadaluarsa',
+        'waktu_setuju_snk',
     ];
 
     protected $casts = [
-        'tanggal_booking' => 'date',
         'waktu_mulai' => 'datetime',
         'waktu_selesai' => 'datetime',
         'jumlah_orang' => 'integer',
@@ -62,8 +57,7 @@ class Transaksi extends Model
         'snapshot_harga' => 'array',
         'batas_waktu_bayar' => 'datetime',
         'jumlah_reschedule' => 'integer',
-        'waktu_setuju_s_dan_k' => 'datetime',
-        'waktu_kadaluarsa' => 'datetime',
+        'waktu_setuju_snk' => 'datetime',
     ];
 
     public function pelanggan(): BelongsTo
@@ -100,12 +94,6 @@ class Transaksi extends Model
     {
         return $this->hasOne(Pembayaran::class, 'id_transaksi', 'id_transaksi')
             ->latestOfMany('id_pembayaran');
-    }
-
-    public function refundTerbaru(): HasOne
-    {
-        return $this->hasOne(Refund::class, 'id_transaksi', 'id_transaksi')
-            ->latestOfMany('id_refund');
     }
 
     public function riwayatStatus(): HasMany

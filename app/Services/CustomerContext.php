@@ -12,9 +12,6 @@ use Illuminate\Support\Str;
 
 class CustomerContext
 {
-    /**
-     * Ambil akun pelanggan aktif (dari auth jika login, atau pelanggan default di tabel pengguna).
-     */
     public function currentPelanggan(): Pengguna
     {
         if (auth()->check()) {
@@ -72,7 +69,6 @@ class CustomerContext
 
         return AturanPoin::create([
             'versi'                  => 1,
-            'minimal_transaksi'      => 10000,
             'nominal_per_poin'       => 10000,
             'poin_diperoleh'         => 1,
             'nilai_rupiah_per_poin'  => 100,
@@ -92,19 +88,16 @@ class CustomerContext
 
     public function calculateEarnedPoints(int $totalBayar, AturanPoin $aturan): int
     {
-        if ($totalBayar < (int) $aturan->minimal_transaksi) {
+        $nominal = max(1, (int) $aturan->nominal_per_poin);
+        if ($totalBayar < $nominal) {
             return 0;
         }
 
-        $nominal = max(1, (int) $aturan->nominal_per_poin);
         $perStep = max(1, (int) $aturan->poin_diperoleh);
 
         return intdiv($totalBayar, $nominal) * $perStep;
     }
 
-    /**
-     * Berikan poin secara idempoten berdasarkan transaksi yang sudah dibayar/terkonfirmasi.
-     */
     public function awardPointsForTransaction(Transaksi $transaksi, Pengguna $pelanggan, ?AturanPoin $aturan = null): int
     {
         $aturan = $aturan ?? $this->activeAturanPoin();

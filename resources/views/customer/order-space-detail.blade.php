@@ -283,7 +283,6 @@
                         <input
                             id="booking-date"
                             x-model="date"
-                            @change="window.location.href = '{{ route('customer.spaces.detail', $space->id) }}?date=' + $event.target.value"
                             type="date"
                             min="{{ date('Y-m-d') }}"
                             class="w-full px-4 py-2.5 rounded-full border border-slate-300 font-body text-xs sm:text-sm text-[#333333] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25"
@@ -590,11 +589,10 @@
 
                     <button
                         @click="submitBooking()"
-                        :disabled="submitting"
                         type="button"
-                        class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-95"
+                        class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-95"
                     >
-                        <span x-text="submitting ? 'Menyimpan Booking...' : 'Pesan Sekarang'">Pesan Sekarang</span>
+                        <span>Pesan Sekarang</span>
                         <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                     </button>
 
@@ -627,24 +625,16 @@
                     </div>
                     <h3 class="mt-3 font-sans text-lg font-extrabold text-[#1B3800]">Booking Ruangan Berhasil</h3>
                     <p
-                        x-text="`Kode ${bookingCode || '-'} · Booking ${spaceName} pada ${formattedDate} (${timeRangeText} · ${duration} Jam) untuk ${seatSummaryLabel} dengan total ${formatRupiah(grandTotal)} berhasil disimpan ke database.`"
+                        x-text="`Booking ${spaceName} pada ${formattedDate} (${timeRangeText} · ${duration} Jam) untuk ${seatSummaryLabel} dengan total ${formatRupiah(grandTotal)} berhasil dicatat.`"
                         class="mt-1.5 font-body text-xs text-slate-600 leading-relaxed"
                     ></p>
-                    <div class="mt-5 space-y-2">
-                        <a
-                            href="{{ route('customer.orders') }}"
-                            class="block w-full py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
-                        >
-                            Lihat Riwayat &amp; Bayar QRIS
-                        </a>
-                        <button
-                            @click="confirmOpen = false"
-                            type="button"
-                            class="w-full py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs cursor-pointer"
-                        >
-                            Tutup
-                        </button>
-                    </div>
+                    <button
+                        @click="confirmOpen = false"
+                        type="button"
+                        class="mt-5 w-full py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs cursor-pointer"
+                    >
+                        Tutup
+                    </button>
                 </div>
             </div>
         </template>
@@ -665,26 +655,21 @@
             if (Array.isArray(parsed)) savedAddons = parsed;
         } catch (e) {}
 
-        const firstAvailableHour = (@json($timeSlots).find((s) => !s.reserved) || { value: 11 }).value;
-        const defaultSeat = @json($space->default_seat_code ?? null);
-
         return {
             spaceName: @json($space->name),
             basePrice: @json((int) $space->price),
-            date: @json($selectedDate ?? date('Y-m-d')),
+            date: @json(date('Y-m-d')),
             timeOpen: false,
             timeWarning: false,
-            selectedHours: [firstAvailableHour],
+            selectedHours: [11],
             duration: 1,
             participants: 1,
-            selectedSeats: defaultSeat ? [defaultSeat] : [],
-            selectedZone: @json($space->default_zone ?? ($space->zones[0]['title'] ?? 'Meja Kerja')),
+            selectedSeats: [@json($space->default_seat_code)],
+            selectedZone: @json($space->zones[0]['title'] ?? 'Meja Kerja'),
             fnbId: '',
             bonusDrink: @json($space->bonus_drinks[0] ?? 'Kopi Susu'),
             savedAddons,
             confirmOpen: false,
-            submitting: false,
-            bookingCode: '',
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
             get formattedDate() {
                 if (!this.date) return '-';
@@ -749,50 +734,12 @@
                 }));
                 window.location.href = @json(route('customer.spaces.addon', $space->id));
             },
-            async submitBooking() {
-                if (!this.selectedHours.length) {
-                    alert('Silakan pilih minimal 1 slot jam terlebih dahulu.');
-                    return;
-                }
+            submitBooking() {
                 if (!this.selectedSeats.length) {
                     alert('Silakan pilih minimal 1 kursi pada denah terlebih dahulu.');
                     return;
                 }
-                if (this.submitting) return;
-                this.submitting = true;
-                try {
-                    const res = await fetch(@json(route('customer.spaces.store', $space->id)), {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
-                        },
-                        body: JSON.stringify({
-                            date: this.date,
-                            hours: this.selectedHours,
-                            duration: Number(this.duration || 1),
-                            participants: Number(this.participants || 1),
-                            seats: this.selectedSeats,
-                            fnb_id: this.fnbId ? Number(this.fnbId) : null,
-                            bonus_drink: this.bonusDrink || null,
-                            addons: this.savedAddons.map((a) => ({ id: Number(a.id), qty: Number(a.qty || 1) }))
-                        })
-                    });
-                    const data = await res.json();
-                    if (!res.ok || !data.ok) {
-                        alert(data.message || 'Gagal membuat booking ruangan.');
-                        return;
-                    }
-                    this.bookingCode = data.kode_transaksi || '';
-                    sessionStorage.removeItem(addonKey);
-                    sessionStorage.removeItem(bookingKey);
-                    this.confirmOpen = true;
-                } catch (e) {
-                    alert('Terjadi kesalahan jaringan saat menyimpan booking.');
-                } finally {
-                    this.submitting = false;
-                }
+                this.confirmOpen = true;
             }
         };
     }
