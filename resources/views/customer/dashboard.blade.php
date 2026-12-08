@@ -247,19 +247,6 @@
                     </button>
                 </div>
 
-                {{-- Ilustrasi QR Code SVG --}}
-                <div class="mt-5 mx-auto w-44 h-44 rounded-2xl border-2 border-[#C3E69A] bg-white p-4 flex items-center justify-center">
-                    <svg class="w-full h-full text-[#1B3800]" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h4v2h-4v-2zm5 0h2v4h-2v-4zm-5 3h2v1h-2v-1zm3 0h2v1h-2v-1zM11 3h2v4h-2V3zm0 6h2v2h-2V9zm-8 2h4v2H3v-2zm6 0h2v2H9v-2z"/>
-                    </svg>
-                </div>
-
-                <p class="mt-4 font-sans text-lg font-extrabold text-[#1B3800]">
-                    {{ $activeQrCode ?? ($bookings[0]->code ?? 'Belum ada booking aktif') }}
-                </p>
-                <p class="mt-1 font-body text-xs text-slate-500">
-                    Tunjukkan kode QR ini ke kasir Pangrango Space saat tiba untuk check-in ruangan.
-                </p>
             </div>
         </div>
     </template>

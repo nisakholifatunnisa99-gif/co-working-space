@@ -396,16 +396,16 @@
                             </div>
                         </div>
 
-                        {{-- Harga Menu --}}
+                        {{-- Harga Menu (Kiri) & Detail (Kanan) --}}
                         <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 flex items-center justify-between gap-2">
-                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200">
+                            <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-tight">
+                                Rp {{ number_format((int) $item->price, 0, ',', '.') }}
+                            </p>
+
+                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-200 shrink-0">
                                 Detail
                                 <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
                             </span>
-
-                            <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-tight ml-auto">
-                                Rp {{ number_format((int) $item->price, 0, ',', '.') }}
-                            </p>
                         </div>
                     </a>
                 @endforeach
