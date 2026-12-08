@@ -27,16 +27,17 @@
             get paginated() {
                 const start = (this.page - 1) * this.perPage;
                 return this.filtered.slice(start, start + this.perPage);
-            },
-            confirmDelete() {
-                this.spaces = this.spaces.filter((s) => s.id !== this.deleteItem.id);
-                this.deleteItem = null;
-                if (this.page > this.totalPages) this.page = this.totalPages;
             }
         }"
         @keydown.escape.window="deleteItem = null"
         class="space-y-6"
     >
+        @if (session('success'))
+            <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs font-semibold text-[#1B3800]">
+                {{ session('success') }}
+            </div>
+        @endif
+
         {{-- Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -88,7 +89,7 @@
                     </div>
 
                     <div class="px-5 pb-5 grid grid-cols-2 gap-2.5">
-                        <a href="{{ route('admin.spaces.create') }}" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
+                        <a :href="space.edit_url" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
                             Edit
                         </a>
                         <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
@@ -123,7 +124,11 @@
                     <p class="font-body text-xs text-slate-600">Yakin ingin menghapus <strong x-text="deleteItem?.name"></strong>?</p>
                     <div class="grid grid-cols-2 gap-2.5">
                         <button @click="deleteItem = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
-                        <button @click="confirmDelete()" type="button" class="py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
+                        <form :action="deleteItem?.delete_url" method="POST">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
+                        </form>
                     </div>
                 </div>
             </div>

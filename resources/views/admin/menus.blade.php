@@ -1,17 +1,9 @@
 @extends('layouts.admin')
 
 @php
-    $menus = $menus ?? [
-        ['id' => 1, 'name' => 'Kopi Susu Gula Aren',     'category' => 'Kopi',          'price' => 32000, 'status' => 'Tersedia', 'image' => asset('images/latte.jpg')],
-        ['id' => 2, 'name' => 'Butter Croissant',        'category' => 'Pastry',        'price' => 28000, 'status' => 'Tersedia', 'image' => asset('images/oricroissant.jpg')],
-        ['id' => 3, 'name' => 'Chicken Katsu Rice Bowl', 'category' => 'Makanan Berat', 'price' => 48000, 'status' => 'Tersedia', 'image' => asset('images/katsu.jpg')],
-        ['id' => 4, 'name' => 'Lychee Mint Iced Tea',    'category' => 'Non-Kopi',      'price' => 28000, 'status' => 'Habis',    'image' => asset('images/lctea.jpg')],
-    ];
-
-    $packages = $packages ?? [
-        ['id' => 101, 'name' => 'Fresh Focus Combo', 'category' => 'Paket', 'price' => 50000, 'status' => 'Tersedia', 'image' => asset('images/sandwich.jpg')],
-        ['id' => 102, 'name' => 'Paket Brain Fuel',  'category' => 'Paket', 'price' => 55000, 'status' => 'Tersedia', 'image' => asset('images/katsu.jpg')],
-    ];
+    $categories = $categories ?? [];
+    $menus = $menus ?? [];
+    $packages = $packages ?? [];
 @endphp
 
 @section('title', 'Manajemen Menu dan Paket — Admin Pangrango Space')
@@ -24,10 +16,10 @@
             category: 'all',
             status: 'all',
             page: 1,
-            perPage: 3,
+            perPage: 5,
             catModal: false,
-            newCategory: '',
-            categories: ['Kopi', 'Non-Kopi', 'Pastry', 'Makanan Berat', 'Snack'],
+            deleteItem: null,
+            categories: @js($categories),
             menus: @js($menus),
             packages: @js($packages),
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
@@ -44,21 +36,23 @@
             get paginated() {
                 const s = (this.page - 1) * this.perPage;
                 return this.filtered.slice(s, s + this.perPage);
-            },
-            removeItem(id) {
-                if (this.tab === 'menus') this.menus = this.menus.filter((m) => m.id !== id);
-                else this.packages = this.packages.filter((p) => p.id !== id);
-            },
-            saveCategory() {
-                const v = this.newCategory.trim();
-                if (v && !this.categories.includes(v)) this.categories.push(v);
-                this.newCategory = '';
-                this.catModal = false;
             }
         }"
-        @keydown.escape.window="catModal = false"
+        @keydown.escape.window="catModal = false; deleteItem = null"
         class="space-y-6"
     >
+        @if (session('success'))
+            <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs font-semibold text-[#1B3800]">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="p-3.5 rounded-2xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700">
+                {{ $errors->first() }}
+            </div>
+        @endif
+
         {{-- Header & Switcher Daftar Menu / Paket Menu --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -67,8 +61,8 @@
             </div>
 
             <div class="inline-flex items-center gap-2 shrink-0">
-                <button @click="tab = 'menus'; page = 1" :class="tab === 'menus' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">Daftar Menu</button>
-                <button @click="tab = 'packages'; page = 1" :class="tab === 'packages' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">Paket Menu</button>
+                <button @click="tab = 'menus'; category = 'all'; page = 1" :class="tab === 'menus' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">Daftar Menu</button>
+                <button @click="tab = 'packages'; category = 'all'; page = 1" :class="tab === 'packages' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">Paket Menu</button>
             </div>
         </div>
 
@@ -93,8 +87,8 @@
                 <button @click="catModal = true" type="button" class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
                     + Tambah Kategori
                 </button>
-                <a href="{{ route('admin.menus.create') }}" class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
-                    + Tambah Menu
+                <a :href="tab === 'packages' ? '{{ route('admin.menus.create', ['type' => 'package']) }}' : '{{ route('admin.menus.create') }}'" class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
+                    <span x-text="tab === 'packages' ? '+ Tambah Paket' : '+ Tambah Menu'">+ Tambah Menu</span>
                 </a>
             </div>
         </div>
@@ -122,12 +116,17 @@
                             <td class="py-3.5 px-4">
                                 <span :class="item.status === 'Tersedia' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-200 text-slate-600'" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="item.status"></span>
                             </td>
-                            <td class="py-3.5 px-5 space-x-1.5">
-                                <a href="{{ route('admin.menus.create') }}" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-xs font-bold text-[#1B3800]">Edit</a>
-                                <button @click="removeItem(item.id)" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-xs font-bold text-red-600 cursor-pointer">Hapus</button>
+                            <td class="py-3.5 px-5 space-x-1.5 whitespace-nowrap">
+                                <a :href="item.edit_url" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-xs font-bold text-[#1B3800]">Edit</a>
+                                <button @click="deleteItem = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-xs font-bold text-red-600 cursor-pointer">Hapus</button>
                             </td>
                         </tr>
                     </template>
+                    <tr x-cloak x-show="paginated.length === 0">
+                        <td colspan="6" class="py-8 px-5 text-center text-slate-500">
+                            Belum ada data pada daftar ini.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -147,12 +146,31 @@
         {{-- Modal Tambah Kategori --}}
         <template x-teleport="body">
             <div x-cloak x-show="catModal" x-transition.opacity @click.self="catModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-                <div x-show="catModal" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                <form action="{{ route('admin.menus.categories.store') }}" method="POST" x-show="catModal" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                    @csrf
                     <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Tambah Kategori Menu</h3>
-                    <input x-model="newCategory" type="text" placeholder="Contoh: Minuman Dingin" class="w-full px-4 py-2.5 rounded-full border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22]">
+                    <input name="nama_kategori" type="text" required placeholder="Contoh: Minuman Dingin" class="w-full px-4 py-2.5 rounded-full border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22]">
                     <div class="grid grid-cols-2 gap-2.5">
                         <button @click="catModal = false" type="button" class="py-2.5 rounded-full border border-slate-300 text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
-                        <button @click="saveCategory()" type="button" class="py-2.5 rounded-full bg-[#1B3800] text-xs font-bold text-white cursor-pointer">Simpan</button>
+                        <button type="submit" class="py-2.5 rounded-full bg-[#1B3800] text-xs font-bold text-white cursor-pointer">Simpan</button>
+                    </div>
+                </form>
+            </div>
+        </template>
+
+        {{-- Modal Konfirmasi Hapus Menu / Paket --}}
+        <template x-teleport="body">
+            <div x-cloak x-show="deleteItem" x-transition.opacity @click.self="deleteItem = null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+                <div x-show="deleteItem" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl space-y-4">
+                    <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Hapus Item?</h3>
+                    <p class="font-body text-xs text-slate-600">Yakin ingin menghapus <strong x-text="deleteItem?.name"></strong>?</p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button @click="deleteItem = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
+                        <form :action="deleteItem?.delete_url" method="POST">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
+                        </form>
                     </div>
                 </div>
             </div>

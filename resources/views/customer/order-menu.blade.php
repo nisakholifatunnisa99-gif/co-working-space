@@ -261,6 +261,7 @@
                     <select
                         id="location-select"
                         x-model="location"
+                        @change="syncSeatForLocation()"
                         class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
                         <template x-for="loc in currentRoom.locations" :key="loc">
@@ -277,7 +278,7 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <template x-for="s in currentRoom.seats" :key="s.code">
+                        <template x-for="s in currentSeats" :key="s.code">
                             <button
                                 type="button"
                                 :disabled="s.booked"
@@ -316,7 +317,7 @@
             <div x-ref="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 @foreach ($menus as $item)
                     @php
-                        $catSlug = \Illuminate\Support\Str::slug($item->category);
+                        $catSlug = $item->category_slug ?? \Illuminate\Support\Str::slug($item->category);
                         $searchStr = \Illuminate\Support\Str::lower($item->name . ' ' . $item->description . ' ' . $item->category);
                     @endphp
                     <article
@@ -353,7 +354,7 @@
 
                             <button
                                 type="button"
-                                @click="addToCart({ id: {{ $item->id }}, name: @js($item->name), price: {{ (int) $item->price }} })"
+                                @click="addToCart({ id: @js($item->id), name: @js($item->name), price: {{ (int) $item->price }} })"
                                 class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-2xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
                             >
                                 + Tambah
@@ -441,7 +442,7 @@
 
     </div>
 
-    {{-- ================= MODAL KONFIRMASI PESANAN (PREVIEW FRONTEND) ================= --}}
+    {{-- ================= TOAST & MODAL KONFIRMASI PESANAN ================= --}}
     <template x-teleport="body">
         <div
             x-cloak
@@ -454,7 +455,9 @@
             </span>
             <p x-text="toast" class="font-body text-xs font-medium leading-snug"></p>
         </div>
+    </template>
 
+    <template x-teleport="body">
         <div
             x-cloak
             x-show="checkoutOpen"
@@ -493,10 +496,11 @@
 
                 <button
                     @click="completeOrder()"
+                    :disabled="submitting"
                     type="button"
-                    class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm transition-colors cursor-pointer"
+                    class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
                 >
-                    Selesaikan Pembayaran
+                    <span x-text="submitting ? 'Memproses Pesanan...' : 'Selesaikan Pembayaran'">Selesaikan Pembayaran</span>
                 </button>
             </div>
         </div>
@@ -508,21 +512,25 @@
 <script>
     function orderMenu() {
         const roomData = @json($roomTypes);
+        const initialLocation = roomData.shared?.locations?.[0] || '-';
+        const initialSeats = roomData.shared?.seatsByLocation?.[initialLocation] || roomData.shared?.seats || [];
+        const firstSeat = initialSeats.find((s) => !s.booked)?.code || '';
         return {
             roomData,
             roomType: 'shared',
-            location: roomData.shared.locations[0],
-            seat: 'A2',
+            location: initialLocation,
+            seat: firstSeat,
             category: 'semua',
             search: '',
             checkoutOpen: false,
+            submitting: false,
             toast: '',
-            cart: [
-                { id: 3, name: 'Butterscotch Sea Salt Latte', price: 30000, qty: 1 },
-                { id: 1, name: 'Fresh Focus Combo', price: 50000, qty: 1 },
-            ],
+            cart: [],
             get currentRoom() { return this.roomData[this.roomType]; },
-            get availableSeatsCount() { return this.currentRoom.seats.filter((s) => !s.booked).length; },
+            get currentSeats() {
+                return this.currentRoom.seatsByLocation?.[this.location] || this.currentRoom.seats || [];
+            },
+            get availableSeatsCount() { return this.currentSeats.filter((s) => !s.booked).length; },
             get seatLabel() { return this.seat ? `Kursi ${this.seat}` : 'Pilih Kursi'; },
             get cartTotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
             get visibleMenusCount() {
@@ -532,12 +540,20 @@
                     .length;
             },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+            syncSeatForLocation() {
+                const avail = this.currentSeats.filter((s) => !s.booked);
+                if (!avail.some((s) => s.code === this.seat)) {
+                    this.seat = avail[0]?.code || '';
+                }
+            },
             setRoomType(type) {
                 this.roomType = type;
                 const data = this.roomData[type];
-                const avail = data.seats.filter((s) => !s.booked);
-                if (!avail.some((s) => s.code === this.seat)) this.seat = avail[0]?.code || '';
-                this.$nextTick(() => { this.location = data.locations[0]; });
+                this.location = data.locations[0] || '-';
+                this.$nextTick(() => {
+                    this.location = data.locations[0] || '-';
+                    this.syncSeatForLocation();
+                });
             },
             matches(cat, searchText) {
                 const q = this.search.trim().toLowerCase();
@@ -552,12 +568,38 @@
                 this.cart[idx].qty += delta;
                 if (this.cart[idx].qty <= 0) this.cart.splice(idx, 1);
             },
-            completeOrder() {
-                const dest = `${this.location} (${this.seatLabel})`;
-                this.cart = [];
-                this.checkoutOpen = false;
-                this.toast = `Pesanan menu ke ${dest} berhasil dibuat!`;
-                setTimeout(() => { this.toast = ''; }, 3500);
+            async completeOrder() {
+                if (this.submitting || !this.cart.length) return;
+                this.submitting = true;
+                try {
+                    const res = await fetch(@json(route('customer.menu.store')), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                        },
+                        body: JSON.stringify({
+                            room_type: this.roomType,
+                            location: this.location,
+                            seat: this.seat || null,
+                            items: this.cart.map((i) => ({ id: String(i.id), qty: Number(i.qty) }))
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.ok) {
+                        alert(data.message || 'Gagal menyimpan pesanan menu. Silakan coba lagi.');
+                        return;
+                    }
+                    this.cart = [];
+                    this.checkoutOpen = false;
+                    this.toast = data.message || 'Pesanan menu berhasil dibuat!';
+                    setTimeout(() => { this.toast = ''; }, 4500);
+                } catch (e) {
+                    alert('Terjadi kesalahan jaringan saat menyimpan pesanan.');
+                } finally {
+                    this.submitting = false;
+                }
             }
         };
     }

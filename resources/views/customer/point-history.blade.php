@@ -5,42 +5,13 @@
     // DATA FALLBACK RIWAYAT POIN (Nantinya ditimpa Controller Backend)
     // =========================================================================
     $pointSummary = $pointSummary ?? (object) [
-        'current_balance' => 320,
-        'balance_value' => 32000,
-        'total_earned' => 570,
-        'total_redeemed' => 250,
+        'current_balance' => 0,
+        'balance_value' => 0,
+        'total_earned' => 0,
+        'total_redeemed' => 0,
     ];
 
-    $pointLogs = $pointLogs ?? [
-        (object) [
-            'date' => '1 Des 2026',
-            'title' => 'Booking Dedicated Corner #3',
-            'reference' => 'Ref: PGW-2056 (Rp140.000)',
-            'type' => 'Perolehan',
-            'points' => 45,
-        ],
-        (object) [
-            'date' => '30 Nov 2026',
-            'title' => 'Potongan Checkout Private Room Saga',
-            'reference' => 'Ref: PGW-2058 (Diskon Rp10.000)',
-            'type' => 'Penukaran',
-            'points' => -100,
-        ],
-        (object) [
-            'date' => '28 Nov 2026',
-            'title' => 'Pesanan Menu F&B (Katsu Bowl + Matcha)',
-            'reference' => 'Ref: TRX-9012 (Rp88.000)',
-            'type' => 'Perolehan',
-            'points' => 15,
-        ],
-        (object) [
-            'date' => '25 Nov 2026',
-            'title' => 'Tukar Voucher Gratis Kopi Susu Gula Aren',
-            'reference' => 'Ref: VCH-310',
-            'type' => 'Penukaran',
-            'points' => -150,
-        ],
-    ];
+    $pointLogs = collect($pointLogs ?? []);
 @endphp
 
 @section('title', 'Riwayat Poin & Penukaran — Pangrango Space')
@@ -101,7 +72,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
-                        @foreach ($pointLogs as $log)
+                        @forelse ($pointLogs as $log)
                             @php $isEarned = $log->points >= 0; @endphp
                             <tr class="hover:bg-slate-50/70 transition-colors">
                                 <td class="py-4 px-5 text-slate-600 whitespace-nowrap font-mono text-[11px]">
@@ -124,7 +95,13 @@
                                     {{ $isEarned ? '+' . $log->points : $log->points }} Poin
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-8 px-5 text-center text-slate-500">
+                                    Belum ada riwayat poin. Pesan menu atau bayar booking ruangan untuk mulai mengumpulkan poin.
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>

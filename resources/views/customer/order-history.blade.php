@@ -4,99 +4,7 @@
     // =========================================================================
     // DATA FALLBACK RIWAYAT PESANAN (Nantinya ditimpa Controller Backend)
     // =========================================================================
-    $orders = $orders ?? [
-        (object) [
-            'id' => 1,
-            'type' => 'ruangan',
-            'type_label' => 'Pesanan Ruangan',
-            'code' => 'BK008',
-            'date' => '2026-12-02',
-            'date_label' => '02 Des 2026',
-            'time_label' => '09:00-11:00',
-            'title' => 'Shared Desk A',
-            'total' => 93000,
-            'status' => 'Confirmed',
-            'status_color' => 'text-emerald-700',
-            'expanded' => true,
-            'can_reschedule' => true,
-            'can_refund' => true,
-            'can_pay_qris' => false,
-            'details' => [
-                'Kursi' => 'A02',
-                'Fasilitas' => 'Wi-Fi 600 Mbps, Stopkontak Meja, Loker Pribadi',
-                'Bonus F&B Gratis' => 'Minuman: Kopi Susu (Dingin, Small)',
-                'Add-on' => 'Kopi Susu (Dingin, Small) (1), Americano (Dingin, Small) (1), Teh Manis (Dingin, Small) (1), Matcha Oat Latte (Dingin, Small) (1)',
-                'Transaksi' => 'TRX017 via QRIS',
-            ],
-        ],
-        (object) [
-            'id' => 2,
-            'type' => 'ruangan',
-            'type_label' => 'Pesanan Ruangan',
-            'code' => 'PGW-2058',
-            'date' => '2026-12-03',
-            'date_label' => '03 Des 2026',
-            'time_label' => '14:00-16:00',
-            'title' => 'Private Room — Saga',
-            'total' => 290000,
-            'status' => 'Menunggu Bayar',
-            'status_color' => 'text-amber-700',
-            'expanded' => false,
-            'can_reschedule' => false,
-            'can_refund' => false,
-            'can_pay_qris' => true,
-            'details' => [
-                'Ruangan' => 'Private Room Saga (Kapasitas 6 Orang)',
-                'Fasilitas' => 'Smart TV, Whiteboard, AC, Wi-Fi Dedicated',
-                'Bonus F&B Gratis' => '4x Kopi Susu / Teh Manis',
-                'Transaksi' => 'Menunggu pembayaran via QRIS',
-            ],
-        ],
-        (object) [
-            'id' => 3,
-            'type' => 'menu',
-            'type_label' => 'Pesanan Menu',
-            'code' => 'TRX-9045',
-            'date' => '2026-12-02',
-            'date_label' => '02 Des 2026',
-            'time_label' => '11:18',
-            'title' => '2x Kopi Susu Gula Aren + Butter Croissant',
-            'total' => 92000,
-            'status' => 'Sedang Disiapkan',
-            'status_color' => 'text-amber-700',
-            'expanded' => false,
-            'can_reschedule' => false,
-            'can_refund' => false,
-            'can_pay_qris' => false,
-            'details' => [
-                'Lokasi Antar' => 'Shared Lounge Lt. 1 · Kursi A2',
-                'Item Pesanan' => '2x Kopi Susu Gula Aren (Rp64.000), 1x Butter Croissant (Rp28.000)',
-                'Pembayaran' => 'Lunas via QRIS',
-            ],
-        ],
-        (object) [
-            'id' => 4,
-            'type' => 'menu',
-            'type_label' => 'Pesanan Menu',
-            'code' => 'TRX-9012',
-            'date' => '2026-11-28',
-            'date_label' => '28 Nov 2026',
-            'time_label' => '12:30',
-            'title' => 'Chicken Katsu Bowl + Matcha Oat Latte',
-            'total' => 88000,
-            'status' => 'Telah Disajikan',
-            'status_color' => 'text-emerald-700',
-            'expanded' => false,
-            'can_reschedule' => false,
-            'can_refund' => false,
-            'can_pay_qris' => false,
-            'details' => [
-                'Lokasi Antar' => 'Dedicated Corner #3',
-                'Item Pesanan' => '1x Chicken Katsu Bowl (Rp48.000), 1x Matcha Oat Latte (Rp40.000)',
-                'Poin Diperoleh' => '+15 Poin',
-            ],
-        ],
-    ];
+    $orders = $orders ?? [];
 
     $allCount = count($orders);
     $roomCount = collect($orders)->where('type', 'ruangan')->count();
@@ -170,6 +78,8 @@
                 <option value="Menunggu Bayar">Menunggu Bayar</option>
                 <option value="Sedang Disiapkan">Sedang Disiapkan</option>
                 <option value="Telah Disajikan">Telah Disajikan</option>
+                <option value="Refund Diajukan">Refund Diajukan</option>
+                <option value="Selesai">Selesai</option>
             </select>
 
             <div class="flex items-center gap-1.5">
@@ -357,6 +267,7 @@
             dateEnd: '',
             perPage: 10,
             modal: null,
+            submitting: false,
             toast: '',
             rescheduleDate: @json(date('Y-m-d')),
             rescheduleTime: '10:00',
@@ -395,25 +306,70 @@
                 this.toast = msg;
                 setTimeout(() => { this.toast = ''; }, 3500);
             },
-            confirmAction() {
-                if (!this.modal) return;
+            async confirmAction() {
+                if (!this.modal || this.submitting) return;
                 const target = this.modal.order;
-                if (this.modal.mode === 'qris') {
-                    target.status = 'Confirmed';
-                    target.status_color = 'text-emerald-700';
-                    target.can_pay_qris = false;
-                    this.showToast(`Pembayaran ${target.code} berhasil dikonfirmasi.`);
-                } else if (this.modal.mode === 'reschedule') {
-                    this.showToast(`Permintaan reschedule ${target.code} telah dikirim.`);
-                } else {
-                    target.status = 'Refund Diajukan';
-                    target.status_color = 'text-amber-700';
-                    target.can_reschedule = false;
-                    target.can_refund = false;
-                    this.refundReason = '';
-                    this.showToast(`Pengajuan refund ${target.code} sedang diproses.`);
+                const mode = this.modal.mode;
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+                let url = target.pay_url;
+                let payload = {};
+
+                if (mode === 'reschedule') {
+                    url = target.reschedule_url;
+                    payload = { date: this.rescheduleDate, time: this.rescheduleTime };
+                } else if (mode === 'refund') {
+                    if (!this.refundReason.trim()) {
+                        alert('Silakan tuliskan alasan pengajuan refund terlebih dahulu.');
+                        return;
+                    }
+                    url = target.refund_url;
+                    payload = { reason: this.refundReason.trim() };
                 }
-                this.modal = null;
+
+                this.submitting = true;
+                try {
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrf
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.ok) {
+                        alert(data.message || 'Gagal memproses permintaan.');
+                        return;
+                    }
+
+                    if (mode === 'qris') {
+                        target.status = data.status || 'Confirmed';
+                        target.status_color = data.status_color || 'text-emerald-700';
+                        target.can_pay_qris = false;
+                        target.can_reschedule = true;
+                        target.can_refund = true;
+                    } else if (mode === 'reschedule') {
+                        target.date = data.date || target.date;
+                        target.date_label = data.date_label || target.date_label;
+                        target.time_label = data.time_label || target.time_label;
+                        target.can_reschedule = Boolean(data.can_reschedule);
+                    } else {
+                        target.status = data.status || 'Refund Diajukan';
+                        target.status_color = data.status_color || 'text-amber-700';
+                        target.can_reschedule = false;
+                        target.can_refund = false;
+                        this.refundReason = '';
+                    }
+
+                    this.showToast(data.message || 'Perubahan berhasil disimpan.');
+                    this.modal = null;
+                } catch (e) {
+                    alert('Terjadi kesalahan jaringan saat memproses permintaan.');
+                } finally {
+                    this.submitting = false;
+                }
             }
         };
     }

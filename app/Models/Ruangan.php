@@ -21,15 +21,30 @@ class Ruangan extends Model
     public const UPDATED_AT = 'tanggal_diubah';
     public const DELETED_AT = 'dihapus_pada';
 
+    protected $fillable = [
+        'nama_ruangan',
+        'slug',
+        'deskripsi',
+        'jenis_ruangan',
+        'kapasitas',
+        'jumlah_kursi',
+        'foto_ruangan',
+        'harga_ruangan',
+        'status_persetujuan',
+        'alasan_penolakan',
+        'id_pengaju',
+        'status_aktif',
+        'versi',
+    ];
+
     protected $casts = [
         'kapasitas' => 'integer',
+        'jumlah_kursi' => 'integer',
+        'harga_ruangan' => 'integer',
         'status_aktif' => 'boolean',
         'versi' => 'integer',
     ];
 
-    /**
-     * Scope ruangan yang aktif & sudah disetujui Owner.
-     */
     public function scopeTersedia(Builder $query): Builder
     {
         return $query
@@ -37,9 +52,6 @@ class Ruangan extends Model
             ->where('status_persetujuan', 'disetujui');
     }
 
-    /**
-     * Tarif per jam yang sedang berlaku saat ini.
-     */
     public function tarifPerJamAktif(): HasOne
     {
         return $this->hasOne(TarifRuangan::class, 'id_ruangan', 'id_ruangan')
@@ -49,26 +61,18 @@ class Ruangan extends Model
             ->latest('berlaku_mulai');
     }
 
-    /**
-     * Semua tarif ruangan (per_jam, sesi_4_jam, seharian_8_jam).
-     */
     public function tarif(): HasMany
     {
         return $this->hasMany(TarifRuangan::class, 'id_ruangan', 'id_ruangan');
     }
 
-    /**
-     * Kursi aktif milik ruangan.
-     */
     public function kursiAktif(): HasMany
     {
         return $this->hasMany(KursiRuangan::class, 'id_ruangan', 'id_ruangan')
-            ->where('status_aktif', true);
+            ->where('status_aktif', true)
+            ->orderBy('kode_kursi');
     }
 
-    /**
-     * Relasi many-to-many ke tabel fasilitas melalui ruangan_fasilitas.
-     */
     public function fasilitas(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -81,9 +85,6 @@ class Ruangan extends Model
         )->orderBy('fasilitas.nama_fasilitas');
     }
 
-    /**
-     * Relasi many-to-many ke tabel menu melalui menu_bonus_ruangan.
-     */
     public function menuBonus(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -102,15 +103,43 @@ class Ruangan extends Model
             ->orderBy('menu.nama_menu');
     }
 
-    /**
-     * Resolve URL foto ruangan (URL penuh, path public/images, storage, atau fallback).
-     */
+    public function hargaPerJam(): int
+    {
+        if ($this->relationLoaded('tarifPerJamAktif') && $this->tarifPerJamAktif) {
+            return (int) $this->tarifPerJamAktif->harga_tarif;
+        }
+
+        if ((int) ($this->harga_ruangan ?? 0) > 0) {
+            return (int) $this->harga_ruangan;
+        }
+
+        return (int) ($this->tarifPerJamAktif()->value('harga_tarif') ?? 0);
+    }
+
+    public function jumlahKursiEfektif(): int
+    {
+        if (isset($this->kursi_aktif_count) && (int) $this->kursi_aktif_count > 0) {
+            return (int) $this->kursi_aktif_count;
+        }
+
+        if ((int) ($this->jumlah_kursi ?? 0) > 0) {
+            return (int) $this->jumlah_kursi;
+        }
+
+        return (int) ($this->kapasitas ?? 1);
+    }
+
+    public function isPrivate(): bool
+    {
+        return Str::lower((string) $this->jenis_ruangan) === 'private';
+    }
+
     public function fotoUrl(): string
     {
         $path = $this->foto_ruangan;
 
         if (blank($path)) {
-            return asset($this->jenis_ruangan === 'private' ? 'images/private.jpg' : 'images/share.jpg');
+            return asset($this->isPrivate() ? 'images/private.jpg' : 'images/share.jpg');
         }
 
         if (Str::startsWith($path, ['http://', 'https://', '/'])) {
