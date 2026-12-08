@@ -36,10 +36,6 @@
 
     {{-- CSS Animasi --}}
     <style>
-        html {
-            scroll-behavior: smooth;
-        }
-
         @keyframes fadeUp {
             from {
                 opacity: 0;

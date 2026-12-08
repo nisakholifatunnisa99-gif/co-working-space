@@ -1,9 +1,9 @@
 <header
     id="main-navbar"
     x-data="{ mobileOpen: false, scrolled: window.scrollY > 20 }"
-    @scroll.window="scrolled = window.scrollY > 20"
-    :class="scrolled ? 'bg-white/90 backdrop-blur-md shadow-sm border-b border-slate-100' : 'bg-white'"
-    class="sticky top-0 z-50 transition-all duration-300"
+    @scroll.window.passive="const s = window.scrollY > 20; if (scrolled !== s) scrolled = s"
+    :class="scrolled ? 'bg-white shadow-sm border-b border-slate-200/70' : 'bg-white'"
+    class="sticky top-0 z-50 transition-shadow duration-200"
 >
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {{-- Logo --}}
@@ -59,10 +59,23 @@
                 <a
                     href="{{ route(auth()->user()->dashboardRouteName()) }}"
                     wire:navigate
-                    class="hidden sm:inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
+                    title="Buka Dashboard"
+                    class="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
-                    {{ auth()->user()->nama }}
+                    <iconify-icon icon="lucide:layout-dashboard" width="15" height="15" class="block shrink-0"></iconify-icon>
+                    <span>{{ auth()->user()->nama }}</span>
                 </a>
+                <form action="{{ route('logout') }}" method="POST" class="hidden sm:inline-flex">
+                    @csrf
+                    <button
+                        type="submit"
+                        title="Keluar Akun"
+                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white hover:border-red-600 font-bold text-xs transition-all cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:log-out" width="14" height="14" class="block shrink-0"></iconify-icon>
+                        <span>Keluar</span>
+                    </button>
+                </form>
             @else
                 <a
                     href="{{ Route::has('register') ? route('register') : url('/register') }}"
@@ -103,13 +116,26 @@
             <a href="{{ route('faq') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isFaqRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">FAQ</a>
 
             @auth
-                <a
-                    href="{{ route(auth()->user()->dashboardRouteName()) }}"
-                    wire:navigate
-                    class="mt-2 text-center py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
-                >
-                    {{ auth()->user()->nama }}
-                </a>
+                <div class="mt-2 grid grid-cols-2 gap-2">
+                    <a
+                        href="{{ route(auth()->user()->dashboardRouteName()) }}"
+                        wire:navigate
+                        class="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
+                    >
+                        <iconify-icon icon="lucide:layout-dashboard" width="15" height="15" class="block shrink-0"></iconify-icon>
+                        <span class="truncate">{{ auth()->user()->nama }}</span>
+                    </a>
+                    <form action="{{ route('logout') }}" method="POST">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full border border-red-200 bg-red-50 text-red-600 font-bold text-sm cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:log-out" width="15" height="15" class="block shrink-0"></iconify-icon>
+                            <span>Keluar</span>
+                        </button>
+                    </form>
+                </div>
             @else
                 <div class="mt-2 grid grid-cols-2 gap-2">
                     <a

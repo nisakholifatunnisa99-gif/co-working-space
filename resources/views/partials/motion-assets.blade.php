@@ -8,21 +8,19 @@
         --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
-    html {
-        scroll-behavior: smooth;
-    }
-
-    /* Top Brand Scroll Progress Bar + Initial Shimmer Sweep */
+    /* Top Brand Scroll Progress Bar (100% GPU scaleX, zero layout reflow) */
     #pg-scroll-progress {
         position: fixed;
         top: 0;
         left: 0;
         height: 3px;
-        width: 0%;
+        width: 100%;
         z-index: 9999;
         background: linear-gradient(90deg, #94DD22 0%, #5ea80a 50%, #1B3800 100%);
+        transform-origin: left center;
+        transform: scaleX(0);
         pointer-events: none;
-        transition: width 80ms linear;
+        will-change: transform;
     }
 
     #pg-top-sweep {
@@ -113,21 +111,18 @@
         }
     }
 
-    /* Utility animation classes */
+    /* Utility animation classes (only promote GPU layers while animating) */
     .pg-ken-burns {
         animation: pgKenBurns 24s ease-in-out infinite alternate;
-        will-change: transform;
     }
 
     .pg-hero-item {
         animation: pgHeroReveal 0.52s var(--ease-out-expo) both;
-        will-change: transform, opacity;
     }
 
     .pg-bar-rise {
         transform-origin: bottom center;
         animation: pgBarRise 0.85s var(--ease-out-expo) both;
-        will-change: transform, opacity;
     }
 
     .pg-status-pulse {
@@ -136,7 +131,6 @@
 
     .pg-enter {
         animation: pgFadeUp 0.45s var(--ease-out-expo) both;
-        will-change: transform, opacity;
     }
 
     /* Smooth Public Reveal (no blur lag) */
@@ -221,20 +215,17 @@
         border-radius: 9999px;
         pointer-events: none;
         z-index: 0 !important;
-        filter: blur(40px);
         animation: pgFloatOrb 12s ease-in-out infinite;
     }
 
-    /* 3D Tilt Cards (physics-driven via rAF for ultra-smooth 60-120fps motion) */
+    /* 3D Tilt Cards (physics-driven via rAF, promote layer only when actively tilting) */
     .pg-tilt {
-        transform-style: preserve-3d;
-        transition: box-shadow 0.35s var(--ease-out-expo),
+        transition: box-shadow 0.3s var(--ease-out-expo),
                     border-color 0.25s ease;
-        will-change: transform;
     }
 
     .pg-tilt:hover {
-        box-shadow: 0 22px 40px -16px rgba(27, 56, 0, 0.26);
+        box-shadow: 0 22px 40px -16px rgba(27, 56, 0, 0.24);
         border-color: rgba(148, 221, 34, 0.85);
     }
 
@@ -359,32 +350,87 @@
 
 <script>
     (() => {
+        if (window.__pgMotionEngineLoaded) return;
+        window.__pgMotionEngineLoaded = true;
+
         const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        const tiltStates = new Map();
+        let rafId = null;
+        let currentHoverEl = null;
+        let scrollTicking = false;
+        let isScrolling = false;
+        let scrollIdleTimer = null;
 
-        document.addEventListener('DOMContentLoaded', () => {
+        const updateScrollProgress = () => {
+            const bar = document.getElementById('pg-scroll-progress');
+            if (!bar) return;
+            const doc = document.documentElement;
+            const scrollable = doc.scrollHeight - doc.clientHeight;
+            const ratio = scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
+            bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+        };
+
+        const updateParallax = () => {
+            if (reducedMotion || isTouch) return;
+            const y = window.scrollY;
+            if (y > 800) return;
+            document.querySelectorAll('[data-parallax]').forEach((el) => {
+                const speed = parseFloat(el.dataset.parallax || '0.16');
+                el.style.transform = `translate3d(0, ${(y * speed).toFixed(1)}px, 0)`;
+            });
+        };
+
+        const updateBackToTop = () => {
+            const btn = document.getElementById('pg-back-to-top');
+            if (!btn) return;
+            if (window.scrollY > 360) btn.classList.add('is-visible');
+            else btn.classList.remove('is-visible');
+        };
+
+        window.addEventListener('scroll', () => {
+            isScrolling = true;
+            clearTimeout(scrollIdleTimer);
+            scrollIdleTimer = setTimeout(() => { isScrolling = false; }, 120);
+
+            if (!scrollTicking) {
+                scrollTicking = true;
+                requestAnimationFrame(() => {
+                    updateScrollProgress();
+                    updateParallax();
+                    updateBackToTop();
+                    scrollTicking = false;
+                });
+            }
+        }, { passive: true });
+
+        const registerTiltCards = () => {
+            if (isTouch || reducedMotion) return;
+            document.querySelectorAll(
+                'main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border, main .grid > a.rounded-2xl.border'
+            ).forEach((card) => {
+                if (!card.classList.contains('pg-spotlight')) card.classList.add('pg-spotlight');
+                if (!card.classList.contains('pg-tilt')) card.classList.add('pg-tilt');
+            });
+        };
+
+        const initPgMotionPage = () => {
+            tiltStates.clear();
+            currentHoverEl = null;
+
             // 1. Scroll Progress Bar + Initial Lime Sweep
             if (!document.getElementById('pg-scroll-progress')) {
                 const bar = document.createElement('div');
                 bar.id = 'pg-scroll-progress';
                 document.body.prepend(bar);
-
-                if (!reducedMotion) {
-                    const sweep = document.createElement('div');
-                    sweep.id = 'pg-top-sweep';
-                    document.body.prepend(sweep);
-                    setTimeout(() => sweep.remove(), 900);
-                }
-
-                const updateProgress = () => {
-                    const doc = document.documentElement;
-                    const scrollable = doc.scrollHeight - doc.clientHeight;
-                    const pct = scrollable > 0 ? Math.min(100, (window.scrollY / scrollable) * 100) : 0;
-                    bar.style.width = `${pct}%`;
-                };
-                window.addEventListener('scroll', updateProgress, { passive: true });
-                updateProgress();
             }
+            if (!reducedMotion && !document.getElementById('pg-top-sweep')) {
+                const sweep = document.createElement('div');
+                sweep.id = 'pg-top-sweep';
+                document.body.prepend(sweep);
+                setTimeout(() => sweep.remove(), 900);
+            }
+            updateScrollProgress();
 
             // 2. Ambient Orbs + Banner Sheen on all dark green hero banners
             document.querySelectorAll('main .bg-\\[\\#1B3800\\].rounded-3xl').forEach((banner) => {
@@ -393,10 +439,10 @@
                     if (!reducedMotion && !banner.querySelector('.pg-orb')) {
                         const orb1 = document.createElement('span');
                         orb1.className = 'pg-orb';
-                        orb1.style.cssText = 'width:190px;height:190px;right:-40px;top:-65px;background:rgba(148,221,34,0.22);animation-delay:0s;';
+                        orb1.style.cssText = 'width:280px;height:280px;right:-60px;top:-90px;background:radial-gradient(circle, rgba(148,221,34,0.28) 0%, rgba(148,221,34,0) 70%);animation-delay:0s;';
                         const orb2 = document.createElement('span');
                         orb2.className = 'pg-orb';
-                        orb2.style.cssText = 'width:140px;height:140px;left:18%;bottom:-65px;background:rgba(195,230,154,0.14);animation-delay:-4s;';
+                        orb2.style.cssText = 'width:220px;height:220px;left:15%;bottom:-95px;background:radial-gradient(circle, rgba(195,230,154,0.18) 0%, rgba(195,230,154,0) 70%);animation-delay:-4s;';
                         banner.prepend(orb1, orb2);
                     }
                 }
@@ -433,7 +479,7 @@
                     if (!reducedMotion) {
                         const statNumbers = main.querySelectorAll('.grid > div.rounded-2xl.border p.font-extrabold');
                         statNumbers.forEach((el, idx) => {
-                            if (el.hasAttribute('x-text') || el.querySelector('[x-text]')) return;
+                            if (el.dataset.pgCounted || el.hasAttribute('x-text') || el.querySelector('[x-text]')) return;
                             const raw = el.textContent.trim();
                             const match = raw.match(/^([^\d]*)([\d.]+)(.*)$/);
                             if (!match) return;
@@ -442,11 +488,13 @@
                             const suffix = match[3];
                             const target = parseInt(numStr.replace(/\./g, ''), 10);
                             if (!Number.isFinite(target) || target <= 0) return;
+                            el.dataset.pgCounted = '1';
                             const useDots = numStr.includes('.') || target >= 1000;
                             const duration = 750 + Math.min(idx * 90, 300);
                             const startAt = performance.now() + 80 + idx * 50;
 
                             const tick = (now) => {
+                                if (!document.body.contains(el)) return;
                                 if (now < startAt) {
                                     requestAnimationFrame(tick);
                                     return;
@@ -466,208 +514,9 @@
             }
 
             // 4. Public & Catalog Cards: Spotlight + Physics 3D Tilt + Image Parallax
-            const registerTiltCards = () => {
-                if (isTouch || reducedMotion) return;
-                document.querySelectorAll(
-                    'main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border, main .grid > a.rounded-2xl.border'
-                ).forEach((card) => {
-                    if (!card.classList.contains('pg-spotlight')) card.classList.add('pg-spotlight');
-                    if (!card.classList.contains('pg-tilt')) card.classList.add('pg-tilt');
-                });
-            };
             registerTiltCards();
-            document.addEventListener('alpine:initialized', () => requestAnimationFrame(registerTiltCards));
 
-            // 5. Physics-Lerped 3D Tilt (Stronger Left-Right) + Inner Image Depth Parallax (Desktop)
-            if (!isTouch && !reducedMotion) {
-                const tiltStates = new Map();
-                let rafId = null;
-
-                const getTiltState = (el) => {
-                    let s = tiltStates.get(el);
-                    if (!s) {
-                        const img = el.querySelector('img');
-                        const isImageCard = Boolean(img);
-                        s = {
-                            el,
-                            img,
-                            isImageCard,
-                            hovered: false,
-                            rx: 0, ry: 0, lift: 0,
-                            tRx: 0, tRy: 0, tLift: 0,
-                            ix: 0, iy: 0, iscale: 1,
-                            tIx: 0, tIy: 0, tIscale: 1,
-                            mx: 50, my: 50,
-                            tMx: 50, tMy: 50,
-                        };
-                        tiltStates.set(el, s);
-                    }
-                    return s;
-                };
-
-                const stepTilt = () => {
-                    let active = false;
-                    const ease = 0.11;
-
-                    tiltStates.forEach((s) => {
-                        s.rx += (s.tRx - s.rx) * ease;
-                        s.ry += (s.tRy - s.ry) * ease;
-                        s.lift += (s.tLift - s.lift) * ease;
-                        s.ix += (s.tIx - s.ix) * ease;
-                        s.iy += (s.tIy - s.iy) * ease;
-                        s.iscale += (s.tIscale - s.iscale) * ease;
-                        s.mx += (s.tMx - s.mx) * 0.16;
-                        s.my += (s.tMy - s.my) * 0.16;
-
-                        const settled =
-                            !s.hovered &&
-                            Math.abs(s.rx) < 0.02 &&
-                            Math.abs(s.ry) < 0.02 &&
-                            Math.abs(s.lift) < 0.04 &&
-                            Math.abs(s.ix) < 0.04 &&
-                            Math.abs(s.iy) < 0.04 &&
-                            Math.abs(s.iscale - 1) < 0.001;
-
-                        if (settled) {
-                            s.el.classList.remove('pg-tilting');
-                            s.el.style.transform = '';
-                            if (s.img) s.img.style.transform = '';
-                            tiltStates.delete(s.el);
-                            return;
-                        }
-
-                        active = true;
-                        s.el.classList.add('pg-tilting');
-                        s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
-                        s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
-                        s.el.style.transform =
-                            `perspective(850px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
-
-                        if (s.img) {
-                            s.img.style.transform =
-                                `translate3d(${s.ix.toFixed(2)}px, ${s.iy.toFixed(2)}px, 0) scale(${s.iscale.toFixed(4)})`;
-                        }
-                    });
-
-                    rafId = active ? requestAnimationFrame(stepTilt) : null;
-                };
-
-                const startTiltLoop = () => {
-                    if (!rafId) rafId = requestAnimationFrame(stepTilt);
-                };
-
-                let currentHoverEl = null;
-
-                document.addEventListener('pointermove', (e) => {
-                    let spot = e.target.closest('.pg-spotlight');
-                    if (!spot) {
-                        const dynamicCard = e.target.closest('main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border');
-                        if (dynamicCard) {
-                            dynamicCard.classList.add('pg-spotlight', 'pg-tilt');
-                            spot = dynamicCard;
-                        }
-                    }
-
-                    if (currentHoverEl && currentHoverEl !== spot) {
-                        const prev = tiltStates.get(currentHoverEl);
-                        if (prev) {
-                            prev.hovered = false;
-                            prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
-                            prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
-                            startTiltLoop();
-                        }
-                        currentHoverEl = null;
-                    }
-
-                    if (!spot) return;
-
-                    const rect = spot.getBoundingClientRect();
-                    const x = e.clientX - rect.left;
-                    const y = e.clientY - rect.top;
-
-                    if (!spot.classList.contains('pg-tilt')) {
-                        spot.style.setProperty('--mx', `${x.toFixed(1)}px`);
-                        spot.style.setProperty('--my', `${y.toFixed(1)}px`);
-                        return;
-                    }
-
-                    currentHoverEl = spot;
-                    const s = getTiltState(spot);
-                    const nx = (x / rect.width) - 0.5;   // -0.5 (kiri) .. +0.5 (kanan)
-                    const ny = (y / rect.height) - 0.5;  // -0.5 (atas) .. +0.5 (bawah)
-
-                    s.hovered = true;
-                    s.tMx = x;
-                    s.tMy = y;
-                    // Efek kanan-kiri (rotateY) lebih terasa & natural
-                    const maxRotY = s.isImageCard ? 13 : 8.5;
-                    const maxRotX = s.isImageCard ? 8 : 5.5;
-                    s.tRy = nx * (maxRotY * 2);
-                    s.tRx = -ny * (maxRotX * 2);
-                    s.tLift = s.isImageCard ? -7 : -4;
-
-                    // Parallax gambar di dalam kartu (geser kanan-kiri halus + zoom)
-                    if (s.img) {
-                        s.tIx = -nx * 22;
-                        s.tIy = -ny * 12;
-                        s.tIscale = 1.09;
-                    }
-
-                    startTiltLoop();
-                }, { passive: true });
-
-                document.addEventListener('pointerout', (e) => {
-                    if (!currentHoverEl) return;
-                    if (!e.relatedTarget || !currentHoverEl.contains(e.relatedTarget)) {
-                        const prev = tiltStates.get(currentHoverEl);
-                        if (prev) {
-                            prev.hovered = false;
-                            prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
-                            prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
-                            startTiltLoop();
-                        }
-                        currentHoverEl = null;
-                    }
-                });
-            }
-
-            // 6. Tactile Click Ripple on Buttons & Pill Links (skip sidebar links so navigation feels instant)
-            if (!reducedMotion) {
-                document.addEventListener('pointerdown', (e) => {
-                    const target = e.target.closest('main button:not(:disabled), main a.rounded-full, header button:not(:disabled)');
-                    if (!target) return;
-                    const style = window.getComputedStyle(target);
-                    if (style.position === 'static') target.classList.add('pg-ripple-host');
-                    else target.style.overflow = target.style.overflow || 'hidden';
-
-                    const rect = target.getBoundingClientRect();
-                    const size = Math.max(rect.width, rect.height);
-                    const wave = document.createElement('span');
-                    wave.className = 'pg-ripple-wave';
-                    wave.style.width = `${size}px`;
-                    wave.style.height = `${size}px`;
-                    wave.style.left = `${e.clientX - rect.left}px`;
-                    wave.style.top = `${e.clientY - rect.top}px`;
-                    target.appendChild(wave);
-                    setTimeout(() => wave.remove(), 580);
-                });
-            }
-
-            // 7. Smooth Parallax on Hero Image (`[data-parallax]`)
-            const parallaxEls = document.querySelectorAll('[data-parallax]');
-            if (parallaxEls.length > 0 && !reducedMotion && !isTouch) {
-                const onScroll = () => {
-                    const y = window.scrollY;
-                    if (y > 900) return;
-                    parallaxEls.forEach((el) => {
-                        const speed = parseFloat(el.dataset.parallax || '0.2');
-                        el.style.transform = `translate3d(0, ${(y * speed).toFixed(1)}px, 0)`;
-                    });
-                };
-                window.addEventListener('scroll', onScroll, { passive: true });
-            }
-
-            // 8. Floating Back-to-Top Button on Public Pages
+            // 5. Floating Back-to-Top Button on Public Pages
             if (!document.getElementById('pg-back-to-top') && document.body.dataset.layout === 'public') {
                 const btn = document.createElement('button');
                 btn.id = 'pg-back-to-top';
@@ -677,14 +526,184 @@
                 btn.innerHTML = '<iconify-icon icon="lucide:arrow-up" width="18" height="18" class="block"></iconify-icon>';
                 btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
                 document.body.appendChild(btn);
-
-                const toggleBtn = () => {
-                    if (window.scrollY > 360) btn.classList.add('is-visible');
-                    else btn.classList.remove('is-visible');
-                };
-                window.addEventListener('scroll', toggleBtn, { passive: true });
-                toggleBtn();
             }
-        });
+            updateBackToTop();
+        };
+
+        // Global Physics-Lerped 3D Tilt + Image Depth Parallax (bound once)
+        if (!isTouch && !reducedMotion) {
+            const getTiltState = (el) => {
+                let s = tiltStates.get(el);
+                if (!s) {
+                    const img = el.querySelector('img');
+                    s = {
+                        el,
+                        img,
+                        isImageCard: Boolean(img),
+                        hovered: false,
+                        rx: 0, ry: 0, lift: 0,
+                        tRx: 0, tRy: 0, tLift: 0,
+                        ix: 0, iy: 0, iscale: 1,
+                        tIx: 0, tIy: 0, tIscale: 1,
+                        mx: 50, my: 50,
+                        tMx: 50, tMy: 50,
+                    };
+                    tiltStates.set(el, s);
+                }
+                return s;
+            };
+
+            const stepTilt = () => {
+                let active = false;
+                const ease = 0.11;
+
+                tiltStates.forEach((s) => {
+                    if (!document.body.contains(s.el)) {
+                        tiltStates.delete(s.el);
+                        return;
+                    }
+                    s.rx += (s.tRx - s.rx) * ease;
+                    s.ry += (s.tRy - s.ry) * ease;
+                    s.lift += (s.tLift - s.lift) * ease;
+                    s.ix += (s.tIx - s.ix) * ease;
+                    s.iy += (s.tIy - s.iy) * ease;
+                    s.iscale += (s.tIscale - s.iscale) * ease;
+                    s.mx += (s.tMx - s.mx) * 0.16;
+                    s.my += (s.tMy - s.my) * 0.16;
+
+                    const settled =
+                        !s.hovered &&
+                        Math.abs(s.rx) < 0.02 &&
+                        Math.abs(s.ry) < 0.02 &&
+                        Math.abs(s.lift) < 0.04 &&
+                        Math.abs(s.ix) < 0.04 &&
+                        Math.abs(s.iy) < 0.04 &&
+                        Math.abs(s.iscale - 1) < 0.001;
+
+                    if (settled) {
+                        s.el.classList.remove('pg-tilting');
+                        s.el.style.transform = '';
+                        if (s.img) s.img.style.transform = '';
+                        tiltStates.delete(s.el);
+                        return;
+                    }
+
+                    active = true;
+                    s.el.classList.add('pg-tilting');
+                    s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
+                    s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
+                    s.el.style.transform =
+                        `perspective(850px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
+
+                    if (s.img) {
+                        s.img.style.transform =
+                            `translate3d(${s.ix.toFixed(2)}px, ${s.iy.toFixed(2)}px, 0) scale(${s.iscale.toFixed(4)})`;
+                    }
+                });
+
+                rafId = active ? requestAnimationFrame(stepTilt) : null;
+            };
+
+            const startTiltLoop = () => {
+                if (!rafId) rafId = requestAnimationFrame(stepTilt);
+            };
+
+            document.addEventListener('pointermove', (e) => {
+                if (isScrolling) return;
+                let spot = e.target.closest('.pg-spotlight');
+                if (!spot) {
+                    const dynamicCard = e.target.closest('main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border');
+                    if (dynamicCard) {
+                        dynamicCard.classList.add('pg-spotlight', 'pg-tilt');
+                        spot = dynamicCard;
+                    }
+                }
+
+                if (currentHoverEl && currentHoverEl !== spot) {
+                    const prev = tiltStates.get(currentHoverEl);
+                    if (prev) {
+                        prev.hovered = false;
+                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
+                        prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
+                        startTiltLoop();
+                    }
+                    currentHoverEl = null;
+                }
+
+                if (!spot) return;
+
+                const rect = spot.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                if (!spot.classList.contains('pg-tilt')) {
+                    spot.style.setProperty('--mx', `${x.toFixed(1)}px`);
+                    spot.style.setProperty('--my', `${y.toFixed(1)}px`);
+                    return;
+                }
+
+                currentHoverEl = spot;
+                const s = getTiltState(spot);
+                const nx = (x / rect.width) - 0.5;
+                const ny = (y / rect.height) - 0.5;
+
+                s.hovered = true;
+                s.tMx = x;
+                s.tMy = y;
+                const maxRotY = s.isImageCard ? 13 : 8.5;
+                const maxRotX = s.isImageCard ? 8 : 5.5;
+                s.tRy = nx * (maxRotY * 2);
+                s.tRx = -ny * (maxRotX * 2);
+                s.tLift = s.isImageCard ? -7 : -4;
+
+                if (s.img) {
+                    s.tIx = -nx * 22;
+                    s.tIy = -ny * 12;
+                    s.tIscale = 1.09;
+                }
+
+                startTiltLoop();
+            }, { passive: true });
+
+            document.addEventListener('pointerout', (e) => {
+                if (!currentHoverEl) return;
+                if (!e.relatedTarget || !currentHoverEl.contains(e.relatedTarget)) {
+                    const prev = tiltStates.get(currentHoverEl);
+                    if (prev) {
+                        prev.hovered = false;
+                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
+                        prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
+                        startTiltLoop();
+                    }
+                    currentHoverEl = null;
+                }
+            });
+        }
+
+        // Global Click Ripple (bound once)
+        if (!reducedMotion) {
+            document.addEventListener('pointerdown', (e) => {
+                const target = e.target.closest('main button:not(:disabled), main a.rounded-full, header button:not(:disabled)');
+                if (!target) return;
+                const style = window.getComputedStyle(target);
+                if (style.position === 'static') target.classList.add('pg-ripple-host');
+                else target.style.overflow = target.style.overflow || 'hidden';
+
+                const rect = target.getBoundingClientRect();
+                const size = Math.max(rect.width, rect.height);
+                const wave = document.createElement('span');
+                wave.className = 'pg-ripple-wave';
+                wave.style.width = `${size}px`;
+                wave.style.height = `${size}px`;
+                wave.style.left = `${e.clientX - rect.left}px`;
+                wave.style.top = `${e.clientY - rect.top}px`;
+                target.appendChild(wave);
+                setTimeout(() => wave.remove(), 580);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', initPgMotionPage);
+        document.addEventListener('livewire:navigated', () => requestAnimationFrame(initPgMotionPage));
+        document.addEventListener('alpine:initialized', () => requestAnimationFrame(registerTiltCards));
     })();
 </script>

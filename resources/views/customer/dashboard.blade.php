@@ -66,15 +66,6 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-            <button
-                @click="qrOpen = true"
-                type="button"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-[#94DD22] text-[#1B3800] font-sans font-semibold text-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
-            >
-                <iconify-icon icon="lucide:qr-code" width="16" height="16" class="shrink-0"></iconify-icon>
-                <span>QR Check-in</span>
-            </button>
-
             <a
                 href="{{ Route::has('coworking') ? route('coworking') : url('/coworking') }}"
                 class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95"
