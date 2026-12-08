@@ -77,20 +77,22 @@
         /* Hanya sembunyikan sementara jika JS aktif */
         html.js-ready .reveal {
             opacity: 0;
-            transform: translateY(24px);
-            transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-                        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            transform: translateY(24px) scale(0.985);
+            transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+                        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         html.js-ready .reveal.is-visible {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateY(0) scale(1);
         }
 
         [x-cloak] { display: none !important; }
     </style>
+
+    @include('partials.motion-assets')
 </head>
-<body class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen">
+<body data-layout="public" class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen">
 
     @include('partials.navbar')
 

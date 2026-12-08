@@ -30,8 +30,10 @@
     </style>
 
     @stack('styles')
+    @include('partials.motion-assets')
 </head>
 <body
+    data-layout="dashboard"
     x-data="{ sidebarOpen: false }"
     @keydown.escape.window="sidebarOpen = false"
     @keydown.window.ctrl.b.prevent="sidebarOpen = !sidebarOpen"
@@ -53,12 +55,19 @@
     @endphp
 
     {{-- Backdrop --}}
-    <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] print:hidden"></div>
+    <div x-cloak x-show="sidebarOpen" x-transition.opacity.duration.150ms @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/30 print:hidden"></div>
 
     {{-- ================= SIDEBAR DRAWER DINAMIS KASIR ================= --}}
     <aside
-        :class="sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'"
-        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300 ease-out print:hidden"
+        x-cloak
+        x-show="sidebarOpen"
+        x-transition:enter="transition-transform duration-200 ease-out"
+        x-transition:enter-start="-translate-x-full"
+        x-transition:enter-end="translate-x-0"
+        x-transition:leave="transition-transform duration-150 ease-in"
+        x-transition:leave-start="translate-x-0"
+        x-transition:leave-end="-translate-x-full"
+        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 shadow-2xl flex flex-col justify-between px-4 py-6 will-change-transform print:hidden"
     >
         <div>
             <div class="flex items-center justify-between px-2">
@@ -80,6 +89,7 @@
                     <a
                         href="{{ $nav['href'] }}"
                         wire:navigate
+                        @click="sidebarOpen = false"
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>

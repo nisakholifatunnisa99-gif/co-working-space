@@ -104,28 +104,28 @@
 
     {{-- ================= SECTION 1: HERO ================= --}}
     <section id="home" class="relative min-h-[540px] sm:min-h-[600px] lg:min-h-[660px] flex items-center overflow-hidden">
-        <div class="absolute inset-0 z-0">
+        <div class="absolute inset-0 z-0" data-parallax="0.22">
             <img
                 src="{{ asset('images/hero-cafe.jpg') }}"
                 onerror="this.src='https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1600&q=80'"
                 alt="Pangrango Space Cafe"
-                class="w-full h-full object-cover object-center scale-105"
+                class="w-full h-full object-cover object-center pg-ken-burns"
             >
             <div class="absolute inset-0 bg-gradient-to-r from-black/75 via-black/65 to-black/45"></div>
         </div>
 
         <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 w-full">
-            <div class="max-w-2xl animate-fade-up">
-                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.12] tracking-tight">
+            <div class="max-w-2xl">
+                <h1 class="pg-hero-item text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.12] tracking-tight" style="animation-delay: 0ms;">
                     Where Good Ideas<br>Find Their Place
                 </h1>
 
-                <p class="mt-5 text-base sm:text-lg text-slate-100/90 leading-relaxed max-w-xl">
+                <p class="pg-hero-item mt-5 text-base sm:text-lg text-slate-100/90 leading-relaxed max-w-xl" style="animation-delay: 75ms;">
                     Sebuah ruang untuk tumbuh, berkarya, dan menikmati hal-hal sederhana.
                     Temukan suasana nyaman untuk bekerja dan secangkir kopi untuk menemani harimu.
                 </p>
 
-                <div class="mt-8 flex flex-wrap items-center gap-4">
+                <div class="pg-hero-item mt-8 flex flex-wrap items-center gap-4" style="animation-delay: 150ms;">
                     <a
                         href="{{ url('/booking') }}"
                         class="px-9 py-3 rounded-full bg-[#94E214] hover:bg-[#83CA10] text-[#1A3C0E] font-bold text-sm sm:text-base shadow-lg shadow-lime-500/20 transition-all hover:scale-105 active:scale-95"
@@ -143,7 +143,7 @@
                 </div>
 
                 {{-- Statistik --}}
-<div class="mt-10 flex items-center divide-x divide-white/30 text-white">
+<div class="pg-hero-item mt-10 flex items-center divide-x divide-white/30 text-white" style="animation-delay: 225ms;">
     <div class="pr-6 sm:pr-8">
         <p class="text-2xl sm:text-3xl font-extrabold counter-value" data-target="{{ $stats['members'] }}" data-suffix="+">{{ $stats['members'] }}+</p>
         <p class="text-xs sm:text-sm text-slate-200 mt-0.5">Member</p>
@@ -186,7 +186,7 @@
             <div class="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6">
                 {{-- 1. Koneksi Internet --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="0">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:wifi" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Koneksi Internet</p>
@@ -194,7 +194,7 @@
 
                 {{-- 2. Akses 8-9 --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="80">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:clock" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Akses 8-9</p>
@@ -202,7 +202,7 @@
 
                 {{-- 3. Lokasi mudah dan terjangkau --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="160">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:map-pin" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Lokasi mudah dan terjangkau</p>
@@ -210,7 +210,7 @@
 
                 {{-- 4. Area santai --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="240">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:armchair" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Area santai</p>
@@ -218,7 +218,7 @@
 
                 {{-- 5. Gratis minuman --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="320">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:coffee" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Gratis minuman</p>
@@ -226,7 +226,7 @@
 
                 {{-- 6. Jaringan dan Manfaat Keanggotaan --}}
                 <div class="reveal flex flex-col items-center text-center p-4 rounded-2xl hover:bg-lime-50/70 hover:-translate-y-1.5 transition-all duration-300 group" data-delay="400">
-                    <div class="w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
+                    <div class="pg-icon-pop w-16 h-16 flex items-center justify-center rounded-2xl text-slate-900 group-hover:text-[#1A3C0E] group-hover:bg-[#94E214]/25 transition-colors">
                         <iconify-icon icon="lucide:share-2" width="40" height="40"></iconify-icon>
                     </div>
                     <p class="mt-3 text-sm font-medium text-slate-800 leading-snug">Jaringan dan Manfaat Keanggotaan</p>
