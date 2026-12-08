@@ -7,7 +7,7 @@
     // DATA FALLBACK DUMMY (Nantinya otomatis tertimpa oleh Controller Backend)
     // =========================================================================
     $customer = $customer ?? (object) [
-        'name' => auth()->user()->name ?? 'Dina Aulia',
+        'name' => auth()->user()->nama ?? auth()->user()->name ?? 'Dina Aulia',
         'membership' => 'Member Dedicated · Bogor',
     ];
 
@@ -67,7 +67,7 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <a
-                href="{{ Route::has('coworking') ? route('coworking') : url('/coworking') }}"
+                href="{{ route('customer.spaces') }}"
                 class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95"
             >
                 <span>+ Booking Ruang Baru</span>
@@ -173,7 +173,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
-                        @foreach ($bookings as $booking)
+                        @forelse ($bookings as $booking)
                             @php
                                 $badgeClass = match ($booking->badge) {
                                     'active'   => 'bg-[#94DD22] text-[#1B3800] font-bold',
@@ -202,7 +202,13 @@
                                     </span>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-8 px-4 text-center text-slate-500">
+                                    Belum ada transaksi. Mulai pesan ruangan atau menu dari sidebar!
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -224,7 +230,7 @@
                 </p>
 
                 <a
-                    href="{{ route('menu') }}"
+                    href="{{ route('customer.menu') }}"
                     class="mt-6 w-full py-3 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95"
                 >
                     <span>Pesan Menu Sekarang</span>
