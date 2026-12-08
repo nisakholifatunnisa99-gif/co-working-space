@@ -118,19 +118,19 @@
                             </div>
                         </div>
 
-                        {{-- Harga per Jam --}}
+                        {{-- Harga per Jam (Kiri) & Lihat Detail (Kanan) --}}
                         <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-2 flex items-baseline justify-between gap-2">
-                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200">
-                                Lihat detail
-                                <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
-                            </span>
-
-                            <p class="ml-auto font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800] tracking-tight">
+                            <p class="font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800] tracking-tight">
                                 Rp {{ number_format((int) $space->price, 0, ',', '.') }}
                                 <span class="font-body text-xs font-medium text-slate-600">
                                     /{{ $space->unit ?? 'jam' }}
                                 </span>
                             </p>
+
+                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-200 shrink-0">
+                                Lihat detail
+                                <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
+                            </span>
                         </div>
                     </a>
                 @endforeach

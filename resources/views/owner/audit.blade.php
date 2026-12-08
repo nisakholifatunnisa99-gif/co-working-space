@@ -213,8 +213,8 @@
         </div>
 
         {{-- Modal Detail Audit Log --}}
-        <div x-cloak x-show="detailModal !== null" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-            <div @click.outside="detailModal = null" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-4">
+        <div x-cloak x-show="detailModal !== null" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+            <div x-show="detailModal !== null" x-transition.scale.95.duration.220ms @click.outside="detailModal = null" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-4">
                 <div class="flex items-center justify-between">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Detail Aktivitas Sistem</h3>
                     <button @click="detailModal = null" type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer">

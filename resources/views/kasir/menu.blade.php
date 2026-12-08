@@ -345,8 +345,8 @@
         </div>
 
         {{-- Modal Konfirmasi Pembayaran --}}
-        <div x-cloak x-show="paymentModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-            <div @click.outside="paymentModal = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
+        <div x-cloak x-show="paymentModal" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+            <div x-show="paymentModal" x-transition.scale.95.duration.220ms @click.outside="paymentModal = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                 <div class="flex items-center justify-between">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]" x-text="`Pembayaran ${paymentMethod}`"></h3>
                     <button @click="paymentModal = false" type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer">

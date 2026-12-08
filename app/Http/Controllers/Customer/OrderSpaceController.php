@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class OrderSpaceController extends Controller
 {
+    public const SPACE_BOOKING_ENABLED = true;
+
     public function __construct(
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
@@ -82,16 +84,25 @@ class OrderSpaceController extends Controller
             ];
         });
 
-        $activeHold = $this->findActiveHold($request->user()->id_pengguna);
+        $activeHold = self::SPACE_BOOKING_ENABLED
+            ? $this->findActiveHold($request->user()->id_pengguna)
+            : null;
 
         return view('customer.order-space', [
             'spaces' => $spaces,
             'activeHold' => $activeHold,
+            'bookingEnabled' => self::SPACE_BOOKING_ENABLED,
         ]);
     }
 
-    public function show(Request $request, string $id): View
+    public function show(Request $request, string $id): View|RedirectResponse
     {
+        if (! self::SPACE_BOOKING_ENABLED) {
+            return redirect()
+                ->route('customer.spaces')
+                ->with('warning', 'Fitur pemesanan ruangan belum diaktifkan. Saat ini daftar ruangan hanya dapat dilihat.');
+        }
+
         $ruangan = $this->resolveApprovedRoom($id);
 
         $todayWib = now(AvailabilityService::OPERATIONAL_TZ)->toDateString();
@@ -240,8 +251,14 @@ class OrderSpaceController extends Controller
         ]);
     }
 
-    public function addons(string $id): View
+    public function addons(string $id): View|RedirectResponse
     {
+        if (! self::SPACE_BOOKING_ENABLED) {
+            return redirect()
+                ->route('customer.spaces')
+                ->with('warning', 'Fitur pemesanan ruangan belum diaktifkan. Saat ini daftar ruangan hanya dapat dilihat.');
+        }
+
         $ruangan = $this->resolveApprovedRoom($id);
         $perJam = $ruangan->tarif->firstWhere('nama_paket', 'per_jam') ?? $ruangan->tarif->first();
         $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
@@ -288,6 +305,16 @@ class OrderSpaceController extends Controller
 
     public function store(StoreSpaceBookingRequest $request, string $id): JsonResponse|RedirectResponse
     {
+        if (! self::SPACE_BOOKING_ENABLED) {
+            $message = 'Fitur pemesanan ruangan belum diaktifkan. Saat ini daftar ruangan hanya dapat dilihat.';
+
+            if ($request->expectsJson()) {
+                return ApiResponse::error('FEATURE_DISABLED', $message, 403);
+            }
+
+            return redirect()->route('customer.spaces')->with('warning', $message);
+        }
+
         Gate::authorize('createOnline', Transaksi::class);
 
         $ruangan = $this->resolveApprovedRoom($id);
@@ -359,6 +386,16 @@ class OrderSpaceController extends Controller
 
     public function cancelHold(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
     {
+        if (! self::SPACE_BOOKING_ENABLED) {
+            $message = 'Fitur pemesanan ruangan belum diaktifkan.';
+
+            if ($request->expectsJson()) {
+                return ApiResponse::error('FEATURE_DISABLED', $message, 403);
+            }
+
+            return redirect()->route('customer.spaces')->with('warning', $message);
+        }
+
         Gate::authorize('cancelHold', $transaksi);
 
         try {

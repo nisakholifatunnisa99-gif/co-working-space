@@ -46,15 +46,17 @@
 
         [x-cloak] { display: none !important; }
     </style>
+
+    @include('partials.motion-assets')
 </head>
-<body class="relative min-h-screen flex flex-col justify-center overflow-x-hidden antialiased font-sans bg-[#1B3800]">
+<body data-layout="auth" class="relative min-h-screen flex flex-col justify-center overflow-x-hidden antialiased font-sans bg-[#1B3800]">
 
     {{-- Background Foto Kafe Blur --}}
-    <div class="fixed inset-0 -z-10">
+    <div class="fixed inset-0 -z-10 overflow-hidden">
         <img
             src="{{ asset('images/hero-cafe.jpg') }}"
             alt="Pangrango Space Cafe"
-            class="w-full h-full object-cover blur-[4px] scale-105"
+            class="w-full h-full object-cover blur-[4px] pg-ken-burns"
         >
         <div class="absolute inset-0 bg-black/45"></div>
     </div>

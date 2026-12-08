@@ -1,63 +1,8 @@
 @extends('layouts.customer')
 
 @php
-    // =========================================================================
-    // DATA FALLBACK DUMMY DAFTAR RUANGAN (Nantinya ditimpa Controller Backend)
-    // =========================================================================
-    $spaces = $spaces ?? [
-        (object) [
-            'id' => 1,
-            'name' => 'Shared Desk A',
-            'button_label' => 'Pesan Shared Desk A',
-            'category' => 'shared',
-            'type_label' => 'Shared Desk',
-            'capacity_label' => '8 kursi',
-            'price' => 10000,
-            'image' => asset('images/chill.jpg'),
-            'description' => 'Area komunal tenang dengan pencahayaan alami dan akses langsung ke area kopi.',
-            'facilities' => ['Wi-Fi', 'AC', 'Stop Kontak'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 2,
-            'name' => 'Ruang Merapi (Private)',
-            'button_label' => 'Pesan Ruang Merapi',
-            'category' => 'private',
-            'type_label' => 'Private Room',
-            'capacity_label' => '6 kursi',
-            'price' => 120000,
-            'image' => asset('images/private.jpg'),
-            'description' => 'Ruang rapat privat berdinding kaca dengan Smart TV dan papan tulis untuk tim.',
-            'facilities' => ['Smart TV', 'Whiteboard', 'AC'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 3,
-            'name' => 'Shared Desk B',
-            'button_label' => 'Pesan Shared Desk B',
-            'category' => 'shared',
-            'type_label' => 'Shared Desk',
-            'capacity_label' => '6 kursi',
-            'price' => 12000,
-            'image' => asset('images/share.jpg'),
-            'description' => 'Meja kerja ergonomis dekat taman indoor dengan stop kontak individu di tiap kursi.',
-            'facilities' => ['Wi-Fi', 'AC', 'Stop Kontak', 'Monitor'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-        (object) [
-            'id' => 4,
-            'name' => 'Ruang Rinjani (Private)',
-            'button_label' => 'Pesan Ruang Rinjani',
-            'category' => 'private',
-            'type_label' => 'Private Pod',
-            'capacity_label' => '2 kursi',
-            'price' => 45000,
-            'image' => asset('images/private.jpg'),
-            'description' => 'Ruang fokus kedap suara dengan pencahayaan hangat dan koneksi Wi-Fi dedicated.',
-            'facilities' => ['Kedap Suara', 'Wi-Fi Dedicated', 'AC'],
-            'bonus' => 'Kopi Susu, Matcha Oat Latte, Teh Manis, Cokelat',
-        ],
-    ];
+    $spaces = $spaces ?? [];
+    $bookingEnabled = $bookingEnabled ?? true;
 @endphp
 
 @section('title', 'Pesan Ruangan — Pangrango Space')
@@ -115,6 +60,33 @@
             </div>
         @endif
 
+        @if (! $bookingEnabled)
+            <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 mt-0.5">
+                        <iconify-icon icon="lucide:eye" width="16" height="16"></iconify-icon>
+                    </span>
+                    <div class="space-y-0.5">
+                        <p class="font-sans text-xs sm:text-sm font-extrabold text-[#1B3800]">
+                            Mode Lihat Daftar Ruangan (Pemesanan Ruangan Belum Aktif)
+                        </p>
+                        <p class="font-body text-xs text-slate-600">
+                            Saat ini daftar ruangan hanya dapat dilihat. Fitur yang sudah aktif adalah pemesanan makanan &amp; minuman di halaman Pesan Menu.
+                        </p>
+                    </div>
+                </div>
+
+                <a
+                    href="{{ route('customer.menu') }}"
+                    wire:navigate
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-all shrink-0"
+                >
+                    <span>Ke Pesan Menu</span>
+                    <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
+                </a>
+            </div>
+        @endif
+
         {{-- ================= HEADER & FILTER KATEGORI ================= --}}
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div class="max-w-xl">
@@ -122,7 +94,11 @@
                     Daftar Ruangan Coworking Space
                 </h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Pilih salah satu ruangan di bawah ini lalu tekan tombol Pesan untuk membuka form pemesanan khusus ruangan tersebut.
+                    @if ($bookingEnabled)
+                        Pilih salah satu ruangan di bawah ini lalu tekan tombol Pesan untuk membuka form pemesanan khusus ruangan tersebut.
+                    @else
+                        Lihat informasi daftar ruangan, kapasitas, fasilitas, dan tarif yang tersedia di Pangrango Space.
+                    @endif
                 </p>
             </div>
 
@@ -202,14 +178,26 @@
 
                     {{-- Tombol Pesan ke Detail Ruangan --}}
                     <div class="px-5 sm:px-6 pb-5 sm:pb-6">
-                        <a
-                            href="{{ route('customer.spaces.detail', $space->id) }}"
-                            wire:navigate
-                            class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
-                        >
-                            <span>{{ $space->button_label }}</span>
-                            <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
-                        </a>
+                        @if ($bookingEnabled)
+                            <a
+                                href="{{ route('customer.spaces.detail', $space->id) }}"
+                                wire:navigate
+                                class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
+                            >
+                                <span>{{ $space->button_label }}</span>
+                                <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
+                            </a>
+                        @else
+                            <button
+                                type="button"
+                                disabled
+                                aria-disabled="true"
+                                class="w-full py-2.5 px-5 rounded-full bg-slate-100 border border-slate-200 text-slate-500 font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                            >
+                                <iconify-icon icon="lucide:lock" width="15" height="15" class="shrink-0"></iconify-icon>
+                                <span>Pemesanan Belum Aktif</span>
+                            </button>
+                        @endif
                     </div>
                 </article>
             @endforeach

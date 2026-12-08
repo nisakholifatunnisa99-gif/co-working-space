@@ -6,7 +6,9 @@ use App\Http\Controllers\Auth\PasswordPageController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\StaffPasswordResetController;
 use App\Http\Controllers\Customer\BookingPaymentController;
+use App\Http\Controllers\Customer\DashboardController as CustomerDashboardController;
 use App\Http\Controllers\Customer\OrderHistoryController;
+use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
@@ -72,8 +74,9 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 
 // ================= ROUTE DASHBOARD CUSTOMER (PELANGGAN) =================
 Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function () {
-    Route::get('/dashboard', fn () => view('customer.dashboard'))->name('dashboard');
-    Route::get('/dashboard/pesan-menu', fn () => view('customer.order-menu'))->name('customer.menu');
+    Route::get('/dashboard', [CustomerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/pesan-menu', [OrderMenuController::class, 'index'])->name('customer.menu');
+    Route::post('/dashboard/pesan-menu', [OrderMenuController::class, 'store'])->name('customer.menu.store');
     Route::get('/dashboard/pesan-ruangan', [OrderSpaceController::class, 'index'])->name('customer.spaces');
     Route::get('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'show'])->name('customer.spaces.detail');
     Route::get('/dashboard/pesan-ruangan/{id}/availability', [OrderSpaceController::class, 'availability'])->name('customer.spaces.availability');

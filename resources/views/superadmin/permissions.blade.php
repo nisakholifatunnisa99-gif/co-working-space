@@ -239,8 +239,8 @@
         </div>
 
         {{-- Modal Editor Hak Akses CRUDA --}}
-        <div x-cloak x-show="editing !== null" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-            <div @click.outside="closeEditor()" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
+        <div x-cloak x-show="editing !== null" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+            <div x-show="editing !== null" x-transition.scale.95.duration.220ms @click.outside="closeEditor()" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold" x-text="editing ? editing.roleLabel : ''"></span>

@@ -30,8 +30,10 @@
     </style>
 
     @stack('styles')
+    @include('partials.motion-assets')
 </head>
 <body
+    data-layout="dashboard"
     x-data="{ sidebarOpen: false }"
     @keydown.escape.window="sidebarOpen = false"
     @keydown.window.ctrl.b.prevent="sidebarOpen = !sidebarOpen"
@@ -53,12 +55,19 @@
     @endphp
 
     {{-- Backdrop --}}
-    <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] print:hidden"></div>
+    <div x-cloak x-show="sidebarOpen" x-transition.opacity.duration.150ms @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-black/30 print:hidden"></div>
 
     {{-- ================= SIDEBAR DRAWER DINAMIS KASIR ================= --}}
     <aside
-        :class="sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'"
-        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 flex flex-col justify-between px-4 py-6 transition-transform duration-300 ease-out print:hidden"
+        x-cloak
+        x-show="sidebarOpen"
+        x-transition:enter="transition-transform duration-200 ease-out"
+        x-transition:enter-start="-translate-x-full"
+        x-transition:enter-end="translate-x-0"
+        x-transition:leave="transition-transform duration-150 ease-in"
+        x-transition:leave-start="translate-x-0"
+        x-transition:leave-end="-translate-x-full"
+        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 shadow-2xl flex flex-col justify-between px-4 py-6 will-change-transform print:hidden"
     >
         <div>
             <div class="flex items-center justify-between px-2">
@@ -80,6 +89,7 @@
                     <a
                         href="{{ $nav['href'] }}"
                         wire:navigate
+                        @click="sidebarOpen = false"
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
@@ -101,7 +111,7 @@
 
             <form action="{{ route('logout') }}" method="POST" class="mt-3">
                 @csrf
-                <button type="submit" class="inline-flex items-center gap-2 text-xs font-bold text-[#1B3800] hover:text-red-600 transition-colors cursor-pointer">
+                <button @click="sidebarOpen = false" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white border border-red-600 hover:border-red-700 font-sans text-xs font-bold transition-all duration-200 shadow-xs hover:shadow-md active:scale-95 cursor-pointer">
                     <iconify-icon icon="lucide:log-out" width="16" height="16" class="shrink-0"></iconify-icon>
                     <span>Tutup Shift / Keluar</span>
                 </button>
@@ -111,16 +121,16 @@
 
     {{-- ================= KONTEN UTAMA ================= --}}
     <div class="flex-1 min-w-0 flex flex-col bg-white">
-        <header class="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE]/95 backdrop-blur-sm print:hidden">
+        <header class="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE] shadow-2xs print:hidden">
             <div class="flex items-center gap-3">
                 <button
                     @click="sidebarOpen = !sidebarOpen"
                     type="button"
                     aria-label="Buka atau Tutup Menu"
                     title="Menu Navigasi (Ctrl+B)"
-                    class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/90 text-[#1B3800] hover:bg-[#D7F59E]/50 hover:border-[#94DD22] transition-colors shadow-2xs cursor-pointer"
+                    class="group inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1B3800] border border-[#1B3800] text-white hover:bg-[#D7F59E] hover:text-[#1B3800] hover:border-[#94DD22] transition-all duration-200 shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
                 >
-                    <iconify-icon icon="lucide:panel-left-open" width="18" height="18" class="block"></iconify-icon>
+                    <iconify-icon icon="lucide:panel-left-open" width="17" height="17" class="block text-[#94DD22] group-hover:text-[#1B3800] transition-colors"></iconify-icon>
                     <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
                 </button>
 

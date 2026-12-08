@@ -3,51 +3,23 @@
 @section('title', 'Beranda Pelanggan — Pangrango Space')
 
 @php
-    // =========================================================================
-    // DATA FALLBACK DUMMY (Nantinya otomatis tertimpa oleh Controller Backend)
-    // =========================================================================
     $customer = $customer ?? (object) [
-        'name' => auth()->user()->name ?? 'Dina Aulia',
+        'name' => auth()->user()->nama ?? auth()->user()->name ?? 'Pelanggan',
         'membership' => 'Member Dedicated · Bogor',
     ];
 
     $firstName = explode(' ', trim($customer->name))[0];
 
     $stats = $stats ?? [
-        'waiting_count'   => 1,
-        'waiting_code'    => 'PGW-2058',
-        'completed_count' => 12,
-        'canceled_count'  => 1,
-        'reward_points'   => 320,
-        'reward_value'    => 32000,
+        'waiting_count'   => 0,
+        'waiting_code'    => null,
+        'completed_count' => 0,
+        'canceled_count'  => 0,
+        'reward_points'   => 0,
+        'reward_value'    => 0,
     ];
 
-    $bookings = $bookings ?? [
-        (object) [
-            'code'     => 'PGW-2056',
-            'room'     => 'Dedicated Desk — Corner #3',
-            'addon'    => 'Termasuk loker & monitor',
-            'schedule' => 'Hari ini, 10:00-18:00',
-            'status'   => 'Sedang Aktif',
-            'badge'    => 'active', // active | done | canceled
-        ],
-        (object) [
-            'code'     => 'PGW-2041',
-            'room'     => 'Private Room — Saga (4 orang)',
-            'addon'    => 'Add-on: 4x Coffee Break',
-            'schedule' => '27 Nov, 14:00-16:00',
-            'status'   => 'Selesai',
-            'badge'    => 'done',
-        ],
-        (object) [
-            'code'     => 'PGW-2034',
-            'room'     => 'Hot Desk — Loft #2',
-            'addon'    => 'Tanpa add-on F&B',
-            'schedule' => '24 Nov, 09:00-13:00',
-            'status'   => 'Dibatalkan',
-            'badge'    => 'canceled',
-        ],
-    ];
+    $bookings = $bookings ?? [];
 
     $todayFormatted = \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y');
 @endphp
@@ -66,17 +38,8 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-            <button
-                @click="qrOpen = true"
-                type="button"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-[#94DD22] text-[#1B3800] font-sans font-semibold text-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
-            >
-                <iconify-icon icon="lucide:qr-code" width="16" height="16" class="shrink-0"></iconify-icon>
-                <span>QR Check-in</span>
-            </button>
-
             <a
-                href="{{ Route::has('coworking') ? route('coworking') : url('/coworking') }}"
+                href="{{ route('customer.spaces') }}"
                 class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95"
             >
                 <span>+ Booking Ruang Baru</span>
@@ -182,7 +145,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
-                        @foreach ($bookings as $booking)
+                        @forelse ($bookings as $booking)
                             @php
                                 $badgeClass = match ($booking->badge) {
                                     'active'   => 'bg-[#94DD22] text-[#1B3800] font-bold',
@@ -211,7 +174,13 @@
                                     </span>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-8 px-4 text-center text-slate-500">
+                                    Belum ada transaksi. Mulai pesan ruangan atau menu dari sidebar!
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -233,7 +202,7 @@
                 </p>
 
                 <a
-                    href="{{ route('menu') }}"
+                    href="{{ route('customer.menu') }}"
                     class="mt-6 w-full py-3 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95"
                 >
                     <span>Pesan Menu Sekarang</span>
@@ -278,19 +247,6 @@
                     </button>
                 </div>
 
-                {{-- Ilustrasi QR Code SVG --}}
-                <div class="mt-5 mx-auto w-44 h-44 rounded-2xl border-2 border-[#C3E69A] bg-white p-4 flex items-center justify-center">
-                    <svg class="w-full h-full text-[#1B3800]" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h4v2h-4v-2zm5 0h2v4h-2v-4zm-5 3h2v1h-2v-1zm3 0h2v1h-2v-1zM11 3h2v4h-2V3zm0 6h2v2h-2V9zm-8 2h4v2H3v-2zm6 0h2v2H9v-2z"/>
-                    </svg>
-                </div>
-
-                <p class="mt-4 font-sans text-lg font-extrabold text-[#1B3800]">
-                    {{ $bookings[0]->code ?? 'PGW-2056' }}
-                </p>
-                <p class="mt-1 font-body text-xs text-slate-500">
-                    Tunjukkan kode QR ini ke kasir Pangrango Space saat tiba untuk check-in ruangan.
-                </p>
             </div>
         </div>
     </template>
@@ -299,18 +255,22 @@
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        document.querySelectorAll('.stat-counter').forEach((el) => {
-            const target = parseInt(el.dataset.target || '0', 10);
-            const start = performance.now();
-            const tick = (now) => {
-                const progress = Math.min((now - start) / 700, 1);
-                el.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3)));
-                if (progress < 1) requestAnimationFrame(tick);
-                else el.textContent = target;
-            };
-            requestAnimationFrame(tick);
-        });
-    });
+    (function () {
+        const animateStats = () => {
+            document.querySelectorAll('.stat-counter').forEach((el) => {
+                const target = parseInt(el.dataset.target || '0', 10);
+                const start = performance.now();
+                const tick = (now) => {
+                    const progress = Math.min((now - start) / 700, 1);
+                    el.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3)));
+                    if (progress < 1) requestAnimationFrame(tick);
+                    else el.textContent = target;
+                };
+                requestAnimationFrame(tick);
+            });
+        };
+        document.addEventListener('DOMContentLoaded', animateStats);
+        document.addEventListener('livewire:navigated', animateStats);
+    })();
 </script>
 @endpush

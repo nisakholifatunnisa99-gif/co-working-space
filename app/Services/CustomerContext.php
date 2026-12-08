@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AturanPoin;
+use App\Models\MutasiPoin;
+use App\Models\Pengguna;
+use App\Models\Poin;
+use App\Models\Transaksi;
+use Illuminate\Support\Str;
+
+class CustomerContext
+{
+    public function currentPelanggan(): Pengguna
+    {
+        $user = auth()->user();
+
+        if ($user instanceof Pengguna) {
+            return $user;
+        }
+
+        $pelanggan = Pengguna::query()
+            ->where('peran', Pengguna::PERAN_PELANGGAN)
+            ->where('status_aktif', true)
+            ->orderBy('id_pengguna')
+            ->first();
+
+        if ($pelanggan) {
+            return $pelanggan;
+        }
+
+        return Pengguna::create([
+            'nama'               => 'Dina Aulia',
+            'email'              => 'dina.aulia@pangrangospace.id',
+            'no_hp'              => '081234567890',
+            'kata_sandi'         => 'pangrango123',
+            'peran'              => Pengguna::PERAN_PELANGGAN,
+            'status_aktif'       => true,
+            'status_persetujuan' => Pengguna::PERSETUJUAN_DISETUJUI,
+        ]);
+    }
+
+    public function activeAturanPoin(): AturanPoin
+    {
+        $aturan = AturanPoin::query()
+            ->where('status_aktif', true)
+            ->latest('versi')
+            ->first();
+
+        if ($aturan) {
+            return $aturan;
+        }
+
+        return AturanPoin::create([
+            'versi'                  => 1,
+            'nominal_per_poin'       => 10000,
+            'poin_diperoleh'         => 1,
+            'nilai_rupiah_per_poin'  => 100,
+            'minimal_tukar_poin'     => 10,
+            'maksimal_persen_potong' => 30,
+            'status_aktif'           => true,
+        ]);
+    }
+
+    public function currentPoin(Pengguna $pelanggan): Poin
+    {
+        return Poin::firstOrCreate(
+            ['id_pengguna' => $pelanggan->id_pengguna],
+            ['total_poin' => 0, 'poin_hutang' => 0]
+        );
+    }
+
+    public function calculateEarnedPoints(int $totalBayar, AturanPoin $aturan): int
+    {
+        $nominal = max(1, (int) $aturan->nominal_per_poin);
+        if ($totalBayar < $nominal) {
+            return 0;
+        }
+
+        $perStep = max(1, (int) $aturan->poin_diperoleh);
+
+        return intdiv($totalBayar, $nominal) * $perStep;
+    }
+
+    public function isMenuOnly(Transaksi $transaksi): bool
+    {
+        $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
+
+        return ($snapshot['tipe_pesanan'] ?? null) === 'menu'
+            || ((int) $transaksi->subtotal_ruangan === 0 && (int) $transaksi->subtotal_menu > 0);
+    }
+
+    public function resolveImage(?string $path, string $fallback = 'images/latte.jpg'): string
+    {
+        if (blank($path)) {
+            return asset($fallback);
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://', '/'])) {
+            return $path;
+        }
+
+        if (Str::startsWith($path, 'images/')) {
+            return asset($path);
+        }
+
+        return asset('storage/' . ltrim($path, '/'));
+    }
+
+    public function awardPointsForTransaction(Transaksi $transaksi, Pengguna $pelanggan, ?AturanPoin $aturan = null): int
+    {
+        $aturan = $aturan ?? $this->activeAturanPoin();
+        $poinRecord = $this->currentPoin($pelanggan);
+
+        $kunci = 'earn_' . $transaksi->kode_transaksi;
+
+        if (MutasiPoin::where('kunci_kejadian', $kunci)->exists()) {
+            return (int) $transaksi->poin_didapatkan;
+        }
+
+        $earned = $this->calculateEarnedPoints((int) $transaksi->total_bayar, $aturan);
+
+        if ($earned <= 0) {
+            return 0;
+        }
+
+        $label = $this->isMenuOnly($transaksi)
+            ? 'Pesanan Menu F&B (' . $transaksi->kode_transaksi . ')'
+            : 'Booking ' . ($transaksi->ruangan?->nama_ruangan ?? 'Ruangan') . ' (' . $transaksi->kode_transaksi . ')';
+
+        MutasiPoin::create([
+            'id_poin'        => $poinRecord->id_poin,
+            'id_transaksi'   => $transaksi->id_transaksi,
+            'kunci_kejadian' => $kunci,
+            'perubahan_poin' => $earned,
+            'jenis_mutasi'   => 'dapat',
+            'versi_aturan'   => (int) $aturan->versi,
+            'keterangan'     => $label,
+            'id_pelaku'      => $pelanggan->id_pengguna,
+            'waktu_kejadian' => now(),
+        ]);
+
+        $poinRecord->increment('total_poin', $earned);
+        $transaksi->update(['poin_didapatkan' => $earned]);
+
+        return $earned;
+    }
+
+    public function sidebarCustomer(): object
+    {
+        $pelanggan = $this->currentPelanggan();
+        $poin = $this->currentPoin($pelanggan);
+
+        return (object) [
+            'id'         => $pelanggan->id_pengguna,
+            'name'       => $pelanggan->nama,
+            'email'      => $pelanggan->email,
+            'membership' => 'Member Dedicated · Bogor',
+            'points'     => (int) $poin->total_poin,
+        ];
+    }
+
+    public function generateUniqueCode(string $prefix): string
+    {
+        do {
+            $code = strtoupper($prefix) . '-' . now()->format('ymd') . '-' . random_int(1000, 9999);
+        } while (Transaksi::where('kode_transaksi', $code)->exists());
+
+        return $code;
+    }
+}
