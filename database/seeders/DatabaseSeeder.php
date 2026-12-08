@@ -268,6 +268,7 @@ class DatabaseSeeder extends Seeder
                     'deskripsi' => $item['deskripsi'],
                     'jenis_ruangan' => $item['jenis_ruangan'],
                     'kapasitas' => $item['kapasitas'],
+                    'harga_ruangan' => $item['tarif']['per_jam']['harga'],
                     'foto_ruangan' => $item['foto_ruangan'],
                     'status_persetujuan' => 'disetujui',
                     'id_pengaju' => $adminId,

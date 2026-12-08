@@ -166,10 +166,12 @@
                 class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
             >
                 <option value="all">Semua Status</option>
-                <option value="Confirmed">Confirmed</option>
                 <option value="Menunggu Bayar">Menunggu Bayar</option>
-                <option value="Sedang Disiapkan">Sedang Disiapkan</option>
-                <option value="Telah Disajikan">Telah Disajikan</option>
+                <option value="Terkonfirmasi">Terkonfirmasi</option>
+                <option value="Sedang Check-in">Sedang Check-in</option>
+                <option value="Selesai">Selesai</option>
+                <option value="Dibatalkan">Dibatalkan</option>
+                <option value="Kedaluwarsa">Kedaluwarsa</option>
             </select>
 
             <div class="flex items-center gap-1.5">
@@ -197,14 +199,38 @@
                             <p class="font-body text-[11px] text-slate-500" x-text="`${order.type_label} · ${order.code} · ${order.date_label} · ${order.time_label}`"></p>
                             <h2 class="mt-0.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]" x-text="order.title"></h2>
 
-                            <button
-                                x-show="order.can_pay_qris"
-                                @click="modal = { mode: 'qris', order }"
-                                type="button"
-                                class="mt-3 px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-all cursor-pointer"
-                            >
-                                Bayar QRIS
-                            </button>
+                            <div class="mt-3 flex flex-wrap items-center gap-2">
+                                <template x-if="order.can_pay_qris && order.pay_url">
+                                    <a
+                                        :href="order.pay_url"
+                                        class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-all inline-flex items-center gap-1"
+                                    >
+                                        <span>Bayar Sekarang</span>
+                                        <span>&rarr;</span>
+                                    </a>
+                                </template>
+                                <template x-if="order.can_pay_qris && order.cancel_url">
+                                    <form :action="order.cancel_url" method="POST" class="inline">
+                                        @csrf
+                                        <button
+                                            type="submit"
+                                            class="px-3.5 py-1.5 rounded-full border border-red-200 bg-white hover:bg-red-50 text-red-600 font-sans text-xs font-bold transition-all cursor-pointer"
+                                        >
+                                            Batalkan Hold
+                                        </button>
+                                    </form>
+                                </template>
+                                <template x-if="order.can_view_receipt && order.receipt_url">
+                                    <a
+                                        :href="order.receipt_url"
+                                        target="_blank"
+                                        class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                                    >
+                                        <iconify-icon icon="lucide:qr-code" width="14" height="14"></iconify-icon>
+                                        <span>Struk &amp; QR E-Ticket</span>
+                                    </a>
+                                </template>
+                            </div>
                         </div>
 
                         <div class="flex items-center gap-3 shrink-0">

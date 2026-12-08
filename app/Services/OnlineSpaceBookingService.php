@@ -24,6 +24,7 @@ class OnlineSpaceBookingService
     public function __construct(
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
+        private readonly MidtransPaymentService $midtransPaymentService,
     ) {}
 
     /**
@@ -263,6 +264,13 @@ class OnlineSpaceBookingService
                     : 'Pemesanan online dibuat (hold 15 menit menunggu pembayaran)',
                 'waktu_kejadian' => now(),
             ]);
+
+            if ($isZeroTotal) {
+                $confirmedId = (int) $transaksi->id_transaksi;
+                DB::afterCommit(function () use ($confirmedId): void {
+                    $this->midtransPaymentService->sendConfirmationEmailSafely($confirmedId);
+                });
+            }
 
             return $transaksi->load(['ruangan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
         });

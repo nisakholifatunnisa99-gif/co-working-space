@@ -5,6 +5,8 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordPageController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\StaffPasswordResetController;
+use App\Http\Controllers\Customer\BookingPaymentController;
+use App\Http\Controllers\Customer\OrderHistoryController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
@@ -81,7 +83,14 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
     Route::get('/dashboard/pesan-ruangan/{id}/add-on', [OrderSpaceController::class, 'addons'])->name('customer.spaces.addon');
     Route::post('/dashboard/pesan-ruangan/hold/{transaksi}/cancel', [OrderSpaceController::class, 'cancelHold'])
         ->name('customer.spaces.cancel-hold');
-    Route::get('/dashboard/riwayat-pesanan', fn () => view('customer.order-history'))->name('customer.orders');
+    Route::get('/bookings/{transaksi}/pay', [BookingPaymentController::class, 'pay'])
+        ->name('customer.bookings.pay');
+    Route::post('/bookings/{transaksi}/simulate', [BookingPaymentController::class, 'simulate'])
+        ->name('customer.bookings.simulate');
+    Route::get('/dashboard/bookings/{transaksi}/receipt', [BookingPaymentController::class, 'receipt'])
+        ->name('customer.bookings.receipt');
+    Route::get('/dashboard/riwayat-pesanan', [OrderHistoryController::class, 'index'])
+        ->name('customer.orders');
     Route::get('/dashboard/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
 });
 

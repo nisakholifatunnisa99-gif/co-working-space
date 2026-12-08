@@ -54,15 +54,24 @@
                     </p>
                 </div>
 
-                <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST" class="shrink-0">
-                    @csrf
-                    <button
-                        type="submit"
-                        class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                        href="{{ route('customer.bookings.pay', $activeHold) }}"
+                        wire:navigate
+                        class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-colors"
                     >
-                        Batalkan Hold
-                    </button>
-                </form>
+                        Bayar Sekarang &rarr;
+                    </a>
+                    <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Batalkan Hold
+                        </button>
+                    </form>
+                </div>
             </div>
         @endif
 
@@ -580,20 +589,30 @@
                         </template>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <template x-if="createdBooking?.status_transaksi === 'menunggu_pembayaran'">
+                            <a
+                                :href="createdBooking?.pay_url"
+                                class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
+                            >
+                                Bayar Sekarang (Hold 15 Mnt) &rarr;
+                            </a>
+                        </template>
+                        <template x-if="createdBooking?.status_transaksi === 'terkonfirmasi'">
+                            <a
+                                :href="createdBooking?.receipt_url"
+                                target="_blank"
+                                class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
+                            >
+                                Lihat Struk &amp; QR E-Ticket
+                            </a>
+                        </template>
                         <a
                             :href="createdBooking?.orders_url || @js(route('customer.orders'))"
                             wire:navigate
-                            class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
+                            class="flex-1 py-2.5 px-4 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs text-center"
                         >
-                            Lihat Riwayat Pesanan
+                            Riwayat Pesanan
                         </a>
-                        <button
-                            @click="confirmOpen = false"
-                            type="button"
-                            class="flex-1 py-2.5 px-4 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs cursor-pointer"
-                        >
-                            Tutup
-                        </button>
                     </div>
                 </div>
             </div>
@@ -626,6 +645,11 @@
             if (Array.isArray(parsed)) savedAddons = parsed;
         } catch (e) {}
 
+        let savedDraft = null;
+        try {
+            savedDraft = JSON.parse(sessionStorage.getItem(bookingKey) || 'null');
+        } catch (e) {}
+
         const initialSlots = @json($availability['time_slots']);
         const initialZones = @json($availability['seat_zones']);
         const initialHour = @json($defaultHour);
@@ -636,21 +660,27 @@
         return {
             spaceName: @json($space->name),
             isShared,
-            date: @json($availability['date']),
+            date: savedDraft?.raw_date || @json($availability['date']),
             timeSlots: initialSlots,
             seatZones: initialZones,
             loadingAvailability: false,
             timeOpen: false,
             timeWarning: '',
-            selectedHours: hasInitialHour ? [initialHour] : [],
-            duration: 1,
-            participants: 1,
-            selectedSeatIds: (isShared && initialSeatId) ? [initialSeatId] : [],
-            selectedSeatCodes: (isShared && initialSeatCode) ? [initialSeatCode] : [],
+            selectedHours: Array.isArray(savedDraft?.selected_hours) && savedDraft.selected_hours.length
+                ? savedDraft.selected_hours
+                : (hasInitialHour ? [initialHour] : []),
+            duration: Number(savedDraft?.duration || 1),
+            participants: Number(savedDraft?.participants || 1),
+            selectedSeatIds: Array.isArray(savedDraft?.selected_seat_ids)
+                ? savedDraft.selected_seat_ids
+                : ((isShared && initialSeatId) ? [initialSeatId] : []),
+            selectedSeatCodes: Array.isArray(savedDraft?.selected_seat_codes)
+                ? savedDraft.selected_seat_codes
+                : ((isShared && initialSeatCode) ? [initialSeatCode] : []),
             selectedZone: initialZones[0]?.title || 'Ruang Private',
-            fnbId: '',
-            bonusId: bonusOptions[0]?.id ? String(bonusOptions[0].id) : '',
-            pointsToUse: 0,
+            fnbId: savedDraft?.fnb_id ?? '',
+            bonusId: savedDraft?.bonus_id ?? (bonusOptions[0]?.id ? String(bonusOptions[0].id) : ''),
+            pointsToUse: Number(savedDraft?.points_to_use || 0),
             agreeSnk: false,
             savedAddons,
             submitting: false,
@@ -658,6 +688,12 @@
             confirmOpen: false,
             createdBooking: null,
             idempotencyKey: `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+
+            init() {
+                if (savedDraft?.raw_date && savedDraft.raw_date !== @json($availability['date'])) {
+                    this.refreshAvailability();
+                }
+            },
 
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
 
@@ -889,6 +925,14 @@
                     space_name: this.spaceName,
                     seat: this.seatSummaryLabel,
                     date: this.formattedDate,
+                    raw_date: this.date,
+                    selected_hours: this.selectedHours,
+                    selected_seat_ids: this.selectedSeatIds,
+                    selected_seat_codes: this.selectedSeatCodes,
+                    participants: this.effectiveParticipants,
+                    fnb_id: this.fnbId,
+                    bonus_id: this.bonusId,
+                    points_to_use: this.pointsToUse,
                     duration: this.duration,
                     room_price: this.roomSubtotal,
                 }));
@@ -953,6 +997,7 @@
                     this.confirmOpen = true;
                     this.savedAddons = [];
                     sessionStorage.removeItem(addonKey);
+                    sessionStorage.removeItem(bookingKey);
                     this.idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
                     await this.refreshAvailability();
                 } catch (e) {

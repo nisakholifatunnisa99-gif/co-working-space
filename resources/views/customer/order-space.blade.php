@@ -94,15 +94,24 @@
                     </p>
                 </div>
 
-                <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST" class="shrink-0">
-                    @csrf
-                    <button
-                        type="submit"
-                        class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                        href="{{ route('customer.bookings.pay', $activeHold) }}"
+                        wire:navigate
+                        class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-colors"
                     >
-                        Batalkan Hold
-                    </button>
-                </form>
+                        Bayar Sekarang &rarr;
+                    </a>
+                    <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Batalkan Hold
+                        </button>
+                    </form>
+                </div>
             </div>
         @endif
 
