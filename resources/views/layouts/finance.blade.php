@@ -86,11 +86,8 @@
                 @foreach ($financeMenus as $nav)
                     <a
                         href="{{ $nav['href'] }}"
-<<<<<<< Updated upstream
                         wire:navigate
-=======
                         @click="sidebarOpen = false"
->>>>>>> Stashed changes
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
                     >
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
