@@ -3,14 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AturanPoin extends Model
 {
-    protected $table = 'aturan_poin';
-    protected $primaryKey = 'id_aturan_poin';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
+
+    protected $table = 'aturan_poin';
+
+    protected $primaryKey = 'id_aturan_poin';
 
     protected $fillable = [
         'versi',
@@ -22,13 +24,23 @@ class AturanPoin extends Model
         'status_aktif',
     ];
 
-    protected $casts = [
-        'versi' => 'integer',
-        'nominal_per_poin' => 'integer',
-        'poin_diperoleh' => 'integer',
-        'nilai_rupiah_per_poin' => 'integer',
-        'minimal_tukar_poin' => 'integer',
-        'maksimal_persen_potong' => 'integer',
-        'status_aktif' => 'boolean',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'versi' => 'integer',
+            'nominal_per_poin' => 'integer',
+            'poin_diperoleh' => 'integer',
+            'nilai_rupiah_per_poin' => 'integer',
+            'minimal_tukar_poin' => 'integer',
+            'maksimal_persen_potong' => 'integer',
+            'status_aktif' => 'boolean',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
+    }
+
+    public function transaksi(): HasMany
+    {
+        return $this->hasMany(Transaksi::class, 'id_aturan_poin', 'id_aturan_poin');
+    }
 }

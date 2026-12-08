@@ -27,17 +27,18 @@ class OrderMenuController extends Controller
     public function index(): View
     {
         $ruangans = Ruangan::query()
-            ->tersedia()
-            ->with('kursiAktif')
+            ->where('status_aktif', true)
+            ->where('status_persetujuan', 'disetujui')
+            ->with(['kursi' => fn ($q) => $q->where('status_aktif', true)->orderBy('kode_kursi')])
             ->orderBy('id_ruangan')
             ->get();
 
-        $sharedRooms = $ruangans->filter(fn (Ruangan $r) => ! $r->isPrivate());
-        $privateRooms = $ruangans->filter(fn (Ruangan $r) => $r->isPrivate());
+        $sharedRooms = $ruangans->filter(fn (Ruangan $r) => Str::lower((string) $r->jenis_ruangan) !== 'private');
+        $privateRooms = $ruangans->filter(fn (Ruangan $r) => Str::lower((string) $r->jenis_ruangan) === 'private');
 
         $buildSeats = function ($roomCollection) {
             return $roomCollection
-                ->flatMap(fn (Ruangan $r) => $r->kursiAktif->map(fn ($k) => [
+                ->flatMap(fn (Ruangan $r) => $r->kursi->map(fn ($k) => [
                     'code'   => $k->kode_kursi,
                     'booked' => false,
                 ]))
@@ -62,7 +63,7 @@ class OrderMenuController extends Controller
         ];
 
         $kategoriList = KategoriMenu::query()
-            ->aktif()
+            ->where('status_aktif', true)
             ->orderBy('urutan')
             ->orderBy('nama_kategori')
             ->get();
@@ -76,7 +77,8 @@ class OrderMenuController extends Controller
             ->all();
 
         $menuItems = Menu::query()
-            ->tersedia()
+            ->where('status_tersedia', true)
+            ->where('status_persetujuan', 'disetujui')
             ->with('kategori')
             ->orderBy('id_menu')
             ->get()
@@ -84,14 +86,15 @@ class OrderMenuController extends Controller
                 'id'            => 'menu-' . $m->id_menu,
                 'name'          => $m->nama_menu,
                 'description'   => $m->deskripsi ?: 'Sajian pilihan Pangrango Space.',
-                'price'         => $m->hargaAktif(),
+                'price'         => (int) ($m->harga_promo ?? $m->harga ?? 0),
                 'category'      => $m->kategori?->nama_kategori ?? 'Menu',
                 'category_slug' => $m->kategori?->slug ?? 'menu',
-                'image'         => $m->fotoUrl(),
+                'image'         => $this->context->resolveImage($m->foto_menu, 'images/latte.jpg'),
             ]);
 
         $paketItems = PaketMenu::query()
-            ->tersedia()
+            ->where('status_tersedia', true)
+            ->where('status_persetujuan', 'disetujui')
             ->with('kategori')
             ->orderBy('id_paket_menu')
             ->get()
@@ -99,10 +102,10 @@ class OrderMenuController extends Controller
                 'id'            => 'paket-' . $p->id_paket_menu,
                 'name'          => $p->nama_paket,
                 'description'   => $p->deskripsi ?: 'Paket bundling spesial Pangrango Space.',
-                'price'         => $p->hargaAktif(),
+                'price'         => (int) ($p->harga_promo ?? $p->harga ?? 0),
                 'category'      => $p->kategori?->nama_kategori ?? 'Paket',
                 'category_slug' => $p->kategori?->slug ?? 'paket',
-                'image'         => $p->fotoUrl(),
+                'image'         => $this->context->resolveImage($p->foto_paket, 'images/sandwich.jpg'),
             ]);
 
         $menus = $paketItems->concat($menuItems)->values();
@@ -126,11 +129,13 @@ class OrderMenuController extends Controller
         ]);
 
         $ruangan = Ruangan::query()
-            ->tersedia()
+            ->where('status_aktif', true)
+            ->where('status_persetujuan', 'disetujui')
             ->where('nama_ruangan', $validated['location'])
             ->first()
             ?? Ruangan::query()
-                ->tersedia()
+                ->where('status_aktif', true)
+                ->where('status_persetujuan', 'disetujui')
                 ->when(
                     $validated['room_type'] === 'private',
                     fn ($q) => $q->whereRaw("LOWER(jenis_ruangan) = 'private'"),
@@ -142,7 +147,7 @@ class OrderMenuController extends Controller
         if (! $ruangan) {
             return response()->json([
                 'ok'      => false,
-                'message' => 'Data ruangan belum tersedia di database coworking_space. Silakan isi tabel ruangan terlebih dahulu.',
+                'message' => 'Data ruangan belum tersedia di database. Silakan isi tabel ruangan terlebih dahulu.',
             ], 422);
         }
 
@@ -159,7 +164,7 @@ class OrderMenuController extends Controller
                 if (! $paket) {
                     continue;
                 }
-                $harga = $paket->hargaAktif();
+                $harga = (int) ($paket->harga_promo ?? $paket->harga ?? 0);
                 $lineSubtotal = $harga * $qty;
                 $subtotalMenu += $lineSubtotal;
 
@@ -177,7 +182,7 @@ class OrderMenuController extends Controller
                 if (! $menu) {
                     continue;
                 }
-                $harga = $menu->hargaAktif();
+                $harga = (int) ($menu->harga_promo ?? $menu->harga ?? 0);
                 $lineSubtotal = $harga * $qty;
                 $subtotalMenu += $lineSubtotal;
 
@@ -208,36 +213,36 @@ class OrderMenuController extends Controller
             $invoice = 'INV-' . $now->format('Ymd') . '-' . random_int(1000, 9999);
 
             $transaksi = Transaksi::create([
-                'kode_transaksi'     => $kode,
-                'nomor_invoice'      => $invoice,
-                'id_pelanggan'       => $pelanggan->id_pengguna,
-                'id_ruangan'         => $ruangan->id_ruangan,
-                'id_aturan_poin'     => $aturan->id_aturan_poin,
-                'sumber_transaksi'   => 'online',
-                'nama_tamu'          => $pelanggan->nama,
-                'no_hp_tamu'         => $pelanggan->no_hp,
-                'email_tamu'         => $pelanggan->email,
-                'waktu_mulai'        => $now,
-                'waktu_selesai'      => $now->copy()->addHour(),
-                'jumlah_orang'       => 1,
-                'subtotal_ruangan'   => 0,
-                'subtotal_menu'      => $subtotalMenu,
-                'poin_digunakan'     => 0,
-                'nilai_diskon_poin'  => 0,
-                'pajak'              => 0,
-                'poin_didapatkan'    => 0,
-                'total_bayar'        => $subtotalMenu,
-                'snapshot_harga'     => [
+                'kode_transaksi'    => $kode,
+                'nomor_invoice'     => $invoice,
+                'id_pelanggan'      => $pelanggan->id_pengguna,
+                'id_ruangan'        => $ruangan->id_ruangan,
+                'id_aturan_poin'    => $aturan->id_aturan_poin,
+                'sumber_transaksi'  => 'online',
+                'nama_tamu'         => $pelanggan->nama,
+                'no_hp_tamu'        => $pelanggan->no_hp,
+                'email_tamu'        => $pelanggan->email,
+                'waktu_mulai'       => $now,
+                'waktu_selesai'     => $now->copy()->addHour(),
+                'jumlah_orang'      => 1,
+                'subtotal_ruangan'  => 0,
+                'subtotal_menu'     => $subtotalMenu,
+                'poin_digunakan'    => 0,
+                'nilai_diskon_poin' => 0,
+                'pajak'             => 0,
+                'poin_didapatkan'   => 0,
+                'total_bayar'       => $subtotalMenu,
+                'snapshot_harga'    => [
                     'tipe_pesanan' => 'menu',
                     'room_type'    => $validated['room_type'],
                     'lokasi_antar' => $validated['location'],
                     'kode_kursi'   => $validated['seat'] ?: null,
                     'items'        => $resolvedItems,
                 ],
-                'status_transaksi'   => 'terkonfirmasi',
-                'batas_waktu_bayar'  => $now->copy()->addMinutes(15),
-                'jumlah_reschedule'  => 0,
-                'waktu_setuju_snk'   => $now,
+                'status_transaksi'  => 'terkonfirmasi',
+                'batas_waktu_bayar' => $now->copy()->addMinutes(15),
+                'jumlah_reschedule' => 0,
+                'waktu_setuju_snk'  => $now,
             ]);
 
             foreach ($resolvedItems as $item) {

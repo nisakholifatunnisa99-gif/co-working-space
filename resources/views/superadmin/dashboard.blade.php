@@ -22,7 +22,7 @@
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Beranda Super Admin</h1>
                 <p class="mt-0.5 font-body text-xs text-slate-500">Ringkasan akun pengguna, hak akses, dan pengaturan pajak &amp; poin Pangrango Space</p>
             </div>
-            <span class="self-start sm:self-auto px-4 py-1.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold">
+            <span class="pg-status-pulse self-start sm:self-auto px-4 py-1.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold">
                 Sistem Aktif
             </span>
         </div>

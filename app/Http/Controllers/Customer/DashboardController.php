@@ -37,7 +37,7 @@ class DashboardController extends Controller
         ];
 
         $bookings = $allTransaksi->take(6)->map(function (Transaksi $trx) {
-            $isMenuOnly = $trx->isMenuOnly();
+            $isMenuOnly = $this->context->isMenuOnly($trx);
             $seatCodes = $trx->detailKursi
                 ->map(fn ($dk) => $dk->kursi?->kode_kursi)
                 ->filter()

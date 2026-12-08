@@ -4,13 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 class MutasiPoin extends Model
 {
-    protected $table = 'mutasi_poin';
-    protected $primaryKey = 'id_mutasi';
-
     public $timestamps = false;
+
+    protected $table = 'mutasi_poin';
+
+    protected $primaryKey = 'id_mutasi';
 
     protected $fillable = [
         'id_poin',
@@ -24,11 +26,25 @@ class MutasiPoin extends Model
         'waktu_kejadian',
     ];
 
-    protected $casts = [
-        'perubahan_poin' => 'integer',
-        'versi_aturan' => 'integer',
-        'waktu_kejadian' => 'datetime',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'perubahan_poin' => 'integer',
+            'versi_aturan' => 'integer',
+            'waktu_kejadian' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (): void {
+            throw new LogicException('Tabel mutasi_poin bersifat append-only dan tidak boleh diubah.');
+        });
+
+        static::deleting(function (): void {
+            throw new LogicException('Tabel mutasi_poin bersifat append-only dan tidak boleh dihapus.');
+        });
+    }
 
     public function poin(): BelongsTo
     {
@@ -38,5 +54,10 @@ class MutasiPoin extends Model
     public function transaksi(): BelongsTo
     {
         return $this->belongsTo(Transaksi::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function pelaku(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_pelaku', 'id_pengguna');
     }
 }

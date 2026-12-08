@@ -1,26 +1,19 @@
 @extends('layouts.customer')
 
 @php
-    $spaceMeta = [
-        1 => ['name' => 'Shared Desk A', 'price' => 10000, 'seat' => 'Kursi A1'],
-        2 => ['name' => 'Ruang Merapi (Private)', 'price' => 120000, 'seat' => 'M1–M6'],
-        3 => ['name' => 'Shared Desk B', 'price' => 12000, 'seat' => 'Kursi T1'],
-        4 => ['name' => 'Ruang Rinjani (Private)', 'price' => 45000, 'seat' => 'Pod R1'],
+    $spaceIdentifier = $spaceIdentifier ?? ($id ?? 'shared-spot');
+    $currentSpace = $currentSpace ?? [
+        'id' => $spaceIdentifier,
+        'name' => 'Shared Spot',
+        'price' => 50000,
+        'seat' => 'Kursi Dipilih',
     ];
-
-    $spaceId = (int) ($id ?? 1);
-    $currentSpace = $spaceMeta[$spaceId] ?? $spaceMeta[1];
 
     $addonMenus = $addonMenus ?? [
-        ['id' => 1, 'name' => 'Kopi Susu Gula Aren',     'category' => 'Minuman',        'price' => 32000, 'image' => asset('images/latte.jpg'),        'default_qty' => 1],
-        ['id' => 2, 'name' => 'Matcha Oat Latte',        'category' => 'Minuman',        'price' => 40000, 'image' => asset('images/lctea.jpg'),        'default_qty' => 0],
-        ['id' => 3, 'name' => 'Pangrango Pour Over',     'category' => 'Minuman',        'price' => 38000, 'image' => asset('images/americano.jpg'),    'default_qty' => 0],
-        ['id' => 4, 'name' => 'Butter Croissant',        'category' => 'Pastry & Snack', 'price' => 28000, 'image' => asset('images/oricroissant.jpg'), 'default_qty' => 1],
-        ['id' => 5, 'name' => 'Truffle Fries',           'category' => 'Pastry & Snack', 'price' => 34000, 'image' => asset('images/churros.jpg'),      'default_qty' => 0],
-        ['id' => 6, 'name' => 'Chicken Katsu Rice Bowl', 'category' => 'Makanan Berat',  'price' => 48000, 'image' => asset('images/katsu.jpg'),        'default_qty' => 0],
+        ['id' => 1, 'name' => 'Butterscotch Sea Salt Latte', 'category' => 'Coffee', 'price' => 35000, 'image' => asset('images/latte.jpg'), 'default_qty' => 0],
     ];
 
-    $categories = ['Semua', 'Minuman', 'Pastry & Snack', 'Makanan Berat'];
+    $categories = $categories ?? ['Semua', 'Coffee', 'Non-Coffee', 'Pastry', 'Main', 'Snack'];
 @endphp
 
 @section('title', 'Tambahan Menu Add-on Berbayar — Pangrango Space')
@@ -31,7 +24,8 @@
         {{-- ================= BACK LINK & HEADER ================= --}}
         <div>
             <a
-                href="{{ route('customer.spaces.detail', $spaceId) }}"
+                href="{{ route('customer.spaces.detail', $spaceIdentifier) }}"
+                wire:navigate
                 class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800] hover:underline"
             >
                 <span>&larr; Kembali ke Detail Pesanan</span>
@@ -159,7 +153,7 @@
 @push('scripts')
 <script>
     function addonSelector() {
-        const spaceId = @json($spaceId);
+        const spaceId = @json($spaceIdentifier);
         const addonKey = `pangrango_addons_space_${spaceId}`;
         const bookingKey = `pangrango_booking_space_${spaceId}`;
 
@@ -202,7 +196,7 @@
             get addonTotal() { return this.chosenItems.reduce((s, i) => s + i.price * i.qty, 0); },
             saveAndBack() {
                 sessionStorage.setItem(addonKey, JSON.stringify(this.chosenItems));
-                window.location.href = @json(route('customer.spaces.detail', $spaceId));
+                window.location.href = @json(route('customer.spaces.detail', $spaceIdentifier));
             }
         };
     }

@@ -212,7 +212,7 @@
                 {{-- Jenis Ruangan --}}
                 <div class="mt-4">
                     <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
-                        Jenis Ruangan
+                        Jenis Layanan
                     </span>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <button
@@ -228,7 +228,7 @@
                                 <iconify-icon icon="lucide:coffee" width="16" height="16"></iconify-icon>
                             </span>
                             <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Shared Space</span>
+                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Cafe</span>
                                 <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; pilih nomor meja</span>
                             </div>
                         </button>
@@ -246,7 +246,7 @@
                                 <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
                             </span>
                             <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Private Space</span>
+                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Coworking Space</span>
                                 <span class="block font-body text-[11px] text-slate-500">Ruang kerja &middot; pilih ruangan &amp; kursi</span>
                             </div>
                         </button>

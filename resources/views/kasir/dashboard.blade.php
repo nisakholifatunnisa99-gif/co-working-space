@@ -25,7 +25,7 @@
             <div>
                 <div class="flex items-center gap-2.5 flex-wrap">
                     <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Beranda Kasir</h1>
-                    <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
+                    <span class="pg-status-pulse px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
                         Shift Aktif
                     </span>
                 </div>

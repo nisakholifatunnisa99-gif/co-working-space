@@ -114,8 +114,8 @@
         </div>
 
         {{-- Modal Tambah / Edit Akun --}}
-        <div x-cloak x-show="modalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-            <div @click.outside="modalOpen = false" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-5">
+        <div x-cloak x-show="modalOpen" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+            <div x-show="modalOpen" x-transition.scale.95.duration.220ms @click.outside="modalOpen = false" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-5">
                 <div class="flex items-center justify-between">
                     <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="form.id ? 'Edit Akun Pengguna' : 'Tambah Akun Baru'"></h3>
                     <button @click="modalOpen = false" type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer">

@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RiwayatStatusTransaksi extends Model
 {
-    protected $table = 'riwayat_status_transaksi';
-    protected $primaryKey = 'id_riwayat';
-
     public $timestamps = false;
+
+    protected $table = 'riwayat_status_transaksi';
+
+    protected $primaryKey = 'id_riwayat';
 
     protected $fillable = [
         'id_transaksi',
@@ -23,12 +24,20 @@ class RiwayatStatusTransaksi extends Model
         'waktu_kejadian',
     ];
 
-    protected $casts = [
-        'waktu_kejadian' => 'datetime',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'waktu_kejadian' => 'datetime',
+        ];
+    }
 
     public function transaksi(): BelongsTo
     {
         return $this->belongsTo(Transaksi::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function pelaku(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_pelaku', 'id_pengguna');
     }
 }

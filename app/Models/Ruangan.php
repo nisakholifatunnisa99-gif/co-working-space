@@ -2,24 +2,23 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Str;
 
 class Ruangan extends Model
 {
     use SoftDeletes;
 
-    protected $table = 'ruangan';
-    protected $primaryKey = 'id_ruangan';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
     public const DELETED_AT = 'dihapus_pada';
+
+    protected $table = 'ruangan';
+
+    protected $primaryKey = 'id_ruangan';
 
     protected $fillable = [
         'nama_ruangan',
@@ -28,7 +27,6 @@ class Ruangan extends Model
         'jenis_ruangan',
         'kapasitas',
         'foto_ruangan',
-        'harga_ruangan',
         'status_persetujuan',
         'alasan_penolakan',
         'id_pengaju',
@@ -36,27 +34,26 @@ class Ruangan extends Model
         'versi',
     ];
 
-    protected $casts = [
-        'kapasitas' => 'integer',
-        'harga_ruangan' => 'integer',
-        'status_aktif' => 'boolean',
-        'versi' => 'integer',
-    ];
-
-    public function scopeTersedia(Builder $query): Builder
+    protected function casts(): array
     {
-        return $query
-            ->where('status_aktif', true)
-            ->where('status_persetujuan', 'disetujui');
+        return [
+            'kapasitas' => 'integer',
+            'status_aktif' => 'boolean',
+            'versi' => 'integer',
+            'dihapus_pada' => 'datetime',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
     }
 
-    public function tarifPerJamAktif(): HasOne
+    public function pengaju(): BelongsTo
     {
-        return $this->hasOne(TarifRuangan::class, 'id_ruangan', 'id_ruangan')
-            ->where('nama_paket', 'per_jam')
-            ->where('berlaku_mulai', '<=', now())
-            ->whereNull('berlaku_sampai')
-            ->latest('berlaku_mulai');
+        return $this->belongsTo(Pengguna::class, 'id_pengaju', 'id_pengguna');
+    }
+
+    public function kursi(): HasMany
+    {
+        return $this->hasMany(KursiRuangan::class, 'id_ruangan', 'id_ruangan');
     }
 
     public function tarif(): HasMany
@@ -64,11 +61,14 @@ class Ruangan extends Model
         return $this->hasMany(TarifRuangan::class, 'id_ruangan', 'id_ruangan');
     }
 
-    public function kursiAktif(): HasMany
+    public function jamOperasional(): HasMany
     {
-        return $this->hasMany(KursiRuangan::class, 'id_ruangan', 'id_ruangan')
-            ->where('status_aktif', true)
-            ->orderBy('kode_kursi');
+        return $this->hasMany(JamOperasionalRuangan::class, 'id_ruangan', 'id_ruangan');
+    }
+
+    public function pengecualianJadwal(): HasMany
+    {
+        return $this->hasMany(PengecualianJadwalRuangan::class, 'id_ruangan', 'id_ruangan');
     }
 
     public function fasilitas(): BelongsToMany
@@ -80,70 +80,16 @@ class Ruangan extends Model
             'id_fasilitas',
             'id_ruangan',
             'id_fasilitas'
-        )->orderBy('fasilitas.nama_fasilitas');
+        );
     }
 
-    public function menuBonus(): BelongsToMany
+    public function menuBonus(): HasMany
     {
-        return $this->belongsToMany(
-            Menu::class,
-            'menu_bonus_ruangan',
-            'id_ruangan',
-            'id_menu',
-            'id_ruangan',
-            'id_menu'
-        )
-            ->withPivot(['jumlah_bonus', 'status_aktif'])
-            ->wherePivot('status_aktif', true)
-            ->wherePivot('jumlah_bonus', '>', 0)
-            ->where('menu.status_tersedia', true)
-            ->where('menu.status_persetujuan', 'disetujui')
-            ->orderBy('menu.nama_menu');
+        return $this->hasMany(MenuBonusRuangan::class, 'id_ruangan', 'id_ruangan');
     }
 
-    public function hargaPerJam(): int
+    public function transaksi(): HasMany
     {
-        if ($this->relationLoaded('tarifPerJamAktif') && $this->tarifPerJamAktif) {
-            return (int) $this->tarifPerJamAktif->harga_tarif;
-        }
-
-        if ((int) ($this->harga_ruangan ?? 0) > 0) {
-            return (int) $this->harga_ruangan;
-        }
-
-        return (int) ($this->tarifPerJamAktif()->value('harga_tarif') ?? 0);
-    }
-
-    public function jumlahKursiEfektif(): int
-    {
-        if (isset($this->kursi_aktif_count) && (int) $this->kursi_aktif_count > 0) {
-            return (int) $this->kursi_aktif_count;
-        }
-
-        return (int) ($this->kapasitas ?? 1);
-    }
-
-    public function isPrivate(): bool
-    {
-        return Str::lower((string) $this->jenis_ruangan) === 'private';
-    }
-
-    public function fotoUrl(): string
-    {
-        $path = $this->foto_ruangan;
-
-        if (blank($path)) {
-            return asset($this->isPrivate() ? 'images/private.jpg' : 'images/share.jpg');
-        }
-
-        if (Str::startsWith($path, ['http://', 'https://', '/'])) {
-            return $path;
-        }
-
-        if (Str::startsWith($path, 'images/')) {
-            return asset($path);
-        }
-
-        return asset('storage/' . ltrim($path, '/'));
+        return $this->hasMany(Transaksi::class, 'id_ruangan', 'id_ruangan');
     }
 }

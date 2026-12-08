@@ -11,10 +11,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    {{-- Tailwind CSS v4 CDN, Alpine.js & Iconify --}}
+    {{-- Tailwind CSS v4 CDN & Iconify (Alpine.js disediakan otomatis oleh Livewire 3) --}}
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+    @livewireStyles
 
     {{-- Konfigurasi Theme Tailwind v4 --}}
     <style type="text/tailwindcss">
@@ -36,10 +36,6 @@
 
     {{-- CSS Animasi --}}
     <style>
-        html {
-            scroll-behavior: smooth;
-        }
-
         @keyframes fadeUp {
             from {
                 opacity: 0;
@@ -77,20 +73,22 @@
         /* Hanya sembunyikan sementara jika JS aktif */
         html.js-ready .reveal {
             opacity: 0;
-            transform: translateY(24px);
-            transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-                        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            transform: translateY(24px) scale(0.985);
+            transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+                        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         html.js-ready .reveal.is-visible {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateY(0) scale(1);
         }
 
         [x-cloak] { display: none !important; }
     </style>
+
+    @include('partials.motion-assets')
 </head>
-<body class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen">
+<body data-layout="public" class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen">
 
     @include('partials.navbar')
 
@@ -105,7 +103,7 @@
     <script>
         document.documentElement.classList.add('js-ready');
 
-        document.addEventListener('DOMContentLoaded', () => {
+        const initPangrangoAnimations = () => {
             const revealEls = document.querySelectorAll('.reveal');
             const showElement = (el) => {
                 el.style.transitionDelay = `${el.dataset.delay || '0'}ms`;
@@ -141,9 +139,13 @@
                 };
                 requestAnimationFrame(updateCounter);
             });
-        });
+        };
+
+        document.addEventListener('DOMContentLoaded', initPangrangoAnimations);
+        document.addEventListener('livewire:navigated', initPangrangoAnimations);
     </script>
 
+    @livewireScripts
     @stack('scripts')
 </body>
 </html>

@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaksi extends Model
 {
-    protected $table = 'transaksi';
-    protected $primaryKey = 'id_transaksi';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
+
+    protected $table = 'transaksi';
+
+    protected $primaryKey = 'id_transaksi';
 
     protected $fillable = [
         'kode_transaksi',
@@ -43,26 +44,36 @@ class Transaksi extends Model
         'waktu_setuju_snk',
     ];
 
-    protected $casts = [
-        'waktu_mulai' => 'datetime',
-        'waktu_selesai' => 'datetime',
-        'jumlah_orang' => 'integer',
-        'subtotal_ruangan' => 'integer',
-        'subtotal_menu' => 'integer',
-        'poin_digunakan' => 'integer',
-        'nilai_diskon_poin' => 'integer',
-        'pajak' => 'integer',
-        'poin_didapatkan' => 'integer',
-        'total_bayar' => 'integer',
-        'snapshot_harga' => 'array',
-        'batas_waktu_bayar' => 'datetime',
-        'jumlah_reschedule' => 'integer',
-        'waktu_setuju_snk' => 'datetime',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'waktu_mulai' => 'datetime',
+            'waktu_selesai' => 'datetime',
+            'jumlah_orang' => 'integer',
+            'subtotal_ruangan' => 'integer',
+            'subtotal_menu' => 'integer',
+            'poin_digunakan' => 'integer',
+            'nilai_diskon_poin' => 'integer',
+            'pajak' => 'integer',
+            'poin_didapatkan' => 'integer',
+            'total_bayar' => 'integer',
+            'snapshot_harga' => 'array',
+            'batas_waktu_bayar' => 'datetime',
+            'jumlah_reschedule' => 'integer',
+            'waktu_setuju_snk' => 'datetime',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
+    }
 
     public function pelanggan(): BelongsTo
     {
         return $this->belongsTo(Pengguna::class, 'id_pelanggan', 'id_pengguna');
+    }
+
+    public function kasirPencatat(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_kasir_pencatat', 'id_pengguna');
     }
 
     public function ruangan(): BelongsTo
@@ -85,15 +96,9 @@ class Transaksi extends Model
         return $this->hasMany(DetailTransaksiMenu::class, 'id_transaksi', 'id_transaksi');
     }
 
-    public function pembayaran(): HasMany
+    public function checkInOut(): HasOne
     {
-        return $this->hasMany(Pembayaran::class, 'id_transaksi', 'id_transaksi');
-    }
-
-    public function pembayaranTerbaru(): HasOne
-    {
-        return $this->hasOne(Pembayaran::class, 'id_transaksi', 'id_transaksi')
-            ->latestOfMany('id_pembayaran');
+        return $this->hasOne(CheckInOut::class, 'id_transaksi', 'id_transaksi');
     }
 
     public function riwayatStatus(): HasMany
@@ -101,9 +106,23 @@ class Transaksi extends Model
         return $this->hasMany(RiwayatStatusTransaksi::class, 'id_transaksi', 'id_transaksi');
     }
 
-    public function isMenuOnly(): bool
+    public function pembayaran(): HasMany
     {
-        return ($this->snapshot_harga['tipe_pesanan'] ?? null) === 'menu'
-            || ((int) $this->subtotal_ruangan === 0 && (int) $this->subtotal_menu > 0);
+        return $this->hasMany(Pembayaran::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function tahanPoin(): HasOne
+    {
+        return $this->hasOne(TahanPoin::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function mutasiPoin(): HasMany
+    {
+        return $this->hasMany(MutasiPoin::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function refund(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'id_transaksi', 'id_transaksi');
     }
 }

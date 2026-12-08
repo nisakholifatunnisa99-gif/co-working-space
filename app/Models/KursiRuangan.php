@@ -3,14 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class KursiRuangan extends Model
 {
-    protected $table = 'kursi_ruangan';
-    protected $primaryKey = 'id_kursi';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
+
+    protected $table = 'kursi_ruangan';
+
+    protected $primaryKey = 'id_kursi';
 
     protected $fillable = [
         'id_ruangan',
@@ -20,7 +22,17 @@ class KursiRuangan extends Model
         'status_aktif',
     ];
 
-    protected $casts = [
-        'status_aktif' => 'boolean',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'status_aktif' => 'boolean',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
+    }
+
+    public function ruangan(): BelongsTo
+    {
+        return $this->belongsTo(Ruangan::class, 'id_ruangan', 'id_ruangan');
+    }
 }

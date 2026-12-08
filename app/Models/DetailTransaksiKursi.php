@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DetailTransaksiKursi extends Model
 {
-    protected $table = 'detail_transaksi_kursi';
-    protected $primaryKey = 'id_detail_kursi';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = null;
+
+    protected $table = 'detail_transaksi_kursi';
+
+    protected $primaryKey = 'id_detail_kursi';
 
     protected $fillable = [
         'id_transaksi',
@@ -19,9 +20,21 @@ class DetailTransaksiKursi extends Model
         'id_kursi',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'tanggal_dibuat' => 'datetime',
+        ];
+    }
+
     public function transaksi(): BelongsTo
     {
         return $this->belongsTo(Transaksi::class, 'id_transaksi', 'id_transaksi');
+    }
+
+    public function ruangan(): BelongsTo
+    {
+        return $this->belongsTo(Ruangan::class, 'id_ruangan', 'id_ruangan');
     }
 
     public function kursi(): BelongsTo

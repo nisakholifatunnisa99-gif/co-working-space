@@ -57,7 +57,7 @@
                     <label for="login-password" class="font-body text-xs font-semibold text-[#1B3800]">
                         Password
                     </label>
-                    <a href="#" class="font-body text-[11px] font-semibold text-[#1B3800] hover:text-[#5b8e09] hover:underline">
+                    <a href="{{ route('password.request') }}" wire:navigate class="font-body text-[11px] font-semibold text-[#1B3800] hover:text-[#5b8e09] hover:underline">
                         Lupa Password?
                     </a>
                 </div>
@@ -85,6 +85,18 @@
                 @enderror
             </div>
 
+            {{-- Ingat Saya --}}
+            <label class="inline-flex items-center gap-2 font-body text-xs text-slate-600 cursor-pointer select-none">
+                <input
+                    type="checkbox"
+                    name="remember"
+                    value="1"
+                    {{ old('remember') ? 'checked' : '' }}
+                    class="rounded border-slate-300 text-[#1B3800] focus:ring-[#94DD22]"
+                >
+                <span>Ingat saya di perangkat ini</span>
+            </label>
+
             {{-- Tombol Submit --}}
             <button
                 type="submit"
@@ -96,7 +108,7 @@
 
         <p class="mt-5 text-center font-body text-xs text-[#333333]">
             Belum punya akun?
-            <a href="{{ route('register') }}" class="font-bold text-[#1B3800] hover:text-[#5b8e09] underline-offset-2 hover:underline">
+            <a href="{{ route('register') }}" wire:navigate class="font-bold text-[#1B3800] hover:text-[#5b8e09] underline-offset-2 hover:underline">
                 Daftar Sekarang
             </a>
         </p>

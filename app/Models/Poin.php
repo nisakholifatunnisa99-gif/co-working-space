@@ -8,11 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Poin extends Model
 {
-    protected $table = 'poin';
-    protected $primaryKey = 'id_poin';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
+
+    protected $table = 'poin';
+
+    protected $primaryKey = 'id_poin';
 
     protected $fillable = [
         'id_pengguna',
@@ -20,10 +21,15 @@ class Poin extends Model
         'poin_hutang',
     ];
 
-    protected $casts = [
-        'total_poin' => 'integer',
-        'poin_hutang' => 'integer',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'total_poin' => 'integer',
+            'poin_hutang' => 'integer',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
+    }
 
     public function pengguna(): BelongsTo
     {
@@ -33,5 +39,10 @@ class Poin extends Model
     public function mutasi(): HasMany
     {
         return $this->hasMany(MutasiPoin::class, 'id_poin', 'id_poin');
+    }
+
+    public function tahanPoin(): HasMany
+    {
+        return $this->hasMany(TahanPoin::class, 'id_poin', 'id_poin');
     }
 }

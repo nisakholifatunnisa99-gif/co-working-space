@@ -7,36 +7,20 @@ use App\Models\MutasiPoin;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Transaksi;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class CustomerContext
 {
     public function currentPelanggan(): Pengguna
     {
-        if (auth()->check()) {
-            $user = auth()->user();
+        $user = auth()->user();
 
-            $pengguna = Pengguna::query()
-                ->where('email', $user->email)
-                ->first();
-
-            if ($pengguna) {
-                return $pengguna;
-            }
-
-            return Pengguna::create([
-                'nama'               => $user->name ?? 'Pelanggan Pangrango',
-                'email'              => $user->email,
-                'kata_sandi'         => $user->password ?? Hash::make(Str::random(16)),
-                'peran'              => 'pelanggan',
-                'status_aktif'       => true,
-                'status_persetujuan' => 'disetujui',
-            ]);
+        if ($user instanceof Pengguna) {
+            return $user;
         }
 
         $pelanggan = Pengguna::query()
-            ->where('peran', 'pelanggan')
+            ->where('peran', Pengguna::PERAN_PELANGGAN)
             ->where('status_aktif', true)
             ->orderBy('id_pengguna')
             ->first();
@@ -49,10 +33,10 @@ class CustomerContext
             'nama'               => 'Dina Aulia',
             'email'              => 'dina.aulia@pangrangospace.id',
             'no_hp'              => '081234567890',
-            'kata_sandi'         => Hash::make('pangrango123'),
-            'peran'              => 'pelanggan',
+            'kata_sandi'         => 'pangrango123',
+            'peran'              => Pengguna::PERAN_PELANGGAN,
             'status_aktif'       => true,
-            'status_persetujuan' => 'disetujui',
+            'status_persetujuan' => Pengguna::PERSETUJUAN_DISETUJUI,
         ]);
     }
 
@@ -98,6 +82,31 @@ class CustomerContext
         return intdiv($totalBayar, $nominal) * $perStep;
     }
 
+    public function isMenuOnly(Transaksi $transaksi): bool
+    {
+        $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
+
+        return ($snapshot['tipe_pesanan'] ?? null) === 'menu'
+            || ((int) $transaksi->subtotal_ruangan === 0 && (int) $transaksi->subtotal_menu > 0);
+    }
+
+    public function resolveImage(?string $path, string $fallback = 'images/latte.jpg'): string
+    {
+        if (blank($path)) {
+            return asset($fallback);
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://', '/'])) {
+            return $path;
+        }
+
+        if (Str::startsWith($path, 'images/')) {
+            return asset($path);
+        }
+
+        return asset('storage/' . ltrim($path, '/'));
+    }
+
     public function awardPointsForTransaction(Transaksi $transaksi, Pengguna $pelanggan, ?AturanPoin $aturan = null): int
     {
         $aturan = $aturan ?? $this->activeAturanPoin();
@@ -115,7 +124,7 @@ class CustomerContext
             return 0;
         }
 
-        $label = $transaksi->isMenuOnly()
+        $label = $this->isMenuOnly($transaksi)
             ? 'Pesanan Menu F&B (' . $transaksi->kode_transaksi . ')'
             : 'Booking ' . ($transaksi->ruangan?->nama_ruangan ?? 'Ruangan') . ' (' . $transaksi->kode_transaksi . ')';
 

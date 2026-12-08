@@ -138,7 +138,7 @@
 
             <div class="pt-4">
                 <div class="grid grid-cols-6 gap-3 sm:gap-6 items-end h-56 border-b border-slate-200 px-2 sm:px-6">
-                    @foreach ($monthlyRevenue as $bar)
+                    @foreach ($monthlyRevenue as $idx => $bar)
                         @php
                             $heightPct = max(22, (int) round(($bar['amount'] / $maxRevenue) * 100));
                             $barClass = match ($bar['tone']) {
@@ -148,13 +148,13 @@
                             };
                         @endphp
                         <div class="flex flex-col items-center justify-end h-full group">
-                            <span class="mb-2 font-mono text-[10px] sm:text-xs font-semibold text-slate-500 group-hover:text-[#1B3800] transition-colors">
+                            <span class="mb-2 font-mono text-[10px] sm:text-xs font-semibold text-slate-500 group-hover:text-[#1B3800] group-hover:-translate-y-0.5 transition-all">
                                 {{ $bar['label'] }}
                             </span>
                             <div
-                                style="height: {{ $heightPct }}%;"
+                                style="height: {{ $heightPct }}%; animation-delay: {{ 150 + ($idx * 85) }}ms;"
                                 title="{{ $bar['month'] }}: Rp{{ number_format((int) $bar['amount'], 0, ',', '.') }}"
-                                class="w-10 sm:w-14 rounded-t-xl {{ $barClass }} transition-all duration-300 group-hover:opacity-90"
+                                class="pg-bar-rise w-10 sm:w-14 rounded-t-xl {{ $barClass }} transition-all duration-300 group-hover:brightness-95 group-hover:scale-x-105"
                             ></div>
                         </div>
                     @endforeach

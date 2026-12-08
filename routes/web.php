@@ -1,63 +1,95 @@
 <?php
 
+use App\Http\Controllers\Auth\ForgotPasswordOtpController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordPageController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\StaffPasswordResetController;
 use App\Http\Controllers\Customer\DashboardController as CustomerDashboardController;
 use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
+use App\Http\Controllers\PublicCoworkingController;
+use App\Http\Controllers\PublicMenuController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('pages.home');
-})->name('home');
+// ================= HALAMAN PUBLIK =================
+Route::get('/', fn () => view('pages.home'))->name('home');
+Route::get('/menu', [PublicMenuController::class, 'index'])->name('menu');
+Route::get('/menu/{id}', [PublicMenuController::class, 'show'])->name('menu.show');
+Route::get('/coworking', [PublicCoworkingController::class, 'index'])->name('coworking');
+Route::get('/coworking/{id}', [PublicCoworkingController::class, 'show'])->name('coworking.show');
+Route::get('/about', fn () => view('pages.about'))->name('about');
+Route::get('/faq', fn () => view('pages.faq'))->name('faq');
 
-Route::get('/menu', function () {
-    return view('pages.menu');
-})->name('menu');
-
-Route::get('/menu/{id}', function ($id) {
-    return view('pages.menu-detail', ['id' => (int) $id]);
-})->name('menu.show');
-
-Route::get('/register', function () {
-    return view('auth.register');
-})->name('register');
-Route::get('/login', function () {
-    return view('auth.login');
-})->name('login');
-// Sementara tombol Booking diarahkan ke halaman Masuk dulu
 Route::get('/booking', function () {
-    return redirect()->route('login');
+    if (auth()->check()) {
+        return redirect()->route(auth()->user()->dashboardRouteName());
+    }
+
+    return redirect()->route('login')
+        ->with('warning', 'Silakan masuk terlebih dahulu untuk melakukan pemesanan ruangan.');
 })->name('booking');
 
-Route::get('/coworking', function () {
-    return view('pages.coworking');
-})->name('coworking');
+// ================= AUTENTIKASI & LUPA PASSWORD OTP =================
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [RegisterController::class, 'show'])->name('register');
+    Route::post('/register', [RegisterController::class, 'store'])
+        ->middleware('throttle:register');
 
-Route::get('/coworking/{id}', function ($id) {
-    return view('pages.coworking-detail', ['id' => (int) $id]);
-})->name('coworking.show');
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])
+        ->middleware('throttle:login');
 
-Route::get('/about', function () {
-    return view('pages.about');
-})->name('about');
+    Route::get('/forgot-password', [ForgotPasswordOtpController::class, 'showRequestForm'])
+        ->name('password.request');
+    Route::post('/forgot-password', [ForgotPasswordOtpController::class, 'sendOtp'])
+        ->middleware('throttle:otp-request')
+        ->name('password.email');
 
-Route::get('/faq', function () {
-    return view('pages.faq');
-})->name('faq');
+    Route::get('/forgot-password/verify', [ForgotPasswordOtpController::class, 'showVerifyForm'])
+        ->name('password.otp.form');
+    Route::post('/forgot-password/verify', [ForgotPasswordOtpController::class, 'verifyOtp'])
+        ->middleware('throttle:otp-verify')
+        ->name('password.otp.verify');
 
-// ================= ROUTE DASHBOARD CUSTOMER =================
-Route::prefix('dashboard')->group(function () {
-    Route::get('/', [CustomerDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/pesan-menu', [OrderMenuController::class, 'index'])->name('customer.menu');
-    Route::post('/pesan-menu', [OrderMenuController::class, 'store'])->name('customer.menu.store');
-    Route::get('/pesan-ruangan', [OrderSpaceController::class, 'index'])->name('customer.spaces');
-    Route::get('/pesan-ruangan/{id}', fn ($id) => view('customer.order-space-detail', ['id' => (int) $id]))->name('customer.spaces.detail');
-    Route::get('/pesan-ruangan/{id}/add-on', fn ($id) => view('customer.order-space-addon', ['id' => (int) $id]))->name('customer.spaces.addon');
-    Route::get('/riwayat-pesanan', fn () => view('customer.order-history'))->name('customer.orders');
-    Route::get('/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
+    Route::get('/reset-password', [ForgotPasswordOtpController::class, 'showResetForm'])
+        ->name('password.reset.form');
+    Route::post('/reset-password', [ForgotPasswordOtpController::class, 'resetPassword'])
+        ->name('password.update');
+});
+
+// ================= AKSI TERAUTENTIKASI UMUM =================
+Route::middleware(['auth', 'active.account'])->group(function () {
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
+    Route::get('/profil/ubah-password', [PasswordPageController::class, 'show'])
+        ->name('password.change');
+
+    Route::post('/staff/{pengguna}/reset-password', [StaffPasswordResetController::class, 'update'])
+        ->middleware('role:owner,superadmin')
+        ->name('staff.password.reset');
+});
+
+// ================= ROUTE DASHBOARD CUSTOMER (PELANGGAN) =================
+Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function () {
+    Route::get('/dashboard', [CustomerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/pesan-menu', [OrderMenuController::class, 'index'])->name('customer.menu');
+    Route::post('/dashboard/pesan-menu', [OrderMenuController::class, 'store'])->name('customer.menu.store');
+    Route::get('/dashboard/pesan-ruangan', [OrderSpaceController::class, 'index'])->name('customer.spaces');
+    Route::get('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'show'])->name('customer.spaces.detail');
+    Route::get('/dashboard/pesan-ruangan/{id}/availability', [OrderSpaceController::class, 'availability'])->name('customer.spaces.availability');
+    Route::post('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'store'])
+        ->middleware('throttle:booking')
+        ->name('customer.spaces.store');
+    Route::get('/dashboard/pesan-ruangan/{id}/add-on', [OrderSpaceController::class, 'addons'])->name('customer.spaces.addon');
+    Route::post('/dashboard/pesan-ruangan/hold/{transaksi}/cancel', [OrderSpaceController::class, 'cancelHold'])
+        ->name('customer.spaces.cancel-hold');
+    Route::get('/dashboard/riwayat-pesanan', fn () => view('customer.order-history'))->name('customer.orders');
+    Route::get('/dashboard/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
 });
 
 // ================= ROUTE DASHBOARD ADMIN =================
-Route::prefix('admin')->name('admin.')->group(function () {
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'role:admin'])->group(function () {
     Route::get('/', fn () => view('admin.dashboard'))->name('dashboard');
 
     Route::get('/ruangan', fn () => view('admin.spaces'))->name('spaces');
@@ -74,7 +106,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 });
 
 // ================= ROUTE DASHBOARD FINANCE =================
-Route::prefix('finance')->name('finance.')->group(function () {
+Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account', 'role:finance'])->group(function () {
     Route::get('/', fn () => view('finance.dashboard'))->name('dashboard');
     Route::get('/refund', fn () => view('finance.refunds'))->name('refunds');
     Route::get('/transaksi', fn () => view('finance.transactions'))->name('transactions');
@@ -82,7 +114,7 @@ Route::prefix('finance')->name('finance.')->group(function () {
 });
 
 // ================= ROUTE DASHBOARD KASIR =================
-Route::prefix('kasir')->name('kasir.')->group(function () {
+Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
     Route::get('/', fn () => view('kasir.dashboard'))->name('dashboard');
     Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
     Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
@@ -90,7 +122,7 @@ Route::prefix('kasir')->name('kasir.')->group(function () {
 });
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
-Route::prefix('superadmin')->name('superadmin.')->group(function () {
+Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account', 'role:superadmin'])->group(function () {
     Route::get('/', fn () => view('superadmin.dashboard'))->name('dashboard');
     Route::get('/akun', fn () => view('superadmin.accounts'))->name('accounts');
     Route::get('/hak-akses', fn () => view('superadmin.permissions'))->name('permissions');
@@ -98,7 +130,7 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
 });
 
 // ================= ROUTE DASHBOARD OWNER =================
-Route::prefix('owner')->name('owner.')->group(function () {
+Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'role:owner'])->group(function () {
     Route::get('/', fn () => view('owner.dashboard'))->name('dashboard');
     Route::get('/persetujuan', fn () => view('owner.approvals'))->name('approvals');
     Route::get('/audit-log', fn () => view('owner.audit'))->name('audit');

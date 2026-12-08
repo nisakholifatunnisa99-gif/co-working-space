@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DetailTransaksiMenu extends Model
 {
-    protected $table = 'detail_transaksi_menu';
-    protected $primaryKey = 'id_detail_menu';
-
     public const CREATED_AT = 'tanggal_dibuat';
     public const UPDATED_AT = 'tanggal_diubah';
+
+    protected $table = 'detail_transaksi_menu';
+
+    protected $primaryKey = 'id_detail_menu';
 
     protected $fillable = [
         'id_transaksi',
@@ -26,12 +27,17 @@ class DetailTransaksiMenu extends Model
         'status_penyajian',
     ];
 
-    protected $casts = [
-        'jumlah' => 'integer',
-        'jumlah_gratis' => 'integer',
-        'harga_satuan_saat_pesan' => 'integer',
-        'subtotal' => 'integer',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'jumlah' => 'integer',
+            'jumlah_gratis' => 'integer',
+            'harga_satuan_saat_pesan' => 'integer',
+            'subtotal' => 'integer',
+            'tanggal_dibuat' => 'datetime',
+            'tanggal_diubah' => 'datetime',
+        ];
+    }
 
     public function transaksi(): BelongsTo
     {
@@ -46,5 +52,10 @@ class DetailTransaksiMenu extends Model
     public function paketMenu(): BelongsTo
     {
         return $this->belongsTo(PaketMenu::class, 'id_paket_menu', 'id_paket_menu');
+    }
+
+    public function bonus(): BelongsTo
+    {
+        return $this->belongsTo(MenuBonusRuangan::class, 'id_bonus', 'id_bonus');
     }
 }

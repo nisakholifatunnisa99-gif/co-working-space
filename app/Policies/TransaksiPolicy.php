@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Pengguna;
+use App\Models\Transaksi;
+
+class TransaksiPolicy
+{
+    public function viewAny(Pengguna $actor): bool
+    {
+        return $actor->canLogin();
+    }
+
+    public function view(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
+        }
+
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+            Pengguna::PERAN_FINANCE,
+            Pengguna::PERAN_OWNER,
+        ]);
+    }
+
+    public function createOnline(Pengguna $actor): bool
+    {
+        return $actor->hasRole(Pengguna::PERAN_PELANGGAN) && $actor->canLogin();
+    }
+
+    public function createWalkin(Pengguna $actor): bool
+    {
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function cancelHold(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
+        }
+
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function checkin(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function checkout(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function reschedule(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
+        }
+
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function requestRefund(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
+        }
+
+        return $actor->hasRole([
+            Pengguna::PERAN_KASIR,
+            Pengguna::PERAN_ADMIN,
+        ]);
+    }
+
+    public function viewReceipt(Pengguna $actor, Transaksi $transaksi): bool
+    {
+        return $this->view($actor, $transaksi);
+    }
+}
