@@ -3,10 +3,8 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
-use App\Models\DetailTransaksiKursi;
 use App\Models\DetailTransaksiMenu;
 use App\Models\KategoriMenu;
-use App\Models\KursiRuangan;
 use App\Models\Menu;
 use App\Models\PaketMenu;
 use App\Models\Pembayaran;
@@ -49,16 +47,18 @@ class OrderMenuController extends Controller
 
         $roomTypes = [
             'shared' => [
-                'label'     => 'Shared Space',
+                'label'     => 'Cafe',
                 'desc'      => 'Dine-in area kafe · pilih nomor meja',
-                'locations' => $sharedRooms->pluck('nama_ruangan')->values()->all() ?: ['Shared Space'],
+                'enabled'   => true,
+                'locations' => $sharedRooms->pluck('nama_ruangan')->values()->all() ?: ['Area Cafe'],
                 'seats'     => $buildSeats($sharedRooms),
             ],
             'private' => [
-                'label'     => 'Private Space',
-                'desc'      => 'Ruang kerja · pilih ruangan & kursi',
-                'locations' => $privateRooms->pluck('nama_ruangan')->values()->all() ?: ['Private Space'],
-                'seats'     => $buildSeats($privateRooms),
+                'label'     => 'Coworking Space',
+                'desc'      => 'Pemesanan ruangan belum diaktifkan',
+                'enabled'   => false,
+                'locations' => [],
+                'seats'     => [],
             ],
         ];
 
@@ -120,27 +120,30 @@ class OrderMenuController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'room_type'   => ['required', 'in:shared,private'],
-            'location'    => ['required', 'string', 'max:150'],
-            'seat'        => ['nullable', 'string', 'max:20'],
-            'items'       => ['required', 'array', 'min:1'],
-            'items.*.id'  => ['required', 'string'],
-            'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
+            'room_type'       => ['required', 'in:shared'],
+            'location'        => ['required', 'string', 'max:150'],
+            'seat'            => ['nullable', 'string', 'max:20'],
+            'payment_method'  => ['required', 'in:kartu_bank,e_wallet'],
+            'payment_channel' => ['nullable', 'string', 'max:40'],
+            'items'           => ['required', 'array', 'min:1'],
+            'items.*.id'      => ['required', 'string'],
+            'items.*.qty'     => ['required', 'integer', 'min:1', 'max:99'],
+        ], [
+            'room_type.in'            => 'Pemesanan ruangan Coworking Space belum diaktifkan pada halaman pesan menu.',
+            'payment_method.required' => 'Silakan pilih metode pembayaran (Kartu Bank atau E-Wallet).',
+            'payment_method.in'       => 'Metode pembayaran harus Kartu Bank atau E-Wallet.',
         ]);
 
         $ruangan = Ruangan::query()
             ->where('status_aktif', true)
             ->where('status_persetujuan', 'disetujui')
+            ->whereRaw("LOWER(jenis_ruangan) <> 'private'")
             ->where('nama_ruangan', $validated['location'])
             ->first()
             ?? Ruangan::query()
                 ->where('status_aktif', true)
                 ->where('status_persetujuan', 'disetujui')
-                ->when(
-                    $validated['room_type'] === 'private',
-                    fn ($q) => $q->whereRaw("LOWER(jenis_ruangan) = 'private'"),
-                    fn ($q) => $q->whereRaw("LOWER(jenis_ruangan) <> 'private'")
-                )
+                ->whereRaw("LOWER(jenis_ruangan) <> 'private'")
                 ->first()
             ?? Ruangan::query()->first();
 
@@ -212,6 +215,13 @@ class OrderMenuController extends Controller
             $kode = $this->context->generateUniqueCode('MNU');
             $invoice = 'INV-' . $now->format('Ymd') . '-' . random_int(1000, 9999);
 
+            $paymentMethod = $validated['payment_method'];
+            $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
+            if ($paymentChannel === '') {
+                $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
+            }
+            $paymentLabel = ($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet') . ' (' . $paymentChannel . ')';
+
             $transaksi = Transaksi::create([
                 'kode_transaksi'    => $kode,
                 'nomor_invoice'     => $invoice,
@@ -233,11 +243,14 @@ class OrderMenuController extends Controller
                 'poin_didapatkan'   => 0,
                 'total_bayar'       => $subtotalMenu,
                 'snapshot_harga'    => [
-                    'tipe_pesanan' => 'menu',
-                    'room_type'    => $validated['room_type'],
-                    'lokasi_antar' => $validated['location'],
-                    'kode_kursi'   => $validated['seat'] ?: null,
-                    'items'        => $resolvedItems,
+                    'tipe_pesanan'      => 'menu',
+                    'room_type'         => $validated['room_type'],
+                    'lokasi_antar'      => $validated['location'],
+                    'kode_kursi'        => $validated['seat'] ?: null,
+                    'metode_pembayaran' => $paymentMethod,
+                    'channel_pembayaran'=> $paymentChannel,
+                    'penyedia'          => 'midtrans',
+                    'items'             => $resolvedItems,
                 ],
                 'status_transaksi'  => 'terkonfirmasi',
                 'batas_waktu_bayar' => $now->copy()->addMinutes(15),
@@ -260,26 +273,11 @@ class OrderMenuController extends Controller
                 ]);
             }
 
-            if (! empty($validated['seat'])) {
-                $kursi = KursiRuangan::query()
-                    ->where('id_ruangan', $ruangan->id_ruangan)
-                    ->where('kode_kursi', $validated['seat'])
-                    ->first();
-
-                if ($kursi) {
-                    DetailTransaksiKursi::create([
-                        'id_transaksi' => $transaksi->id_transaksi,
-                        'id_ruangan'   => $ruangan->id_ruangan,
-                        'id_kursi'     => $kursi->id_kursi,
-                    ]);
-                }
-            }
-
             Pembayaran::create([
                 'id_transaksi'        => $transaksi->id_transaksi,
                 'kode_order'          => 'PAY-' . $kode,
-                'penyedia_pembayaran' => 'internal',
-                'metode_pembayaran'   => 'qris',
+                'penyedia_pembayaran' => 'midtrans',
+                'metode_pembayaran'   => $paymentMethod,
                 'jumlah_dibayar'      => $subtotalMenu,
                 'mata_uang'           => 'IDR',
                 'status_pembayaran'   => 'lunas',
@@ -294,26 +292,31 @@ class OrderMenuController extends Controller
                 'status_sebelumnya' => null,
                 'status_sesudahnya' => 'terkonfirmasi',
                 'id_pelaku'         => $pelanggan->id_pengguna,
-                'alasan'            => 'Pesanan menu pelanggan berhasil dibayar',
+                'alasan'            => 'Pesanan menu pelanggan dibayar via ' . $paymentLabel,
                 'waktu_kejadian'    => $now,
             ]);
 
             $pointsEarned = $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
 
             return [
-                'kode'          => $kode,
-                'total'         => $subtotalMenu,
-                'points_earned' => $pointsEarned,
+                'kode'            => $kode,
+                'total'           => $subtotalMenu,
+                'payment_method'  => $paymentMethod,
+                'payment_channel' => $paymentChannel,
+                'payment_label'   => $paymentLabel,
+                'points_earned'   => $pointsEarned,
             ];
         });
 
         $pointNote = $result['points_earned'] > 0 ? " (+{$result['points_earned']} Poin)" : '';
 
         return response()->json([
-            'ok'             => true,
-            'kode_transaksi' => $result['kode'],
-            'points_earned'  => $result['points_earned'],
-            'message'        => "Pesanan {$result['kode']} berhasil disimpan & diproses!{$pointNote}",
+            'ok'              => true,
+            'kode_transaksi'  => $result['kode'],
+            'payment_method'  => $result['payment_method'],
+            'payment_channel' => $result['payment_channel'],
+            'points_earned'   => $result['points_earned'],
+            'message'         => "Pesanan {$result['kode']} dibayar via {$result['payment_label']} berhasil disimpan!{$pointNote}",
         ]);
     }
 }

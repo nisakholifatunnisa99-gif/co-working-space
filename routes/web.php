@@ -84,7 +84,7 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
     Route::get('/dashboard/pesan-ruangan/{id}/add-on', [OrderSpaceController::class, 'addons'])->name('customer.spaces.addon');
     Route::post('/dashboard/pesan-ruangan/hold/{transaksi}/cancel', [OrderSpaceController::class, 'cancelHold'])
         ->name('customer.spaces.cancel-hold');
-    Route::get('/dashboard/riwayat-pesanan', fn () => view('customer.order-history'))->name('customer.orders');
+    Route::get('/dashboard/riwayat-pesanan', [CustomerDashboardController::class, 'history'])->name('customer.orders');
     Route::get('/dashboard/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
 });
 
