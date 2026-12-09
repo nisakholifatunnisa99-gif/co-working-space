@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\Admin\FacilityController as AdminFacilityController;
+use App\Http\Controllers\Admin\MenuPackageController as AdminMenuPackageController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Admin\SpaceController as AdminSpaceController;
 use App\Http\Controllers\Auth\ForgotPasswordOtpController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordPageController;
@@ -92,16 +96,22 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'role:admin'])->group(function () {
     Route::get('/', fn () => view('admin.dashboard'))->name('dashboard');
 
-    Route::get('/ruangan', fn () => view('admin.spaces'))->name('spaces');
+    Route::get('/ruangan', [AdminSpaceController::class, 'index'])->name('spaces');
     Route::get('/ruangan/tambah', fn () => view('admin.spaces-form'))->name('spaces.create');
+    Route::patch('/ruangan/{ruangan}/nonaktifkan', [AdminSpaceController::class, 'deactivate'])->name('spaces.deactivate');
+    Route::patch('/ruangan/{ruangan}/aktifkan', [AdminSpaceController::class, 'activate'])->name('spaces.activate');
 
-    Route::get('/menu-paket', fn () => view('admin.menus'))->name('menus');
+    Route::get('/menu-paket', [AdminMenuPackageController::class, 'index'])->name('menus');
     Route::get('/menu-paket/tambah', fn () => view('admin.menus-form'))->name('menus.create');
+    Route::get('/menu-paket/menu/{menu}/edit', [AdminMenuPackageController::class, 'editMenu'])->name('menus.edit');
+    Route::put('/menu-paket/menu/{menu}', [AdminMenuPackageController::class, 'updateMenu'])->name('menus.update');
+    Route::get('/menu-paket/paket/{paket}/edit', [AdminMenuPackageController::class, 'editPackage'])->name('packages.edit');
+    Route::put('/menu-paket/paket/{paket}', [AdminMenuPackageController::class, 'updatePackage'])->name('packages.update');
 
-    Route::get('/fasilitas', fn () => view('admin.facilities'))->name('facilities');
+    Route::get('/fasilitas', [AdminFacilityController::class, 'index'])->name('facilities');
     Route::get('/fasilitas/tambah', fn () => view('admin.facilities-form'))->name('facilities.create');
 
-    Route::get('/pesanan', fn () => view('admin.orders'))->name('orders');
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders');
     Route::get('/riwayat-pengajuan', fn () => view('admin.submissions'))->name('submissions');
 });
 

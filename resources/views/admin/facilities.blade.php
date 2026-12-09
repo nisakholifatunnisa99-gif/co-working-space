@@ -1,17 +1,30 @@
 @extends('layouts.admin')
 
 @php
-    $facilities = $facilities ?? [
-        ['id' => 1, 'name' => 'Wi-Fi 600 Mbps',    'desc' => 'Terpasang di semua ruangan.'],
-        ['id' => 2, 'name' => 'Smart TV 55" & HDMI','desc' => 'Tersedia di Private Room Saga, Gede, dan Pod Salak.'],
-        ['id' => 3, 'name' => 'Whiteboard & Spidol','desc' => 'Tersedia untuk ruang rapat dan sesi brainstorming.'],
+    $facilities = $facilities ?? [];
+    $facilitiesConfig = [
+        'facilities' => $facilities,
     ];
 @endphp
 
 @section('title', 'Manajemen Fasilitas — Admin Pangrango Space')
 
 @section('content')
-    <div x-data="{ facilities: @js($facilities) }" class="space-y-6">
+    <script type="application/json" id="admin-facilities-config">@json($facilitiesConfig)</script>
+
+    <div
+        x-data="{
+            facilities: [],
+            init() {
+                const el = document.getElementById('admin-facilities-config');
+                if (el) {
+                    const cfg = JSON.parse(el.textContent || '{}');
+                    this.facilities = Array.isArray(cfg.facilities) ? cfg.facilities : [];
+                }
+            }
+        }"
+        class="space-y-6"
+    >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Manajemen Fasilitas</h1>
@@ -22,11 +35,17 @@
             </a>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div x-show="facilities.length > 0" class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <template x-for="fac in facilities" :key="fac.id">
                 <article class="rounded-3xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4 min-h-[180px]">
                     <div>
-                        <h2 x-text="fac.name" class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]"></h2>
+                        <div class="flex items-start justify-between gap-2">
+                            <h2 x-text="fac.name" class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]"></h2>
+                            <span
+                                class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold shrink-0"
+                                x-text="`${fac.rooms_count || 0} Ruangan`"
+                            ></span>
+                        </div>
                         <p x-text="fac.desc" class="mt-1.5 font-body text-xs text-slate-500 leading-relaxed"></p>
                     </div>
 
@@ -40,6 +59,10 @@
                     </div>
                 </article>
             </template>
+        </div>
+
+        <div x-cloak x-show="facilities.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F8FAF4] p-8 text-center font-body text-xs text-slate-500">
+            Belum ada data fasilitas di database.
         </div>
     </div>
 @endsection
