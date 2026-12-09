@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
+use App\Models\MutasiPoin;
 use App\Models\Transaksi;
 use App\Services\CustomerContext;
 use Illuminate\View\View;
@@ -208,6 +209,88 @@ class DashboardController extends Controller
         return view('customer.order-history', [
             'customer' => $this->context->sidebarCustomer(),
             'orders'   => $orders,
+        ]);
+    }
+
+    public function points(): View
+    {
+        $pelanggan = $this->context->currentPelanggan();
+        $aturan = $this->context->activeAturanPoin();
+        $poin = $this->context->currentPoin($pelanggan);
+
+        $mutasiList = MutasiPoin::query()
+            ->where('id_poin', $poin->id_poin)
+            ->whereNotNull('id_transaksi')
+            ->with(['transaksi.ruangan', 'transaksi.detailMenu'])
+            ->orderByDesc('waktu_kejadian')
+            ->orderByDesc('id_mutasi')
+            ->get();
+
+        $totalEarned = (int) $mutasiList
+            ->where('perubahan_poin', '>', 0)
+            ->sum('perubahan_poin');
+
+        $totalRedeemed = (int) abs(
+            $mutasiList
+                ->where('perubahan_poin', '<', 0)
+                ->sum('perubahan_poin')
+        );
+
+        $currentBalance = (int) $poin->total_poin;
+
+        $pointSummary = (object) [
+            'current_balance' => $currentBalance,
+            'balance_value'   => $currentBalance * (int) $aturan->nilai_rupiah_per_poin,
+            'total_earned'    => $totalEarned,
+            'total_redeemed'  => $totalRedeemed,
+        ];
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+
+        $pointLogs = $mutasiList->map(function (MutasiPoin $mutasi) use ($tz) {
+            $trx = $mutasi->transaksi;
+            $waktu = $mutasi->waktu_kejadian?->copy()->timezone($tz)->locale('id');
+
+            $title = $mutasi->keterangan ?: 'Aktivitas Poin';
+            $reference = '-';
+
+            if ($trx) {
+                $isMenuOnly = $this->context->isMenuOnly($trx);
+                if ($isMenuOnly) {
+                    $menuSummary = $trx->detailMenu
+                        ->map(fn ($dm) => $dm->jumlah . 'x ' . $dm->nama_item_saat_pesan)
+                        ->implode(', ');
+                    $title = $menuSummary !== ''
+                        ? 'Pesanan Menu (' . $menuSummary . ')'
+                        : 'Pesanan Menu F&B';
+                } else {
+                    $title = 'Booking ' . ($trx->ruangan?->nama_ruangan ?? 'Ruangan Coworking');
+                }
+
+                $reference = 'Ref: ' . $trx->kode_transaksi . ' (Rp' . number_format((int) $trx->total_bayar, 0, ',', '.') . ')';
+            }
+
+            $typeLabel = match ($mutasi->jenis_mutasi) {
+                'dapat'             => 'Perolehan',
+                'tukar'             => 'Penukaran',
+                'kembalikan_refund' => 'Pengembalian',
+                'tarik_refund'      => 'Penarikan Refund',
+                default             => ucfirst(str_replace('_', ' ', (string) $mutasi->jenis_mutasi)),
+            };
+
+            return (object) [
+                'date'      => $waktu ? $waktu->translatedFormat('j M Y, H:i') : '-',
+                'title'     => $title,
+                'reference' => $reference,
+                'type'      => $typeLabel,
+                'points'    => (int) $mutasi->perubahan_poin,
+            ];
+        })->values()->all();
+
+        return view('customer.point-history', [
+            'customer'     => $this->context->sidebarCustomer(),
+            'pointSummary' => $pointSummary,
+            'pointLogs'    => $pointLogs,
         ]);
     }
 }
