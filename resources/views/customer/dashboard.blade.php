@@ -3,51 +3,23 @@
 @section('title', 'Beranda Pelanggan — Pangrango Space')
 
 @php
-    // =========================================================================
-    // DATA FALLBACK DUMMY (Nantinya otomatis tertimpa oleh Controller Backend)
-    // =========================================================================
     $customer = $customer ?? (object) [
-        'name' => auth()->user()->nama ?? auth()->user()->name ?? 'Dina Aulia',
+        'name' => auth()->user()->nama ?? auth()->user()->name ?? 'Pelanggan',
         'membership' => 'Member Dedicated · Bogor',
     ];
 
     $firstName = explode(' ', trim($customer->name))[0];
 
     $stats = $stats ?? [
-        'waiting_count'   => 1,
-        'waiting_code'    => 'PGW-2058',
-        'completed_count' => 12,
-        'canceled_count'  => 1,
-        'reward_points'   => 320,
-        'reward_value'    => 32000,
+        'waiting_count'   => 0,
+        'waiting_code'    => null,
+        'completed_count' => 0,
+        'canceled_count'  => 0,
+        'reward_points'   => 0,
+        'reward_value'    => 0,
     ];
 
-    $bookings = $bookings ?? [
-        (object) [
-            'code'     => 'PGW-2056',
-            'room'     => 'Dedicated Desk — Corner #3',
-            'addon'    => 'Termasuk loker & monitor',
-            'schedule' => 'Hari ini, 10:00-18:00',
-            'status'   => 'Sedang Aktif',
-            'badge'    => 'active', // active | done | canceled
-        ],
-        (object) [
-            'code'     => 'PGW-2041',
-            'room'     => 'Private Room — Saga (4 orang)',
-            'addon'    => 'Add-on: 4x Coffee Break',
-            'schedule' => '27 Nov, 14:00-16:00',
-            'status'   => 'Selesai',
-            'badge'    => 'done',
-        ],
-        (object) [
-            'code'     => 'PGW-2034',
-            'room'     => 'Hot Desk — Loft #2',
-            'addon'    => 'Tanpa add-on F&B',
-            'schedule' => '24 Nov, 09:00-13:00',
-            'status'   => 'Dibatalkan',
-            'badge'    => 'canceled',
-        ],
-    ];
+    $bookings = $bookings ?? [];
 
     $todayFormatted = \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y');
 @endphp
@@ -283,18 +255,22 @@
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        document.querySelectorAll('.stat-counter').forEach((el) => {
-            const target = parseInt(el.dataset.target || '0', 10);
-            const start = performance.now();
-            const tick = (now) => {
-                const progress = Math.min((now - start) / 700, 1);
-                el.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3)));
-                if (progress < 1) requestAnimationFrame(tick);
-                else el.textContent = target;
-            };
-            requestAnimationFrame(tick);
-        });
-    });
+    (function () {
+        const animateStats = () => {
+            document.querySelectorAll('.stat-counter').forEach((el) => {
+                const target = parseInt(el.dataset.target || '0', 10);
+                const start = performance.now();
+                const tick = (now) => {
+                    const progress = Math.min((now - start) / 700, 1);
+                    el.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3)));
+                    if (progress < 1) requestAnimationFrame(tick);
+                    else el.textContent = target;
+                };
+                requestAnimationFrame(tick);
+            });
+        };
+        document.addEventListener('DOMContentLoaded', animateStats);
+        document.addEventListener('livewire:navigated', animateStats);
+    })();
 </script>
 @endpush

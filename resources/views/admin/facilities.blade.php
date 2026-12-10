@@ -1,13 +1,9 @@
 @extends('layouts.admin')
 
 @php
-    $facilities = $facilities ?? [
-        ['id' => 1, 'icon' => 'lucide:wifi',         'name' => 'Wi-Fi 600 Mbps',         'desc' => 'Jaringan fiber optik berkecepatan tinggi di seluruh area ruangan.'],
-        ['id' => 2, 'icon' => 'lucide:tv',           'name' => 'Smart TV 55" & HDMI',    'desc' => 'Tersedia di Private Room Saga, Gede, dan Pod Salak untuk presentasi.'],
-        ['id' => 3, 'icon' => 'lucide:presentation', 'name' => 'Whiteboard & Spidol',    'desc' => 'Papan tulis kaca lengkap dengan spidol untuk sesi brainstorming.'],
-        ['id' => 4, 'icon' => 'lucide:wind',         'name' => 'AC & Sirkulasi Udara',   'desc' => 'Pendingin ruangan terkalibrasi nyaman untuk bekerja seharian.'],
-        ['id' => 5, 'icon' => 'lucide:plug-zap',     'name' => 'Stop Kontak Tiap Kursi', 'desc' => 'Colokan listrik & USB port tersedia di setiap meja dan kursi kerja.'],
-        ['id' => 6, 'icon' => 'lucide:coffee',       'name' => 'Akses Menu Cafe',        'desc' => 'Pemesanan kopi, teh, dan makanan cafe langsung ke meja ruangan.'],
+    $facilities = $facilities ?? [];
+    $facilitiesConfig = [
+        'facilities' => $facilities,
     ];
 
     $iconChoices = [
@@ -25,6 +21,8 @@
 @section('title', 'Manajemen Fasilitas — Admin Pangrango Space')
 
 @section('content')
+    <script type="application/json" id="admin-facilities-config">@json($facilitiesConfig)</script>
+
     <div x-data="adminFacilities()" @keydown.escape.window="deleteItem = null" class="space-y-6">
 
         {{-- Header --}}
@@ -57,7 +55,7 @@
                 </div>
 
                 <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-                    <table class="w-full text-left border-collapse min-w-[540px]">
+                    <table x-show="filtered.length > 0" class="w-full text-left border-collapse min-w-[560px]">
                         <thead>
                             <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                                 <th class="py-3 px-4 w-2/5">Fasilitas</th>
@@ -76,7 +74,13 @@
                                             <span class="w-8 h-8 rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center shrink-0">
                                                 <iconify-icon :icon="fac.icon || 'lucide:sparkles'" width="16" height="16" class="block"></iconify-icon>
                                             </span>
-                                            <span class="font-sans font-bold text-[#1B3800]" x-text="fac.name"></span>
+                                            <div class="min-w-0">
+                                                <p class="font-sans font-bold text-[#1B3800] leading-snug" x-text="fac.name"></p>
+                                                <span
+                                                    class="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold"
+                                                    x-text="`${fac.rooms_count || 0} Ruangan`"
+                                                ></span>
+                                            </div>
                                         </div>
                                     </td>
                                     <td class="py-3 px-4 text-slate-600 leading-relaxed" x-text="fac.desc"></td>
@@ -104,7 +108,7 @@
                     </table>
 
                     <div x-cloak x-show="filtered.length === 0" class="p-8 text-center font-body text-xs text-slate-500">
-                        Tidak ada fasilitas yang cocok dengan pencarian.
+                        <span x-text="facilities.length === 0 ? 'Belum ada data fasilitas di database.' : 'Tidak ada fasilitas yang cocok dengan pencarian.'"></span>
                     </div>
                 </div>
             </div>
@@ -229,7 +233,7 @@
         function adminFacilities() {
             return {
                 search: '',
-                facilities: @js($facilities),
+                facilities: [],
                 editingId: null,
                 deleteItem: null,
                 savedMsg: '',
@@ -237,6 +241,13 @@
                     icon: 'lucide:sparkles',
                     name: '',
                     desc: '',
+                },
+                init() {
+                    const el = document.getElementById('admin-facilities-config');
+                    if (el) {
+                        const cfg = JSON.parse(el.textContent || '{}');
+                        this.facilities = Array.isArray(cfg.facilities) ? cfg.facilities : [];
+                    }
                 },
                 get filtered() {
                     const q = this.search.trim().toLowerCase();
@@ -278,6 +289,7 @@
                             icon: this.form.icon,
                             name,
                             desc,
+                            rooms_count: 0,
                         });
                         this.savedMsg = 'Fasilitas baru berhasil ditambahkan.';
                     }
