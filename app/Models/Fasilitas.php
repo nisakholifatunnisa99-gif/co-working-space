@@ -16,6 +16,7 @@ class Fasilitas extends Model
 
     protected $fillable = [
         'nama_fasilitas',
+        'deskripsi',
     ];
 
     protected function casts(): array

@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\FacilityController as AdminFacilityController;
+use App\Http\Controllers\Admin\MenuController as AdminMenuController;
+use App\Http\Controllers\Admin\SpaceController as AdminSpaceController;
+use App\Http\Controllers\Admin\SubmissionController as AdminSubmissionController;
 use App\Http\Controllers\Auth\ForgotPasswordOtpController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordPageController;
@@ -10,6 +15,7 @@ use App\Http\Controllers\Customer\DashboardController as CustomerDashboardContro
 use App\Http\Controllers\Customer\OrderHistoryController;
 use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
+use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use Illuminate\Support\Facades\Route;
@@ -88,31 +94,50 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
         ->name('customer.spaces.cancel-hold');
     Route::get('/bookings/{transaksi}/pay', [BookingPaymentController::class, 'pay'])
         ->name('customer.bookings.pay');
+    Route::post('/bookings/{transaksi}/apply-points', [BookingPaymentController::class, 'applyPoints'])
+        ->name('customer.bookings.apply-points');
     Route::post('/bookings/{transaksi}/simulate', [BookingPaymentController::class, 'simulate'])
         ->name('customer.bookings.simulate');
     Route::get('/dashboard/bookings/{transaksi}/receipt', [BookingPaymentController::class, 'receipt'])
         ->name('customer.bookings.receipt');
     Route::get('/dashboard/riwayat-pesanan', [OrderHistoryController::class, 'index'])
         ->name('customer.orders');
-    Route::get('/dashboard/riwayat-point', [CustomerDashboardController::class, 'points'])
+    Route::get('/dashboard/riwayat-point', [PointHistoryController::class, 'index'])
         ->name('customer.points');
 });
 
 // ================= ROUTE DASHBOARD ADMIN =================
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'role:admin'])->group(function () {
-    Route::get('/', fn () => view('admin.dashboard'))->name('dashboard');
+    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/ruangan', fn () => view('admin.spaces'))->name('spaces');
-    Route::get('/ruangan/tambah', fn () => view('admin.spaces-form'))->name('spaces.create');
+    Route::get('/ruangan', [AdminSpaceController::class, 'index'])->name('spaces');
+    Route::get('/ruangan/tambah', [AdminSpaceController::class, 'create'])->name('spaces.create');
+    Route::post('/ruangan', [AdminSpaceController::class, 'store'])->name('spaces.store');
+    Route::get('/ruangan/{ruangan}/edit', [AdminSpaceController::class, 'edit'])->name('spaces.edit');
+    Route::put('/ruangan/{ruangan}', [AdminSpaceController::class, 'update'])->name('spaces.update');
+    Route::delete('/ruangan/{ruangan}', [AdminSpaceController::class, 'destroy'])->name('spaces.destroy');
 
-    Route::get('/menu-paket', fn () => view('admin.menus'))->name('menus');
-    Route::get('/menu-paket/tambah', fn () => view('admin.menus-form'))->name('menus.create');
+    Route::get('/menu-paket', [AdminMenuController::class, 'index'])->name('menus');
+    Route::get('/menu-paket/tambah', [AdminMenuController::class, 'create'])->name('menus.create');
+    Route::post('/kategori-menu', [AdminMenuController::class, 'storeCategory'])->name('categories.store');
+    Route::post('/menu-paket/menu', [AdminMenuController::class, 'storeMenu'])->name('menus.store');
+    Route::get('/menu-paket/menu/{menu}/edit', [AdminMenuController::class, 'editMenu'])->name('menus.edit');
+    Route::put('/menu-paket/menu/{menu}', [AdminMenuController::class, 'updateMenu'])->name('menus.update');
+    Route::delete('/menu-paket/menu/{menu}', [AdminMenuController::class, 'destroyMenu'])->name('menus.destroy');
+    Route::post('/menu-paket/paket', [AdminMenuController::class, 'storePackage'])->name('packages.store');
+    Route::get('/menu-paket/paket/{paketMenu}/edit', [AdminMenuController::class, 'editPackage'])->name('packages.edit');
+    Route::put('/menu-paket/paket/{paketMenu}', [AdminMenuController::class, 'updatePackage'])->name('packages.update');
+    Route::delete('/menu-paket/paket/{paketMenu}', [AdminMenuController::class, 'destroyPackage'])->name('packages.destroy');
 
-    Route::get('/fasilitas', fn () => view('admin.facilities'))->name('facilities');
-    Route::get('/fasilitas/tambah', fn () => view('admin.facilities-form'))->name('facilities.create');
+    Route::get('/fasilitas', [AdminFacilityController::class, 'index'])->name('facilities');
+    Route::get('/fasilitas/tambah', [AdminFacilityController::class, 'create'])->name('facilities.create');
+    Route::post('/fasilitas', [AdminFacilityController::class, 'store'])->name('facilities.store');
+    Route::get('/fasilitas/{fasilitas}/edit', [AdminFacilityController::class, 'edit'])->name('facilities.edit');
+    Route::put('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'update'])->name('facilities.update');
+    Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->name('facilities.destroy');
 
     Route::get('/pesanan', fn () => view('admin.orders'))->name('orders');
-    Route::get('/riwayat-pengajuan', fn () => view('admin.submissions'))->name('submissions');
+    Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])->name('submissions');
 });
 
 // ================= ROUTE DASHBOARD FINANCE =================

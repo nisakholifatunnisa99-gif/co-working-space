@@ -328,6 +328,18 @@
         transform: translate3d(0, -3px, 0) scale(1.06);
     }
 
+    /* Hilangkan panah naik/turun (spinner) di semua input angka */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    input[type="number"] {
+        -moz-appearance: textfield;
+        appearance: textfield;
+    }
+
     /* Accessibility & Print */
     @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
@@ -702,8 +714,52 @@
             });
         }
 
-        document.addEventListener('DOMContentLoaded', initPgMotionPage);
-        document.addEventListener('livewire:navigated', () => requestAnimationFrame(initPgMotionPage));
+        // Cegah scroll mouse/touchpad mengubah angka pada input[type="number"]
+        document.addEventListener('wheel', () => {
+            if (document.activeElement && document.activeElement.type === 'number') {
+                document.activeElement.blur();
+            }
+        }, { passive: true });
+
+        // Format otomatis pemisah ribuan titik (.) pada input harga [data-rupiah-input]
+        const formatRupiahDigits = (raw) => {
+            const digits = String(raw ?? '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+            if (!digits) return '';
+            return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        };
+
+        const syncAllRupiahInputs = () => {
+            document.querySelectorAll('input[data-rupiah-input]').forEach((input) => {
+                if (input.value !== '') {
+                    input.value = formatRupiahDigits(input.value);
+                }
+            });
+        };
+
+        document.addEventListener('input', (e) => {
+            const input = e.target;
+            if (!input || !input.matches || !input.matches('input[data-rupiah-input]')) return;
+            const prevLen = input.value.length;
+            const cursor = input.selectionStart ?? prevLen;
+            const formatted = formatRupiahDigits(input.value);
+            if (input.value !== formatted) {
+                input.value = formatted;
+                const diff = formatted.length - prevLen;
+                const nextPos = Math.max(0, Math.min(formatted.length, cursor + diff));
+                try { input.setSelectionRange(nextPos, nextPos); } catch (_) {}
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initPgMotionPage();
+            syncAllRupiahInputs();
+        });
+        document.addEventListener('livewire:navigated', () => {
+            requestAnimationFrame(() => {
+                initPgMotionPage();
+                syncAllRupiahInputs();
+            });
+        });
         document.addEventListener('alpine:initialized', () => requestAnimationFrame(registerTiltCards));
     })();
 </script>

@@ -144,6 +144,67 @@
                 @if ($isWaiting)
                     <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Selesaikan Pembayaran</h2>
 
+                    {{-- Gunakan Poin di Halaman Pembayaran (sesuai alur PDF) --}}
+                    @if ($aturanPoin !== null)
+                        <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-4 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-sans text-xs font-extrabold text-[#1B3800]">Gunakan Poin?</span>
+                                <span class="font-mono text-[11px] font-bold text-[#5b8e09]">
+                                    Saldo: {{ number_format((int) ($availablePointsForTx ?? 0)) }} Poin
+                                </span>
+                            </div>
+                            <p class="font-body text-[11px] text-slate-600">
+                                1 Poin = Rp{{ number_format((int) $aturanPoin->nilai_rupiah_per_poin, 0, ',', '.') }}
+                                &middot; Min. {{ (int) $aturanPoin->minimal_tukar_poin }} poin
+                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong }}%)
+                            </p>
+
+                            @error('poin_digunakan')
+                                <p class="text-[11px] font-semibold text-red-600">{{ $message }}</p>
+                            @enderror
+
+                            <form action="{{ route('customer.bookings.apply-points', $transaksi) }}" method="POST" class="flex items-center gap-2">
+                                @csrf
+                                <input
+                                    name="poin_digunakan"
+                                    type="number"
+                                    min="0"
+                                    max="{{ (int) ($maxRedeemablePoints ?? 0) }}"
+                                    value="{{ old('poin_digunakan', (int) $transaksi->poin_digunakan) }}"
+                                    placeholder="0"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                                >
+                                <button
+                                    type="submit"
+                                    class="px-3.5 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shrink-0 cursor-pointer"
+                                >
+                                    Terapkan
+                                </button>
+                            </form>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if ((int) ($maxRedeemablePoints ?? 0) > 0 && (int) $transaksi->poin_digunakan !== (int) $maxRedeemablePoints)
+                                    <form action="{{ route('customer.bookings.apply-points', $transaksi) }}" method="POST" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="poin_digunakan" value="{{ (int) $maxRedeemablePoints }}">
+                                        <button type="submit" class="text-[11px] font-sans font-bold text-[#5b8e09] hover:underline cursor-pointer">
+                                            Pakai Maksimal ({{ (int) $maxRedeemablePoints }} Poin)
+                                        </button>
+                                    </form>
+                                @endif
+                                @if ((int) $transaksi->poin_digunakan > 0)
+                                    <form action="{{ route('customer.bookings.apply-points', $transaksi) }}" method="POST" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="poin_digunakan" value="0">
+                                        <button type="submit" class="text-[11px] font-sans font-bold text-red-600 hover:underline cursor-pointer">
+                                            Lepas Poin
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
+
                     @if (!$isSimulatorMode && !empty($snap['token_snap']))
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
                             Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit).
@@ -231,6 +292,12 @@
                             <iconify-icon icon="lucide:check" width="24" height="24"></iconify-icon>
                         </div>
                         <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Pembayaran Berhasil!</h2>
+                        @if ((int) $transaksi->poin_didapatkan > 0)
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22]/35 text-[#1B3800] font-sans text-xs font-extrabold">
+                                <iconify-icon icon="lucide:award" width="14" height="14"></iconify-icon>
+                                <span>+{{ number_format((int) $transaksi->poin_didapatkan) }} Poin Loyalitas Diperoleh</span>
+                            </span>
+                        @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
                             Booking Anda sudah berstatus <strong>Terkonfirmasi</strong>. Silakan cetak struk atau tunjukkan QR E-Ticket ke kasir saat check-in.
                         </p>

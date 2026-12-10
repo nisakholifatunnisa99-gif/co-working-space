@@ -102,10 +102,14 @@
         </div>
 
         {{-- 4. Saldo Reward Poin --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 hover:border-[#94DD22] hover:shadow-md transition-all">
+        <a
+            href="{{ route('customer.points') }}"
+            wire:navigate
+            class="block rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 hover:border-[#94DD22] hover:shadow-md transition-all group"
+        >
             <div class="flex items-center justify-between gap-2">
                 <span class="font-body text-xs font-medium text-slate-600">Saldo Reward Poin</span>
-                <span class="w-6 h-6 rounded-full bg-lime-50 text-[#5b8e09] flex items-center justify-center">
+                <span class="w-6 h-6 rounded-full bg-lime-50 text-[#5b8e09] flex items-center justify-center group-hover:bg-[#94DD22] group-hover:text-[#1B3800] transition-colors">
                     <iconify-icon icon="lucide:award" width="14" height="14"></iconify-icon>
                 </span>
             </div>
@@ -117,7 +121,10 @@
                     Senilai Rp{{ number_format((int) $stats['reward_value'], 0, ',', '.') }}
                 </span>
             </div>
-        </div>
+            <p class="mt-2 font-sans text-[11px] font-bold text-[#5b8e09] group-hover:text-[#1B3800] transition-colors">
+                Lihat Riwayat Poin &rarr;
+            </p>
+        </a>
     </div>
 
     {{-- ================= KONTEN BAWAH: TABEL RIWAYAT & CTA MENU ================= --}}
@@ -126,12 +133,21 @@
         {{-- Kiri: Tabel Booking & Riwayat Kunjungan --}}
         <div class="lg:col-span-8 animate-fade-up">
             <div class="flex items-baseline justify-between gap-4">
-                <h2 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
-                    Booking &amp; Riwayat Kunjungan
-                </h2>
-                <span class="font-body text-xs text-slate-500">
-                    {{ count($bookings) }} transaksi terakhir
-                </span>
+                <div>
+                    <h2 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
+                        Booking &amp; Riwayat Kunjungan
+                    </h2>
+                    <span class="font-body text-xs text-slate-500">
+                        {{ count($bookings) }} transaksi terakhir
+                    </span>
+                </div>
+                <a
+                    href="{{ route('customer.orders') }}"
+                    wire:navigate
+                    class="font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0 transition-colors"
+                >
+                    Lihat Semua Riwayat &rarr;
+                </a>
             </div>
 
             <div class="mt-3 rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">

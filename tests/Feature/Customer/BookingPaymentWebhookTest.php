@@ -97,7 +97,9 @@ class BookingPaymentWebhookTest extends TestCase
         $this->assertSame('terkonfirmasi', $transaksi->status_transaksi);
         $this->assertNotNull($transaksi->nomor_invoice);
         $this->assertNull($transaksi->batas_waktu_bayar);
-        $this->assertSame(220, (int) $poin->total_poin);
+        // 320 awal - 100 ditukar + 9 didapat (Rp90.000 / Rp10.000) = 229
+        $this->assertSame(9, (int) $transaksi->poin_didapatkan);
+        $this->assertSame(229, (int) $poin->total_poin);
 
         $this->assertDatabaseHas('pembayaran', [
             'id_transaksi' => $transaksi->id_transaksi,
@@ -112,6 +114,11 @@ class BookingPaymentWebhookTest extends TestCase
             'id_transaksi' => $transaksi->id_transaksi,
             'perubahan_poin' => -100,
             'jenis_mutasi' => 'tukar',
+        ]);
+        $this->assertDatabaseHas('mutasi_poin', [
+            'id_transaksi' => $transaksi->id_transaksi,
+            'perubahan_poin' => 9,
+            'jenis_mutasi' => 'dapat',
         ]);
 
         Mail::assertSent(BookingConfirmedMail::class, fn (BookingConfirmedMail $m): bool => $m->hasTo($pelanggan->email));
@@ -325,5 +332,83 @@ class BookingPaymentWebhookTest extends TestCase
             'id_transaksi' => $transaksi->id_transaksi,
             'status_tahan' => 'dilepas',
         ]);
+    }
+
+    public function test_customer_can_apply_and_release_points_on_payment_page_during_hold_and_earn_points_on_pay(): void
+    {
+        Mail::fake();
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $dateYmd = Carbon::now('Asia/Jakarta')->addDays(2)->toDateString();
+
+        // 1. Booking tanpa poin dulu (Rp80.000)
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', 'chill-corner'), [
+                'date' => $dateYmd,
+                'start_hour' => 10,
+                'duration' => 2,
+                'participants' => 2,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+        $this->assertSame(80000, (int) $transaksi->total_bayar);
+        $this->assertSame(0, (int) $transaksi->poin_digunakan);
+
+        // 2. Terapkan 100 poin di halaman pembayaran -> diskon Rp10.000 -> total Rp70.000
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.apply-points', $transaksi), [
+                'poin_digunakan' => 100,
+            ])
+            ->assertRedirect(route('customer.bookings.pay', $transaksi))
+            ->assertSessionHas('success');
+
+        $transaksi->refresh();
+        $this->assertSame(100, (int) $transaksi->poin_digunakan);
+        $this->assertSame(10000, (int) $transaksi->nilai_diskon_poin);
+        $this->assertSame(70000, (int) $transaksi->total_bayar);
+        $this->assertDatabaseHas('pembayaran', [
+            'id_transaksi' => $transaksi->id_transaksi,
+            'jumlah_dibayar' => 70000,
+        ]);
+        $this->assertDatabaseHas('tahan_poin', [
+            'id_transaksi' => $transaksi->id_transaksi,
+            'jumlah_poin' => 100,
+            'status_tahan' => 'ditahan',
+        ]);
+
+        // 3. Lepas poin (set ke 0) -> total kembali Rp80.000
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.apply-points', $transaksi), [
+                'poin_digunakan' => 0,
+            ])
+            ->assertRedirect(route('customer.bookings.pay', $transaksi))
+            ->assertSessionHas('success');
+
+        $transaksi->refresh();
+        $this->assertSame(80000, (int) $transaksi->total_bayar);
+        $this->assertDatabaseHas('tahan_poin', [
+            'id_transaksi' => $transaksi->id_transaksi,
+            'status_tahan' => 'dilepas',
+        ]);
+
+        // 4. Terapkan lagi 100 poin lalu bayar via Simulator -> saldo 320 - 100 + 7 = 227
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.apply-points', $transaksi), [
+                'poin_digunakan' => 100,
+            ])->assertRedirect(route('customer.bookings.pay', $transaksi));
+
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.simulate', $transaksi), [
+                'scenario' => 'settlement',
+                'payment_type' => 'qris',
+            ])->assertRedirect(route('customer.bookings.pay', $transaksi));
+
+        $transaksi->refresh();
+        $poin = Poin::query()->where('id_pengguna', $pelanggan->id_pengguna)->firstOrFail();
+        $this->assertSame('terkonfirmasi', $transaksi->status_transaksi);
+        $this->assertSame(7, (int) $transaksi->poin_didapatkan);
+        $this->assertSame(227, (int) $poin->total_poin);
     }
 }

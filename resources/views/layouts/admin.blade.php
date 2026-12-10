@@ -41,12 +41,20 @@
     @php
         $adminName = auth()->user()->nama ?? ($admin->name ?? 'Bagas Wijaya');
         $adminMeta = $admin->role_label ?? 'Manajer · Bogor';
-        $pendingOrdersBadge = $pendingOrdersBadge ?? 3;
+        $pendingOrdersBadge = $pendingOrdersBadge ?? \App\Models\Transaksi::query()
+            ->where(function ($q): void {
+                $q->where('status_transaksi', 'terkonfirmasi')
+                    ->orWhere(function ($holdQ): void {
+                        $holdQ->where('status_transaksi', 'menunggu_pembayaran')
+                            ->where('batas_waktu_bayar', '>', now());
+                    });
+            })
+            ->count();
 
         $adminMenus = [
-            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),   'icon' => 'lucide:home'],
-            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),     'icon' => 'lucide:building-2'],
-            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*'),      'icon' => 'lucide:coffee'],
+            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),                          'icon' => 'lucide:home'],
+            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2'],
+            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee'],
             ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'), 'icon' => 'lucide:sliders-horizontal'],
             ['label' => 'Daftar Pesanan',         'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),     'icon' => 'lucide:clipboard-list', 'badge' => $pendingOrdersBadge],
             ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),'icon' => 'lucide:history'],

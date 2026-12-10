@@ -20,6 +20,10 @@ use Throwable;
 
 class MidtransPaymentService
 {
+    public function __construct(
+        private readonly CustomerContext $customerContext
+    ) {}
+
     public function isSimulatorMode(): bool
     {
         return blank(config('services.midtrans.server_key'));
@@ -411,6 +415,13 @@ class MidtransPaymentService
                     }
                 }
 
+                // Tambahkan perolehan poin loyalitas setelah pembayaran booking lunas (idempoten)
+                $earnedPoints = 0;
+                $transaksi->loadMissing(['ruangan', 'pelanggan']);
+                if ($transaksi->pelanggan !== null && ! $transaksi->pelanggan->isWalkinSystemAccount()) {
+                    $earnedPoints = $this->customerContext->awardPointsForTransaction($transaksi, $transaksi->pelanggan);
+                }
+
                 RiwayatStatusTransaksi::query()->create([
                     'id_transaksi' => $transaksi->id_transaksi,
                     'status_sebelumnya' => 'menunggu_pembayaran',
@@ -427,12 +438,15 @@ class MidtransPaymentService
                     $this->sendConfirmationEmailSafely($confirmedId);
                 });
 
+                $pointSuffix = $earnedPoints > 0 ? " Anda memperoleh +{$earnedPoints} Poin!" : '';
+
                 return [
                     'http_status' => 200,
                     'code' => 'CONFIRMED',
-                    'message' => 'Pembayaran terverifikasi. Booking Anda telah terkonfirmasi!',
+                    'message' => "Pembayaran terverifikasi. Booking Anda telah terkonfirmasi!{$pointSuffix}",
                     'status_transaksi' => 'terkonfirmasi',
                     'nomor_invoice' => $invoiceNumber,
+                    'poin_didapatkan' => $earnedPoints,
                 ];
             }
 

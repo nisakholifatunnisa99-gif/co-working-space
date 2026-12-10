@@ -6,24 +6,35 @@ use App\Http\Controllers\Controller;
 use App\Models\DetailTransaksiMenu;
 use App\Models\KategoriMenu;
 use App\Models\Menu;
+use App\Models\MutasiPoin;
 use App\Models\PaketMenu;
 use App\Models\Pembayaran;
+use App\Models\Poin;
 use App\Models\RiwayatStatusTransaksi;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
 use App\Services\CustomerContext;
+use App\Services\PricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OrderMenuController extends Controller
 {
-    public function __construct(private readonly CustomerContext $context) {}
+    public function __construct(
+        private readonly CustomerContext $context,
+        private readonly PricingService $pricingService,
+    ) {}
 
     public function index(): View
     {
+        $pelanggan = $this->context->currentPelanggan();
+        $aturanPoin = $this->context->activeAturanPoin();
+        $availablePoints = $this->pricingService->availablePointsFor($pelanggan);
+
         $ruangans = Ruangan::query()
             ->where('status_aktif', true)
             ->where('status_persetujuan', 'disetujui')
@@ -31,34 +42,37 @@ class OrderMenuController extends Controller
             ->orderBy('id_ruangan')
             ->get();
 
-        $sharedRooms = $ruangans->filter(fn (Ruangan $r) => Str::lower((string) $r->jenis_ruangan) !== 'private');
-        $privateRooms = $ruangans->filter(fn (Ruangan $r) => Str::lower((string) $r->jenis_ruangan) === 'private');
+        // Area Cafe: nomor meja kafe (M1–M10)
+        $cafeTables = collect(range(1, 10))
+            ->map(fn (int $n): array => ['code' => 'M'.$n, 'booked' => false])
+            ->all();
 
-        $buildSeats = function ($roomCollection) {
-            return $roomCollection
-                ->flatMap(fn (Ruangan $r) => $r->kursi->map(fn ($k) => [
-                    'code'   => $k->kode_kursi,
+        // Coworking Space: seluruh ruangan aktif (Private & Shared beserta kursi aktifnya)
+        $coworkRooms = $ruangans->map(fn (Ruangan $r): array => [
+            'id' => (int) $r->id_ruangan,
+            'name' => $r->nama_ruangan,
+            'jenis_ruangan' => $r->jenis_ruangan,
+            'seats' => $r->jenis_ruangan === 'shared'
+                ? $r->kursi->map(fn ($k): array => [
+                    'code' => $k->kode_kursi,
                     'booked' => false,
-                ]))
-                ->unique('code')
-                ->values()
-                ->all();
-        };
+                ])->values()->all()
+                : [],
+        ])->values()->all();
 
-        $roomTypes = [
-            'shared' => [
-                'label'     => 'Cafe',
-                'desc'      => 'Dine-in area kafe · pilih nomor meja',
-                'enabled'   => true,
-                'locations' => $sharedRooms->pluck('nama_ruangan')->values()->all() ?: ['Area Cafe'],
-                'seats'     => $buildSeats($sharedRooms),
+        $serviceData = [
+            'cafe' => [
+                'label' => 'Cafe',
+                'desc' => 'Dine-in area kafe · pilih nomor meja',
+                'enabled' => true,
+                'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
+                'tables' => $cafeTables,
             ],
-            'private' => [
-                'label'     => 'Coworking Space',
-                'desc'      => 'Pemesanan ruangan belum diaktifkan',
-                'enabled'   => false,
-                'locations' => [],
-                'seats'     => [],
+            'cowork' => [
+                'label' => 'Coworking Space',
+                'desc' => 'Antar ke ruangan Private atau kursi Shared Anda',
+                'enabled' => count($coworkRooms) > 0,
+                'rooms' => $coworkRooms,
             ],
         ];
 
@@ -70,7 +84,7 @@ class OrderMenuController extends Controller
 
         $categories = collect([['slug' => 'semua', 'label' => 'Semua']])
             ->merge($kategoriList->map(fn (KategoriMenu $k) => [
-                'slug'  => $k->slug,
+                'slug' => $k->slug,
                 'label' => $k->nama_kategori,
             ]))
             ->values()
@@ -83,13 +97,13 @@ class OrderMenuController extends Controller
             ->orderBy('id_menu')
             ->get()
             ->map(fn (Menu $m) => (object) [
-                'id'            => 'menu-' . $m->id_menu,
-                'name'          => $m->nama_menu,
-                'description'   => $m->deskripsi ?: 'Sajian pilihan Pangrango Space.',
-                'price'         => (int) ($m->harga_promo ?? $m->harga ?? 0),
-                'category'      => $m->kategori?->nama_kategori ?? 'Menu',
+                'id' => 'menu-'.$m->id_menu,
+                'name' => $m->nama_menu,
+                'description' => $m->deskripsi ?: 'Sajian pilihan Pangrango Space.',
+                'price' => (int) ($m->harga_promo ?? $m->harga ?? 0),
+                'category' => $m->kategori?->nama_kategori ?? 'Menu',
                 'category_slug' => $m->kategori?->slug ?? 'menu',
-                'image'         => $this->context->resolveImage($m->foto_menu, 'images/latte.jpg'),
+                'image' => $this->context->resolveImage($m->foto_menu, 'images/latte.jpg'),
             ]);
 
         $paketItems = PaketMenu::query()
@@ -99,57 +113,98 @@ class OrderMenuController extends Controller
             ->orderBy('id_paket_menu')
             ->get()
             ->map(fn (PaketMenu $p) => (object) [
-                'id'            => 'paket-' . $p->id_paket_menu,
-                'name'          => $p->nama_paket,
-                'description'   => $p->deskripsi ?: 'Paket bundling spesial Pangrango Space.',
-                'price'         => (int) ($p->harga_promo ?? $p->harga ?? 0),
-                'category'      => $p->kategori?->nama_kategori ?? 'Paket',
+                'id' => 'paket-'.$p->id_paket_menu,
+                'name' => $p->nama_paket,
+                'description' => $p->deskripsi ?: 'Paket bundling spesial Pangrango Space.',
+                'price' => (int) ($p->harga_promo ?? $p->harga ?? 0),
+                'category' => $p->kategori?->nama_kategori ?? 'Paket',
                 'category_slug' => $p->kategori?->slug ?? 'paket',
-                'image'         => $this->context->resolveImage($p->foto_paket, 'images/sandwich.jpg'),
+                'image' => $this->context->resolveImage($p->foto_paket, 'images/sandwich.jpg'),
             ]);
 
         $menus = $paketItems->concat($menuItems)->values();
 
         return view('customer.order-menu', [
-            'roomTypes'  => $roomTypes,
+            'customer' => $this->context->sidebarCustomer(),
+            'serviceData' => $serviceData,
             'categories' => $categories,
-            'menus'      => $menus,
+            'menus' => $menus,
+            'pointConfig' => [
+                'available' => $availablePoints,
+                'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
+                'min_redeem' => (int) $aturanPoin->minimal_tukar_poin,
+                'max_discount_pct' => (int) $aturanPoin->maksimal_persen_potong,
+                'nominal_per_point' => max(1, (int) $aturanPoin->nominal_per_poin),
+                'points_per_step' => max(1, (int) $aturanPoin->poin_diperoleh),
+            ],
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'room_type'       => ['required', 'in:shared'],
-            'location'        => ['required', 'string', 'max:150'],
-            'seat'            => ['nullable', 'string', 'max:20'],
-            'payment_method'  => ['required', 'in:kartu_bank,e_wallet'],
+            'service_type' => ['nullable', 'in:cafe,cowork'],
+            'room_type' => ['nullable', 'in:shared,private,cafe,cowork'],
+            'room_id' => ['nullable', 'integer', 'exists:ruangan,id_ruangan'],
+            'location' => ['required', 'string', 'max:150'],
+            'seat' => ['nullable', 'string', 'max:20'],
+            'poin_digunakan' => ['nullable', 'integer', 'min:0'],
+            'payment_method' => ['required', 'in:kartu_bank,e_wallet'],
             'payment_channel' => ['nullable', 'string', 'max:40'],
-            'items'           => ['required', 'array', 'min:1'],
-            'items.*.id'      => ['required', 'string'],
-            'items.*.qty'     => ['required', 'integer', 'min:1', 'max:99'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['required', 'string'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
         ], [
-            'room_type.in'            => 'Pemesanan ruangan Coworking Space belum diaktifkan pada halaman pesan menu.',
             'payment_method.required' => 'Silakan pilih metode pembayaran (Kartu Bank atau E-Wallet).',
-            'payment_method.in'       => 'Metode pembayaran harus Kartu Bank atau E-Wallet.',
+            'payment_method.in' => 'Metode pembayaran harus Kartu Bank atau E-Wallet.',
         ]);
 
-        $ruangan = Ruangan::query()
-            ->where('status_aktif', true)
-            ->where('status_persetujuan', 'disetujui')
-            ->whereRaw("LOWER(jenis_ruangan) <> 'private'")
-            ->where('nama_ruangan', $validated['location'])
-            ->first()
-            ?? Ruangan::query()
+        $serviceType = $validated['service_type']
+            ?? (($validated['room_type'] ?? 'cafe') === 'cowork' || ($validated['room_type'] ?? '') === 'private' ? 'cowork' : 'cafe');
+
+        $ruangan = null;
+        if ($serviceType === 'cowork') {
+            if (! empty($validated['room_id'])) {
+                $ruangan = Ruangan::query()
+                    ->where('id_ruangan', (int) $validated['room_id'])
+                    ->where('status_aktif', true)
+                    ->where('status_persetujuan', 'disetujui')
+                    ->first();
+            }
+
+            $ruangan ??= Ruangan::query()
                 ->where('status_aktif', true)
                 ->where('status_persetujuan', 'disetujui')
-                ->whereRaw("LOWER(jenis_ruangan) <> 'private'")
+                ->where('nama_ruangan', $validated['location'])
+                ->first();
+
+            if ($ruangan === null) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Ruangan coworking yang dipilih tidak ditemukan atau sedang tidak aktif.',
+                ], 422);
+            }
+
+            // Jika ruangan coworking bertipe shared, kursi wajib dipilih; jika private, tidak perlu kursi
+            if ($ruangan->jenis_ruangan === 'shared' && blank($validated['seat'] ?? null)) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Silakan pilih nomor kursi terlebih dahulu untuk ruangan Shared.',
+                ], 422);
+            }
+        } else {
+            // Layanan Cafe: kaitkan ke ruangan shared pertama yang tersedia sebagai referensi FK id_ruangan
+            $ruangan = Ruangan::query()
+                ->where('status_aktif', true)
+                ->where('status_persetujuan', 'disetujui')
+                ->where('jenis_ruangan', 'shared')
                 ->first()
-            ?? Ruangan::query()->first();
+                ?? Ruangan::query()->first();
+        }
 
         if (! $ruangan) {
             return response()->json([
-                'ok'      => false,
+                'ok' => false,
                 'message' => 'Data ruangan belum tersedia di database. Silakan isi tabel ruangan terlebih dahulu.',
             ], 422);
         }
@@ -172,12 +227,12 @@ class OrderMenuController extends Controller
                 $subtotalMenu += $lineSubtotal;
 
                 $resolvedItems[] = [
-                    'id_menu'                 => null,
-                    'id_paket_menu'           => $paket->id_paket_menu,
-                    'nama_item_saat_pesan'    => $paket->nama_paket,
-                    'jumlah'                  => $qty,
+                    'id_menu' => null,
+                    'id_paket_menu' => $paket->id_paket_menu,
+                    'nama_item_saat_pesan' => $paket->nama_paket,
+                    'jumlah' => $qty,
                     'harga_satuan_saat_pesan' => $harga,
-                    'subtotal'                => $lineSubtotal,
+                    'subtotal' => $lineSubtotal,
                 ];
             } else {
                 $menuId = (int) (Str::startsWith($rawId, 'menu-') ? Str::after($rawId, 'menu-') : $rawId);
@@ -190,133 +245,231 @@ class OrderMenuController extends Controller
                 $subtotalMenu += $lineSubtotal;
 
                 $resolvedItems[] = [
-                    'id_menu'                 => $menu->id_menu,
-                    'id_paket_menu'           => null,
-                    'nama_item_saat_pesan'    => $menu->nama_menu,
-                    'jumlah'                  => $qty,
+                    'id_menu' => $menu->id_menu,
+                    'id_paket_menu' => null,
+                    'nama_item_saat_pesan' => $menu->nama_menu,
+                    'jumlah' => $qty,
                     'harga_satuan_saat_pesan' => $harga,
-                    'subtotal'                => $lineSubtotal,
+                    'subtotal' => $lineSubtotal,
                 ];
             }
         }
 
         if (empty($resolvedItems)) {
             return response()->json([
-                'ok'      => false,
+                'ok' => false,
                 'message' => 'Item menu yang dipilih tidak ditemukan di database.',
             ], 422);
         }
 
-        $result = DB::transaction(function () use ($validated, $ruangan, $resolvedItems, $subtotalMenu) {
-            $pelanggan = $this->context->currentPelanggan();
-            $aturan = $this->context->activeAturanPoin();
-            $now = now();
+        $requestedPoints = max(0, (int) ($validated['poin_digunakan'] ?? 0));
 
-            $kode = $this->context->generateUniqueCode('MNU');
-            $invoice = 'INV-' . $now->format('Ymd') . '-' . random_int(1000, 9999);
+        try {
+            $result = DB::transaction(function () use ($validated, $serviceType, $ruangan, $resolvedItems, $subtotalMenu, $requestedPoints): array {
+                $pelanggan = $this->context->currentPelanggan();
+                $aturan = $this->context->activeAturanPoin();
+                $poinRecord = $this->context->currentPoin($pelanggan);
+                $now = now();
 
-            $paymentMethod = $validated['payment_method'];
-            $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
-            if ($paymentChannel === '') {
-                $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
-            }
-            $paymentLabel = ($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet') . ' (' . $paymentChannel . ')';
+                // Lock record poin agar anti double-spend
+                $lockedPoin = Poin::query()
+                    ->where('id_poin', $poinRecord->id_poin)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $transaksi = Transaksi::create([
-                'kode_transaksi'    => $kode,
-                'nomor_invoice'     => $invoice,
-                'id_pelanggan'      => $pelanggan->id_pengguna,
-                'id_ruangan'        => $ruangan->id_ruangan,
-                'id_aturan_poin'    => $aturan->id_aturan_poin,
-                'sumber_transaksi'  => 'online',
-                'nama_tamu'         => $pelanggan->nama,
-                'no_hp_tamu'        => $pelanggan->no_hp,
-                'email_tamu'        => $pelanggan->email,
-                'waktu_mulai'       => $now,
-                'waktu_selesai'     => $now->copy()->addHour(),
-                'jumlah_orang'      => 1,
-                'subtotal_ruangan'  => 0,
-                'subtotal_menu'     => $subtotalMenu,
-                'poin_digunakan'    => 0,
-                'nilai_diskon_poin' => 0,
-                'pajak'             => 0,
-                'poin_didapatkan'   => 0,
-                'total_bayar'       => $subtotalMenu,
-                'snapshot_harga'    => [
-                    'tipe_pesanan'      => 'menu',
-                    'room_type'         => $validated['room_type'],
-                    'lokasi_antar'      => $validated['location'],
-                    'kode_kursi'        => $validated['seat'] ?: null,
-                    'metode_pembayaran' => $paymentMethod,
-                    'channel_pembayaran'=> $paymentChannel,
-                    'penyedia'          => 'midtrans',
-                    'items'             => $resolvedItems,
-                ],
-                'status_transaksi'  => 'terkonfirmasi',
-                'batas_waktu_bayar' => $now->copy()->addMinutes(15),
-                'jumlah_reschedule' => 0,
-                'waktu_setuju_snk'  => $now,
-            ]);
+                $poinDigunakan = 0;
+                $nilaiDiskonPoin = 0;
 
-            foreach ($resolvedItems as $item) {
-                DetailTransaksiMenu::create([
-                    'id_transaksi'            => $transaksi->id_transaksi,
-                    'id_menu'                 => $item['id_menu'],
-                    'id_paket_menu'           => $item['id_paket_menu'],
-                    'id_bonus'                => null,
-                    'nama_item_saat_pesan'    => $item['nama_item_saat_pesan'],
-                    'jumlah'                  => $item['jumlah'],
-                    'jumlah_gratis'           => 0,
-                    'harga_satuan_saat_pesan' => $item['harga_satuan_saat_pesan'],
-                    'subtotal'                => $item['subtotal'],
-                    'status_penyajian'        => 'diproses',
+                if ($requestedPoints > 0) {
+                    if ($requestedPoints < (int) $aturan->minimal_tukar_poin) {
+                        throw ValidationException::withMessages([
+                            'poin_digunakan' => "Minimal penukaran adalah {$aturan->minimal_tukar_poin} poin.",
+                        ]);
+                    }
+
+                    $availablePoints = $this->pricingService->availablePointsFor($pelanggan);
+                    if ($requestedPoints > $availablePoints) {
+                        throw ValidationException::withMessages([
+                            'poin_digunakan' => "Saldo poin tersedia Anda hanya {$availablePoints} poin.",
+                        ]);
+                    }
+
+                    $rupiahPerPoint = max(1, (int) $aturan->nilai_rupiah_per_poin);
+                    $maxDiscountAmount = (int) floor($subtotalMenu * ((int) $aturan->maksimal_persen_potong) / 100);
+                    $requestedDiscount = $requestedPoints * $rupiahPerPoint;
+
+                    if ($requestedDiscount > $maxDiscountAmount) {
+                        $maxAllowedPoints = (int) floor($maxDiscountAmount / $rupiahPerPoint);
+                        throw ValidationException::withMessages([
+                            'poin_digunakan' => "Maksimal potongan poin adalah {$aturan->maksimal_persen_potong}% dari subtotal (maks {$maxAllowedPoints} poin).",
+                        ]);
+                    }
+
+                    $poinDigunakan = $requestedPoints;
+                    $nilaiDiskonPoin = $requestedDiscount;
+                }
+
+                $totalBayar = max(0, $subtotalMenu - $nilaiDiskonPoin);
+                $kode = $this->context->generateUniqueCode('MNU');
+                $invoice = 'INV-'.$now->format('Ymd').'-'.random_int(1000, 9999);
+
+                $paymentMethod = $validated['payment_method'];
+                $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
+                if ($paymentChannel === '') {
+                    $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
+                }
+                $paymentLabel = ($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet').' ('.$paymentChannel.')';
+
+                $effectiveSeat = ($serviceType === 'cowork' && $ruangan->jenis_ruangan === 'private')
+                    ? null
+                    : (filled($validated['seat'] ?? null) ? trim((string) $validated['seat']) : null);
+
+                $lokasiAntar = $serviceType === 'cowork'
+                    ? $ruangan->nama_ruangan
+                    : $validated['location'];
+
+                $transaksi = Transaksi::create([
+                    'kode_transaksi' => $kode,
+                    'nomor_invoice' => $invoice,
+                    'id_pelanggan' => $pelanggan->id_pengguna,
+                    'id_ruangan' => $ruangan->id_ruangan,
+                    'id_aturan_poin' => $aturan->id_aturan_poin,
+                    'sumber_transaksi' => 'online',
+                    'nama_tamu' => $pelanggan->nama,
+                    'no_hp_tamu' => $pelanggan->no_hp,
+                    'email_tamu' => $pelanggan->email,
+                    'waktu_mulai' => $now,
+                    'waktu_selesai' => $now->copy()->addHour(),
+                    'jumlah_orang' => 1,
+                    'subtotal_ruangan' => 0,
+                    'subtotal_menu' => $subtotalMenu,
+                    'poin_digunakan' => $poinDigunakan,
+                    'nilai_diskon_poin' => $nilaiDiskonPoin,
+                    'pajak' => 0,
+                    'poin_didapatkan' => 0,
+                    'total_bayar' => $totalBayar,
+                    'snapshot_harga' => [
+                        'tipe_pesanan' => 'menu',
+                        'service_type' => $serviceType,
+                        'room_type' => $serviceType === 'cowork' ? $ruangan->jenis_ruangan : 'cafe',
+                        'lokasi_antar' => $lokasiAntar,
+                        'kode_kursi' => $effectiveSeat,
+                        'metode_pembayaran' => $paymentMethod,
+                        'channel_pembayaran' => $paymentChannel,
+                        'penyedia' => 'midtrans',
+                        'poin' => [
+                            'versi_aturan' => (int) $aturan->versi,
+                            'poin_digunakan' => $poinDigunakan,
+                            'nilai_rupiah_per_poin' => (int) $aturan->nilai_rupiah_per_poin,
+                            'nilai_diskon_poin' => $nilaiDiskonPoin,
+                        ],
+                        'items' => $resolvedItems,
+                    ],
+                    'status_transaksi' => 'terkonfirmasi',
+                    'batas_waktu_bayar' => null,
+                    'jumlah_reschedule' => 0,
+                    'waktu_setuju_snk' => $now,
                 ]);
-            }
 
-            Pembayaran::create([
-                'id_transaksi'        => $transaksi->id_transaksi,
-                'kode_order'          => 'PAY-' . $kode,
-                'penyedia_pembayaran' => 'midtrans',
-                'metode_pembayaran'   => $paymentMethod,
-                'jumlah_dibayar'      => $subtotalMenu,
-                'mata_uang'           => 'IDR',
-                'status_pembayaran'   => 'lunas',
-                'waktu_bayar'         => $now,
-                'batas_waktu_bayar'   => $now->copy()->addMinutes(15),
-                'kunci_idempoten'     => 'idem-' . $kode . '-' . Str::random(8),
-                'id_pencatat'         => $pelanggan->id_pengguna,
-            ]);
+                foreach ($resolvedItems as $item) {
+                    DetailTransaksiMenu::create([
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'id_menu' => $item['id_menu'],
+                        'id_paket_menu' => $item['id_paket_menu'],
+                        'id_bonus' => null,
+                        'nama_item_saat_pesan' => $item['nama_item_saat_pesan'],
+                        'jumlah' => $item['jumlah'],
+                        'jumlah_gratis' => 0,
+                        'harga_satuan_saat_pesan' => $item['harga_satuan_saat_pesan'],
+                        'subtotal' => $item['subtotal'],
+                        'status_penyajian' => 'diproses',
+                    ]);
+                }
 
-            RiwayatStatusTransaksi::create([
-                'id_transaksi'      => $transaksi->id_transaksi,
-                'status_sebelumnya' => null,
-                'status_sesudahnya' => 'terkonfirmasi',
-                'id_pelaku'         => $pelanggan->id_pengguna,
-                'alasan'            => 'Pesanan menu pelanggan dibayar via ' . $paymentLabel,
-                'waktu_kejadian'    => $now,
-            ]);
+                Pembayaran::create([
+                    'id_transaksi' => $transaksi->id_transaksi,
+                    'kode_order' => 'PAY-'.$kode,
+                    'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : 'midtrans',
+                    'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
+                    'jumlah_dibayar' => $totalBayar,
+                    'mata_uang' => 'IDR',
+                    'status_pembayaran' => 'lunas',
+                    'waktu_bayar' => $now,
+                    'batas_waktu_bayar' => null,
+                    'kunci_idempoten' => 'idem-'.$kode.'-'.Str::random(8),
+                    'id_pencatat' => $pelanggan->id_pengguna,
+                ]);
 
-            $pointsEarned = $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
+                // Potong poin yang ditukar & catat ledger mutasi_poin
+                if ($poinDigunakan > 0) {
+                    $lockedPoin->decrement('total_poin', $poinDigunakan);
 
-            return [
-                'kode'            => $kode,
-                'total'           => $subtotalMenu,
-                'payment_method'  => $paymentMethod,
-                'payment_channel' => $paymentChannel,
-                'payment_label'   => $paymentLabel,
-                'points_earned'   => $pointsEarned,
-            ];
-        });
+                    MutasiPoin::query()->create([
+                        'id_poin' => $lockedPoin->id_poin,
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
+                        'perubahan_poin' => -1 * $poinDigunakan,
+                        'jenis_mutasi' => 'tukar',
+                        'versi_aturan' => (int) $aturan->versi,
+                        'keterangan' => "Penukaran poin untuk pesanan menu {$kode}",
+                        'id_pelaku' => $pelanggan->id_pengguna,
+                        'waktu_kejadian' => $now,
+                    ]);
+                }
 
-        $pointNote = $result['points_earned'] > 0 ? " (+{$result['points_earned']} Poin)" : '';
+                RiwayatStatusTransaksi::create([
+                    'id_transaksi' => $transaksi->id_transaksi,
+                    'status_sebelumnya' => null,
+                    'status_sesudahnya' => 'terkonfirmasi',
+                    'id_pelaku' => $pelanggan->id_pengguna,
+                    'alasan' => 'Pesanan menu pelanggan dibayar via '.$paymentLabel,
+                    'waktu_kejadian' => $now,
+                ]);
+
+                // Hitung & tambahkan poin yang didapat dari total_bayar
+                $pointsEarned = $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
+                $updatedAvailablePoints = $this->pricingService->availablePointsFor($pelanggan);
+
+                return [
+                    'kode' => $kode,
+                    'total' => $totalBayar,
+                    'payment_method' => $paymentMethod,
+                    'payment_channel' => $paymentChannel,
+                    'payment_label' => $paymentLabel,
+                    'points_used' => $poinDigunakan,
+                    'points_discount' => $nilaiDiskonPoin,
+                    'points_earned' => $pointsEarned,
+                    'available_points' => $updatedAvailablePoints,
+                ];
+            });
+        } catch (ValidationException $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => collect($e->errors())->flatten()->first() ?: 'Validasi pesanan menu gagal.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        $notes = [];
+        if ($result['points_used'] > 0) {
+            $notes[] = "tukar {$result['points_used']} poin";
+        }
+        if ($result['points_earned'] > 0) {
+            $notes[] = "+{$result['points_earned']} Poin";
+        }
+        $pointNote = count($notes) > 0 ? ' ('.implode(', ', $notes).')' : '';
 
         return response()->json([
-            'ok'              => true,
-            'kode_transaksi'  => $result['kode'],
-            'payment_method'  => $result['payment_method'],
+            'ok' => true,
+            'kode_transaksi' => $result['kode'],
+            'total_bayar' => $result['total'],
+            'payment_method' => $result['payment_method'],
             'payment_channel' => $result['payment_channel'],
-            'points_earned'   => $result['points_earned'],
-            'message'         => "Pesanan {$result['kode']} dibayar via {$result['payment_label']} berhasil disimpan!{$pointNote}",
+            'points_used' => $result['points_used'],
+            'points_discount' => $result['points_discount'],
+            'points_earned' => $result['points_earned'],
+            'available_points' => $result['available_points'],
+            'message' => "Pesanan {$result['kode']} dibayar via {$result['payment_label']} berhasil disimpan!{$pointNote}",
         ]);
     }
 }
