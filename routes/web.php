@@ -149,8 +149,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
 Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account', 'role:finance'])->group(function () {
     Route::get('/', [FinanceController::class, 'dashboard'])->name('dashboard');
     Route::get('/refund', [FinanceController::class, 'refunds'])->name('refunds');
+    Route::patch('/refund/{refund}/approve', [FinanceController::class, 'approveRefund'])->name('refunds.approve');
+    Route::patch('/refund/{refund}/reject', [FinanceController::class, 'rejectRefund'])->name('refunds.reject');
     Route::get('/transaksi', [FinanceController::class, 'transactions'])->name('transactions');
     Route::get('/laporan', [FinanceController::class, 'reports'])->name('reports');
+    Route::get('/laporan/export/pdf', [FinanceController::class, 'exportReportsPdf'])->name('reports.export.pdf');
+    Route::get('/laporan/export/excel', [FinanceController::class, 'exportReportsExcel'])->name('reports.export.excel');
 });
 
 // ================= ROUTE DASHBOARD KASIR =================
@@ -165,7 +169,11 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'r
 Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account', 'role:superadmin'])->group(function () {
     Route::get('/', [SuperAdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/akun', [SuperAdminController::class, 'accounts'])->name('accounts');
-    Route::get('/hak-akses', fn () => view('superadmin.permissions'))->name('permissions');
+    Route::post('/akun', [SuperAdminController::class, 'storeAccount'])->name('accounts.store');
+    Route::put('/akun/{pengguna}', [SuperAdminController::class, 'updateAccount'])->name('accounts.update');
+    Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])->name('accounts.destroy');
+    Route::get('/hak-akses', [SuperAdminController::class, 'permissions'])->name('permissions');
+    Route::put('/hak-akses', [SuperAdminController::class, 'updatePermissions'])->name('permissions.update');
     Route::get('/poin-pajak', [SuperAdminController::class, 'settings'])->name('settings');
     Route::put('/poin-pajak', [SuperAdminController::class, 'updateSettings'])->name('settings.update');
 });

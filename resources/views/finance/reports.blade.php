@@ -12,7 +12,9 @@
 
     $incomes = $incomes ?? [];
     $reportsConfig = [
-        'incomes' => $incomes,
+        'incomes'        => $incomes,
+        'exportPdfUrl'   => $exportPdfUrl ?? route('finance.reports.export.pdf'),
+        'exportExcelUrl' => $exportExcelUrl ?? route('finance.reports.export.excel'),
     ];
 @endphp
 
@@ -26,31 +28,56 @@
             search: '',
             dateStart: '',
             dateEnd: '',
+            errorMsg: '',
             incomes: [],
+            exportPdfUrl: '',
+            exportExcelUrl: '',
             init() {
                 const el = document.getElementById('finance-reports-config');
                 if (el) {
                     const cfg = JSON.parse(el.textContent || '{}');
                     this.incomes = Array.isArray(cfg.incomes) ? cfg.incomes : [];
+                    this.exportPdfUrl = cfg.exportPdfUrl || '';
+                    this.exportExcelUrl = cfg.exportExcelUrl || '';
                 }
             },
-            formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+            formatRupiah(n) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+            },
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.incomes.filter((i) =>
                     (!q || `${i.code} ${i.room} ${i.buyer} ${i.method}`.toLowerCase().includes(q)) &&
-                    (!this.dateStart || i.date >= this.dateStart) &&
-                    (!this.dateEnd || i.date <= this.dateEnd)
+                    (!this.dateStart || (i.date && i.date >= this.dateStart)) &&
+                    (!this.dateEnd || (i.date && i.date <= this.dateEnd))
                 );
             },
-            exportCsv() {
-                const dq = String.fromCharCode(34);
-                const rows = [['Kode Transaksi', 'Nama Ruangan / Pesanan', 'Pembeli', 'Metode Bayar', 'Tanggal Pesanan', 'Nominal'], ...this.filtered.map((i) => [i.code, i.room, i.buyer, i.method, i.date_label, i.amount])];
-                const blob = new Blob([rows.map((r) => r.map((c) => dq + String(c).split(dq).join(dq + dq) + dq).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = 'laporan-keuangan-finance.csv';
-                a.click();
+            get summary() {
+                return this.filtered.reduce((acc, row) => {
+                    acc.booking += Number(row.booking_amount) || 0;
+                    acc.food_online += Number(row.food_online_amount) || 0;
+                    acc.food_offline += Number(row.food_offline_amount) || 0;
+                    acc.total += Number(row.amount) || 0;
+                    return acc;
+                }, { booking: 0, food_online: 0, food_offline: 0, total: 0 });
+            },
+            buildExportUrl(baseUrl) {
+                const params = new URLSearchParams();
+                if (this.search.trim()) params.set('search', this.search.trim());
+                if (this.dateStart) params.set('date_start', this.dateStart);
+                if (this.dateEnd) params.set('date_end', this.dateEnd);
+                const qs = params.toString();
+                return qs ? `${baseUrl}?${qs}` : baseUrl;
+            },
+            triggerExport(type) {
+                this.errorMsg = '';
+                if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                    this.errorMsg = 'Tanggal akhir harus sama atau setelah tanggal mulai.';
+                    return;
+                }
+                const baseUrl = type === 'pdf' ? this.exportPdfUrl : this.exportExcelUrl;
+                if (!baseUrl) return;
+                window.location.href = this.buildExportUrl(baseUrl);
             }
         }"
         class="space-y-6"
@@ -66,28 +93,44 @@
             </span>
         </div>
 
+        @if ($errors->any())
+            <div class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {{ $errors->first() }}
+            </div>
+        @endif
+
+        <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
+
         {{-- Rekap Pemasukan (4 Kartu) --}}
         <div class="space-y-3">
             <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Rekap Pemasukan</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5">
                     <span class="font-body text-xs text-slate-500">Booking Ruangan</span>
-                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]">Rp{{ number_format((int) $incomeSummary['booking'], 0, ',', '.') }}</p>
+                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.booking)">
+                        Rp {{ number_format((int) $incomeSummary['booking'], 0, ',', '.') }}
+                    </p>
                 </div>
 
                 <div class="rounded-2xl border border-slate-200 bg-white p-5">
                     <span class="font-body text-xs text-slate-500">Pesanan Makanan Online</span>
-                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]">Rp{{ number_format((int) $incomeSummary['food_online'], 0, ',', '.') }}</p>
+                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.food_online)">
+                        Rp {{ number_format((int) $incomeSummary['food_online'], 0, ',', '.') }}
+                    </p>
                 </div>
 
                 <div class="rounded-2xl border border-slate-200 bg-white p-5">
                     <span class="font-body text-xs text-slate-500">Pesanan Makanan Offline</span>
-                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]">Rp{{ number_format((int) $incomeSummary['food_offline'], 0, ',', '.') }}</p>
+                    <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.food_offline)">
+                        Rp {{ number_format((int) $incomeSummary['food_offline'], 0, ',', '.') }}
+                    </p>
                 </div>
 
                 <div class="rounded-2xl bg-[#1B3800] p-5 text-white">
                     <span class="font-body text-xs text-slate-200">Total Pemasukan</span>
-                    <p class="mt-2 font-sans text-xl font-extrabold text-[#94DD22]">Rp{{ number_format((int) $incomeSummary['total'], 0, ',', '.') }}</p>
+                    <p class="mt-2 font-sans text-xl font-extrabold text-[#94DD22]" x-text="formatRupiah(summary.total)">
+                        Rp {{ number_format((int) $incomeSummary['total'], 0, ',', '.') }}
+                    </p>
                 </div>
             </div>
         </div>
@@ -102,17 +145,27 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <input x-model="dateStart" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateStart" @change="errorMsg = ''" type="date" aria-label="Tanggal Mulai" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
                 <span class="text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" @change="errorMsg = ''" type="date" aria-label="Tanggal Akhir" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-                <button @click="exportCsv()" type="button" class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold cursor-pointer">
-                    Ekspor Excel
+                <button
+                    @click="triggerExport('excel')"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
+                >
+                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
+                    <span>Ekspor Excel</span>
                 </button>
-                <button @click="window.print()" type="button" class="px-4 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold cursor-pointer">
-                    Ekspor PDF
+                <button
+                    @click="triggerExport('pdf')"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-colors cursor-pointer"
+                >
+                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
+                    <span>Ekspor PDF</span>
                 </button>
             </div>
         </div>

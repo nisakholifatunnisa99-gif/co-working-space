@@ -23,6 +23,9 @@
             selectedRefund: null,
             modal: null,
             rejectNote: '',
+            approveNote: '',
+            submitting: false,
+            modalError: '',
             toast: '',
             refunds: [],
             init() {
@@ -33,7 +36,7 @@
                 }
             },
             formatRupiah(n) {
-                return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             statusBadge(s) {
                 if (s === 'Disetujui' || s === 'Berhasil') return 'bg-[#D7F59E] text-[#1B3800]';
@@ -67,28 +70,117 @@
                     this.$refs.detailPanel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 });
             },
-            confirmDecision() {
-                if (!this.modal) return;
-                const { action, item } = this.modal;
-                item.status = action === 'approve' ? 'Disetujui' : 'Ditolak';
-                if (action === 'reject' && this.rejectNote.trim()) {
-                    item.reject_note = this.rejectNote.trim();
-                }
-                this.toast = `Refund ${item.id} (${item.customer}) diperbarui ke status ${item.status}.`;
+            openModal(action, item) {
+                this.modal = { action, item };
+                this.rejectNote = '';
+                this.approveNote = '';
+                this.modalError = '';
+            },
+            closeModal() {
+                if (this.submitting) return;
                 this.modal = null;
                 this.rejectNote = '';
-                setTimeout(() => { this.toast = ''; }, 3500);
+                this.approveNote = '';
+                this.modalError = '';
+            },
+            async confirmDecision() {
+                if (!this.modal || this.submitting) return;
+                const { action, item } = this.modal;
+                this.modalError = '';
+
+                if (action === 'reject') {
+                    const trimmed = this.rejectNote.trim();
+                    if (trimmed.length < 3) {
+                        this.modalError = 'Alasan penolakan refund wajib diisi (minimal 3 karakter).';
+                        return;
+                    }
+                }
+
+                const url = action === 'approve' ? item.approve_url : item.reject_url;
+                const payload = action === 'approve'
+                    ? { catatan_keputusan: this.approveNote.trim() }
+                    : { alasan_ditolak: this.rejectNote.trim() };
+
+                this.submitting = true;
+                try {
+                    const res = await fetch(url, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) {
+                        const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                        this.modalError = firstErr || data.message || 'Gagal memproses keputusan refund.';
+                        return;
+                    }
+
+                    if (data.refund) {
+                        const idx = this.refunds.findIndex((r) => r.refund_id === data.refund.refund_id || r.id === data.refund.id);
+                        if (idx !== -1) {
+                            this.refunds.splice(idx, 1, data.refund);
+                        }
+                        if (this.selectedRefund && (this.selectedRefund.refund_id === data.refund.refund_id || this.selectedRefund.id === data.refund.id)) {
+                            this.selectedRefund = data.refund;
+                        }
+                        if (this.page > this.totalPages) {
+                            this.page = this.totalPages;
+                        }
+                    }
+
+                    if (typeof data.pending_count === 'number') {
+                        document.querySelectorAll('[data-pending-refund-badge]').forEach((badge) => {
+                            if (data.pending_count > 0) {
+                                badge.textContent = String(data.pending_count);
+                                badge.classList.remove('hidden');
+                                badge.classList.add('inline-flex');
+                            } else {
+                                badge.textContent = '';
+                                badge.classList.remove('inline-flex');
+                                badge.classList.add('hidden');
+                            }
+                        });
+                    }
+
+                    this.toast = data.message || `Refund ${item.id} berhasil diperbarui.`;
+                    this.modal = null;
+                    this.rejectNote = '';
+                    this.approveNote = '';
+                    this.modalError = '';
+                    setTimeout(() => { this.toast = ''; }, 4000);
+                } catch (e) {
+                    this.modalError = 'Terjadi kesalahan jaringan saat memproses keputusan refund.';
+                } finally {
+                    this.submitting = false;
+                }
             }
         }"
-        @keydown.escape.window="modal = null"
+        @keydown.escape.window="closeModal()"
         class="space-y-6"
     >
 
         {{-- Header --}}
         <div class="pb-4 border-b border-slate-200">
             <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Daftar Refund</h1>
-            <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola pengajuan refund pelanggan dari database beserta rincian nominal dan rekening tujuan</p>
+            <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola pengajuan refund pelanggan dari database beserta rincian nominal, persetujuan, dan alasan penolakan</p>
         </div>
+
+        @if (session('success'))
+            <div class="p-3.5 rounded-2xl bg-lime-50 border border-[#C3E69A] text-xs font-semibold text-[#1B3800]">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {{ session('error') }}
+            </div>
+        @endif
 
         {{-- Filter Bar --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
@@ -141,7 +233,10 @@
                             </td>
                             <td class="py-4 px-4 font-mono text-slate-600" x-text="r.tx"></td>
                             <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="r.customer"></td>
-                            <td class="py-4 px-4 text-slate-600" x-text="r.reason"></td>
+                            <td class="py-4 px-4 text-slate-600">
+                                <span x-text="r.reason"></span>
+                                <p x-show="r.status === 'Ditolak' && r.reject_note" class="mt-1 text-[11px] font-medium text-red-600" x-text="`Alasan tolak: ${r.reject_note}`"></p>
+                            </td>
                             <td class="py-4 px-4 font-mono font-bold" :class="r.status === 'Menunggu' ? 'text-red-600' : 'text-[#1B3800]'" x-text="formatRupiah(r.amount)"></td>
                             <td class="py-4 px-5 whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
@@ -159,8 +254,8 @@
 
                                     <template x-if="r.status === 'Menunggu'">
                                         <div class="inline-flex items-center gap-1.5">
-                                            <button @click="modal = { action: 'approve', item: r }" type="button" class="px-3.5 py-1 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold cursor-pointer">Setuju</button>
-                                            <button @click="modal = { action: 'reject', item: r }" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[11px] font-bold cursor-pointer">Tolak</button>
+                                            <button @click="openModal('approve', r)" type="button" class="px-3.5 py-1 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold cursor-pointer">Setuju</button>
+                                            <button @click="openModal('reject', r)" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[11px] font-bold cursor-pointer">Tolak</button>
                                         </div>
                                     </template>
                                     <template x-if="r.status !== 'Menunggu'">
@@ -276,25 +371,40 @@
                             <span class="text-slate-500">Potongan Administrasi</span>
                             <span class="font-mono font-bold text-[#1B3800]" x-text="formatRupiah(selectedRefund?.admin_fee)"></span>
                         </div>
+                        <div class="flex items-center justify-between pt-1 border-t border-slate-200/60">
+                            <span class="font-semibold text-[#1B3800]">Dana Dikembalikan</span>
+                            <span class="font-mono font-extrabold text-[#1B3800]" x-text="formatRupiah(selectedRefund?.amount)"></span>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div x-show="selectedRefund?.status === 'Ditolak' && selectedRefund?.reject_note" class="rounded-2xl border border-red-200 bg-red-50/70 p-4 text-xs text-red-700">
-                <span class="font-sans font-bold">Catatan Penolakan Finance:</span>
-                <span x-text="selectedRefund?.reject_note"></span>
+            <div x-show="selectedRefund?.status === 'Ditolak' && selectedRefund?.reject_note" class="rounded-2xl border border-red-200 bg-red-50/70 p-4 text-xs text-red-700 space-y-1">
+                <div>
+                    <span class="font-sans font-bold">Alasan Penolakan Finance:</span>
+                    <span x-text="selectedRefund?.reject_note"></span>
+                </div>
+                <p x-show="selectedRefund?.reviewer || selectedRefund?.decided_at" class="text-[11px] text-red-600/80" x-text="`Diputuskan oleh ${selectedRefund?.reviewer || 'Finance'}${selectedRefund?.decided_at ? ' · ' + selectedRefund.decided_at : ''}`"></p>
+            </div>
+
+            <div x-show="selectedRefund?.status === 'Disetujui' || selectedRefund?.status === 'Berhasil'" class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE] p-4 text-xs text-[#1B3800] space-y-1">
+                <div>
+                    <span class="font-sans font-bold">Keputusan Finance:</span>
+                    <span>Refund disetujui<span x-show="selectedRefund?.decision_note" x-text="` — ${selectedRefund?.decision_note}`"></span>.</span>
+                </div>
+                <p x-show="selectedRefund?.reviewer || selectedRefund?.decided_at" class="text-[11px] text-slate-600" x-text="`Diputuskan oleh ${selectedRefund?.reviewer || 'Finance'}${selectedRefund?.decided_at ? ' · ' + selectedRefund.decided_at : ''}`"></p>
             </div>
 
             <div x-show="selectedRefund?.status === 'Menunggu'" class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
                 <button
-                    @click="modal = { action: 'reject', item: selectedRefund }"
+                    @click="openModal('reject', selectedRefund)"
                     type="button"
                     class="px-5 py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold cursor-pointer"
                 >
                     Tolak Pengajuan
                 </button>
                 <button
-                    @click="modal = { action: 'approve', item: selectedRefund }"
+                    @click="openModal('approve', selectedRefund)"
                     type="button"
                     class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
                 >
@@ -305,31 +415,43 @@
 
         {{-- Toast Notifikasi --}}
         <template x-teleport="body">
-            <div x-cloak x-show="toast" x-transition class="fixed top-5 right-5 z-[60] max-w-sm rounded-2xl border border-[#C3E69A] bg-[#1B3800] text-white px-4 py-3 shadow-xl text-xs font-medium" x-text="toast"></div>
+            <div x-cloak x-show="toast" x-transition class="fixed top-5 right-5 z-[60] max-w-sm rounded-2xl border border-[#C3E69A] bg-[#1B3800] text-white px-4 py-3 shadow-xl text-xs font-medium flex items-center gap-2">
+                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#94DD22] shrink-0"></iconify-icon>
+                <span x-text="toast"></span>
+            </div>
         </template>
 
         {{-- Modal Konfirmasi Setuju/Tolak --}}
         <template x-teleport="body">
-            <div x-cloak x-show="modal" x-transition.opacity @click.self="modal = null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-                <div x-show="modal" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div x-cloak x-show="modal" x-transition.opacity @click.self="closeModal()" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+                <div x-show="modal" x-transition class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
                     <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="modal?.action === 'approve' ? `Setujui Refund ${modal?.item?.id}?` : `Tolak Refund ${modal?.item?.id}?`"></h3>
                     <p class="font-body text-xs text-slate-600">
                         Pengajuan milik <strong x-text="modal?.item?.customer"></strong> sebesar <strong x-text="formatRupiah(modal?.item?.amount)"></strong>.
                     </p>
 
-                    <div x-show="modal?.action === 'reject'">
-                        <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Catatan Penolakan</label>
-                        <textarea x-model="rejectNote" rows="3" placeholder="Alasan penolakan refund..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22] resize-none"></textarea>
+                    <div x-show="modalError !== ''" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="modalError"></div>
+
+                    <div x-show="modal?.action === 'approve'">
+                        <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Catatan Persetujuan <span class="font-normal text-slate-400">(opsional)</span></label>
+                        <textarea x-model="approveNote" rows="2" maxlength="255" placeholder="Catatan tambahan untuk persetujuan refund..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22] resize-none"></textarea>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <button @click="modal = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
+                    <div x-show="modal?.action === 'reject'">
+                        <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Alasan Penolakan <span class="text-red-600">*</span></label>
+                        <textarea x-model="rejectNote" rows="3" maxlength="255" placeholder="Wajib tuliskan alasan penolakan refund..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-red-400 resize-none"></textarea>
+                        <p class="mt-1 text-[10px] text-slate-400">Alasan ini akan tersimpan di database dan ditampilkan pada rincian refund.</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <button @click="closeModal()" :disabled="submitting" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] disabled:opacity-50 cursor-pointer">Batal</button>
                         <button
                             @click="confirmDecision()"
+                            :disabled="submitting"
                             type="button"
-                            :class="modal?.action === 'approve' ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-red-600 text-white'"
-                            class="py-2.5 rounded-full font-sans text-xs font-bold cursor-pointer"
-                            x-text="modal?.action === 'approve' ? 'Ya, Setujui' : 'Ya, Tolak'"
+                            :class="modal?.action === 'approve' ? 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800]' : 'bg-red-600 hover:bg-red-700 text-white'"
+                            class="py-2.5 rounded-full font-sans text-xs font-bold disabled:opacity-50 cursor-pointer"
+                            x-text="submitting ? 'Memproses...' : (modal?.action === 'approve' ? 'Ya, Setujui' : 'Ya, Tolak')"
                         ></button>
                     </div>
                 </div>

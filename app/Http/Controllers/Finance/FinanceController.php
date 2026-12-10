@@ -6,11 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Models\Pembayaran;
 use App\Models\Refund;
 use App\Models\Transaksi;
+use App\Services\AuditLogService;
+use App\Services\FinanceReportExportService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class FinanceController extends Controller
 {
+    public function __construct(
+        private readonly AuditLogService $auditLog,
+        private readonly FinanceReportExportService $reportExport
+    ) {}
+
     public function dashboard(): View
     {
         $tz = config('app.timezone', 'Asia/Jakarta');
@@ -37,11 +49,11 @@ class FinanceController extends Controller
             $m = $startMonth->copy()->addMonths($i)->locale('id');
             $key = $m->format('Y-m');
             $monthBuckets[$key] = [
-                'month'     => $m->translatedFormat('M'),
-                'year'      => $m->format('Y'),
+                'month' => $m->translatedFormat('M'),
+                'year' => $m->format('Y'),
                 'amount_rp' => 0,
                 'is_latest' => $i === 5,
-                'index'     => $i,
+                'index' => $i,
             ];
         }
 
@@ -66,10 +78,10 @@ class FinanceController extends Controller
             };
 
             $monthlyRevenue[] = [
-                'month'     => $bucket['month'],
-                'label'     => $this->formatShortRupiah($amount),
-                'value'     => $amount,
-                'color'     => $color,
+                'month' => $bucket['month'],
+                'label' => $this->formatShortRupiah($amount),
+                'value' => $amount,
+                'color' => $color,
                 'is_latest' => $bucket['is_latest'],
             ];
         }
@@ -95,7 +107,7 @@ class FinanceController extends Controller
         $currMonthRp = $monthlyRevenue[5]['value'] ?? 0;
         if ($prevMonthRp > 0) {
             $growthPct = round((($currMonthRp - $prevMonthRp) / $prevMonthRp) * 100, 1);
-            $growthLabel = ($growthPct >= 0 ? '+' : '') . number_format($growthPct, 1, ',', '.') . '% MoM';
+            $growthLabel = ($growthPct >= 0 ? '+' : '').number_format($growthPct, 1, ',', '.').'% MoM';
         } elseif ($currMonthRp > 0) {
             $growthLabel = 'Aktif Bulan Ini';
         } else {
@@ -107,21 +119,21 @@ class FinanceController extends Controller
         $chartSubtitle = "Total pendapatan Menu & Ruangan ({$firstMonthLabel} – {$lastMonthLabel})";
 
         return view('finance.dashboard', [
-            'periodLabel'        => $now->translatedFormat('F Y'),
+            'periodLabel' => $now->translatedFormat('F Y'),
             'pendingRefundBadge' => $pendingRefunds,
-            'summary'            => [
-                'cash_in'             => $cashIn,
-                'total_transactions'  => $totalTransactions,
-                'refund_count'        => $refundCount,
-                'pending_refunds'     => $pendingRefunds,
+            'summary' => [
+                'cash_in' => $cashIn,
+                'total_transactions' => $totalTransactions,
+                'refund_count' => $refundCount,
+                'pending_refunds' => $pendingRefunds,
                 'refund_total_amount' => $refundTotalAmount,
             ],
-            'monthlyRevenue'     => $monthlyRevenue,
-            'chartSubtitle'      => $chartSubtitle,
-            'growthLabel'        => $growthLabel,
-            'menuSharePct'       => $menuSharePct,
-            'roomSharePct'       => $roomSharePct,
-            'avgMonthlyLabel'    => $this->formatAverageRupiah($avgMonthlyRp),
+            'monthlyRevenue' => $monthlyRevenue,
+            'chartSubtitle' => $chartSubtitle,
+            'growthLabel' => $growthLabel,
+            'menuSharePct' => $menuSharePct,
+            'roomSharePct' => $roomSharePct,
+            'avgMonthlyLabel' => $this->formatAverageRupiah($avgMonthlyRp),
         ]);
     }
 
@@ -132,10 +144,12 @@ class FinanceController extends Controller
         $refundModels = Refund::query()
             ->with([
                 'transaksi.ruangan',
+                'transaksi.detailKursi.kursi',
                 'transaksi.detailMenu',
                 'transaksi.pelanggan',
                 'pembayaran',
                 'pengaju',
+                'pemeriksa',
             ])
             ->orderByDesc('waktu_diajukan')
             ->orderByDesc('id_refund')
@@ -143,67 +157,219 @@ class FinanceController extends Controller
 
         $pendingRefunds = $refundModels->where('status_refund', 'diajukan')->count();
 
-        $refunds = $refundModels->map(function (Refund $refund) use ($tz): array {
-            $trx = $refund->transaksi;
-            $pay = $refund->pembayaran;
-            $pengaju = $refund->pengaju;
-
-            $customerName = (string) ($trx?->nama_tamu ?: ($pengaju?->nama ?: ($trx?->pelanggan?->nama ?? 'Pelanggan')));
-            $customerEmail = (string) ($trx?->email_tamu ?: ($pengaju?->email ?: ($trx?->pelanggan?->email ?? '-')));
-            $customerPhone = (string) ($trx?->no_hp_tamu ?: ($pengaju?->no_hp ?: ($trx?->pelanggan?->no_hp ?? '-')));
-
-            $itemName = $this->formatTransactionItem($trx);
-            $schedule = $this->formatSchedule($trx, $tz);
-            $paymentMethod = $this->formatPaymentMethod($pay, $trx);
-
-            $refundMethodLabel = match ((string) $refund->metode_refund) {
-                'midtrans_api' => 'Midtrans',
-                'tunai'        => 'Tunai',
-                default        => 'Transfer Bank',
-            };
-            $refundBank = filled($refund->no_rekening_tujuan)
-                ? "{$refundMethodLabel} · {$refund->no_rekening_tujuan}"
-                : $refundMethodLabel;
-
-            $submitted = ($refund->waktu_diajukan ?? $refund->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
-
-            $statusLabel = match ((string) $refund->status_refund) {
-                'diajukan'  => 'Menunggu',
-                'disetujui' => 'Disetujui',
-                'diproses'  => 'Diproses',
-                'berhasil'  => 'Berhasil',
-                'ditolak'   => 'Ditolak',
-                'gagal'     => 'Gagal',
-                default     => ucfirst((string) $refund->status_refund),
-            };
-
-            return [
-                'id'              => (string) $refund->kode_refund,
-                'status'          => $statusLabel,
-                'tx'              => (string) ($trx?->kode_transaksi ?? '-'),
-                'customer'        => $customerName,
-                'email'           => $customerEmail,
-                'phone'           => $customerPhone,
-                'item_name'       => $itemName,
-                'schedule'        => $schedule,
-                'payment_method'  => $paymentMethod,
-                'refund_bank'     => $refundBank,
-                'refund_holder'   => 'a.n. ' . $customerName,
-                'original_amount' => (int) $refund->nominal_kotor,
-                'admin_fee'       => (int) $refund->potongan_admin,
-                'amount'          => (int) $refund->total_dana_refund,
-                'reason'          => (string) $refund->alasan_refund,
-                'reason_detail'   => (string) $refund->alasan_refund,
-                'submitted_at'    => $submitted ? $submitted->translatedFormat('d M Y, H:i') . ' WIB' : '-',
-                'date'            => $submitted ? $submitted->format('Y-m-d') : '',
-                'reject_note'     => (string) ($refund->alasan_ditolak ?: ($refund->catatan_keputusan ?? '')),
-            ];
-        })->values()->all();
+        $refunds = $refundModels
+            ->map(fn (Refund $refund): array => $this->formatRefundItem($refund, $tz))
+            ->values()
+            ->all();
 
         return view('finance.refunds', [
-            'refunds'            => $refunds,
+            'refunds' => $refunds,
             'pendingRefundBadge' => $pendingRefunds,
         ]);
+    }
+
+    public function approveRefund(Request $request, Refund $refund): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        if ((int) $refund->id_pengaju === (int) $actor->id_pengguna) {
+            return $this->refundErrorResponse(
+                $request,
+                'Anda tidak dapat menyetujui pengajuan refund yang diajukan oleh akun Anda sendiri.',
+                403
+            );
+        }
+
+        $validated = $request->validate([
+            'catatan_keputusan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'catatan_keputusan.max' => 'Catatan keputusan maksimal 255 karakter.',
+        ]);
+
+        $note = trim((string) ($validated['catatan_keputusan'] ?? ''));
+
+        $result = DB::transaction(function () use ($refund, $actor, $note, $request): array {
+            /** @var Refund $locked */
+            $locked = Refund::query()
+                ->where('id_refund', $refund->id_refund)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((string) $locked->status_refund !== 'diajukan') {
+                return ['ok' => false, 'status' => 422, 'message' => 'Pengajuan refund ini sudah diproses sebelumnya.'];
+            }
+
+            $oldValues = [
+                'status_refund' => $locked->status_refund,
+                'id_pemeriksa' => $locked->id_pemeriksa,
+                'alasan_ditolak' => $locked->alasan_ditolak,
+                'catatan_keputusan' => $locked->catatan_keputusan,
+            ];
+
+            $locked->update([
+                'status_refund' => 'disetujui',
+                'id_pemeriksa' => $actor->id_pengguna,
+                'alasan_ditolak' => null,
+                'catatan_keputusan' => $note !== '' ? $note : null,
+                'waktu_diputuskan' => now(),
+            ]);
+
+            $this->auditLog->record(
+                aksi: 'setujui_refund',
+                modul: 'refund',
+                pelaku: $actor,
+                tabelTarget: 'refund',
+                idTarget: (int) $locked->id_refund,
+                nilaiLama: $oldValues,
+                nilaiBaru: [
+                    'kode_refund' => $locked->kode_refund,
+                    'status_refund' => $locked->status_refund,
+                    'id_pemeriksa' => $locked->id_pemeriksa,
+                    'catatan_keputusan' => $locked->catatan_keputusan,
+                ],
+                alamatIp: $request->ip()
+            );
+
+            return ['ok' => true, 'refund' => $locked];
+        });
+
+        if (! $result['ok']) {
+            return $this->refundErrorResponse($request, $result['message'], $result['status']);
+        }
+
+        /** @var Refund $updated */
+        $updated = $result['refund']->load([
+            'transaksi.ruangan',
+            'transaksi.detailKursi.kursi',
+            'transaksi.detailMenu',
+            'transaksi.pelanggan',
+            'pembayaran',
+            'pengaju',
+            'pemeriksa',
+        ]);
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $formatted = $this->formatRefundItem($updated, $tz);
+        $pendingCount = Refund::query()->where('status_refund', 'diajukan')->count();
+        $message = "Refund {$updated->kode_refund} berhasil disetujui.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'refund' => $formatted,
+                'pending_count' => $pendingCount,
+            ]);
+        }
+
+        return redirect()->route('finance.refunds')->with('success', $message);
+    }
+
+    public function rejectRefund(Request $request, Refund $refund): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        if ((int) $refund->id_pengaju === (int) $actor->id_pengguna) {
+            return $this->refundErrorResponse(
+                $request,
+                'Anda tidak dapat menolak pengajuan refund yang diajukan oleh akun Anda sendiri.',
+                403
+            );
+        }
+
+        $rawReason = $request->input('alasan_ditolak');
+        if (is_string($rawReason)) {
+            $request->merge([
+                'alasan_ditolak' => trim($rawReason),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'alasan_ditolak' => ['required', 'string', 'min:3', 'max:255'],
+        ], [
+            'alasan_ditolak.required' => 'Alasan penolakan refund wajib diisi.',
+            'alasan_ditolak.min' => 'Alasan penolakan minimal 3 karakter.',
+            'alasan_ditolak.max' => 'Alasan penolakan maksimal 255 karakter.',
+        ]);
+
+        $reason = $validated['alasan_ditolak'];
+
+        $result = DB::transaction(function () use ($refund, $actor, $reason, $request): array {
+            /** @var Refund $locked */
+            $locked = Refund::query()
+                ->where('id_refund', $refund->id_refund)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((string) $locked->status_refund !== 'diajukan') {
+                return ['ok' => false, 'status' => 422, 'message' => 'Pengajuan refund ini sudah diproses sebelumnya.'];
+            }
+
+            $oldValues = [
+                'status_refund' => $locked->status_refund,
+                'id_pemeriksa' => $locked->id_pemeriksa,
+                'alasan_ditolak' => $locked->alasan_ditolak,
+                'catatan_keputusan' => $locked->catatan_keputusan,
+            ];
+
+            $locked->update([
+                'status_refund' => 'ditolak',
+                'id_pemeriksa' => $actor->id_pengguna,
+                'alasan_ditolak' => $reason,
+                'catatan_keputusan' => $reason,
+                'waktu_diputuskan' => now(),
+            ]);
+
+            $this->auditLog->record(
+                aksi: 'tolak_refund',
+                modul: 'refund',
+                pelaku: $actor,
+                tabelTarget: 'refund',
+                idTarget: (int) $locked->id_refund,
+                nilaiLama: $oldValues,
+                nilaiBaru: [
+                    'kode_refund' => $locked->kode_refund,
+                    'status_refund' => $locked->status_refund,
+                    'id_pemeriksa' => $locked->id_pemeriksa,
+                    'alasan_ditolak' => $locked->alasan_ditolak,
+                    'catatan_keputusan' => $locked->catatan_keputusan,
+                ],
+                alamatIp: $request->ip()
+            );
+
+            return ['ok' => true, 'refund' => $locked];
+        });
+
+        if (! $result['ok']) {
+            return $this->refundErrorResponse($request, $result['message'], $result['status']);
+        }
+
+        /** @var Refund $updated */
+        $updated = $result['refund']->load([
+            'transaksi.ruangan',
+            'transaksi.detailKursi.kursi',
+            'transaksi.detailMenu',
+            'transaksi.pelanggan',
+            'pembayaran',
+            'pengaju',
+            'pemeriksa',
+        ]);
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $formatted = $this->formatRefundItem($updated, $tz);
+        $pendingCount = Refund::query()->where('status_refund', 'diajukan')->count();
+        $message = "Refund {$updated->kode_refund} telah ditolak dengan alasan tercatat.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'refund' => $formatted,
+                'pending_count' => $pendingCount,
+            ]);
+        }
+
+        return redirect()->route('finance.refunds')->with('success', $message);
     }
 
     public function transactions(): View
@@ -225,40 +391,163 @@ class FinanceController extends Controller
 
             $statusLabel = match ((string) $trx->status_transaksi) {
                 'menunggu_pembayaran' => 'Menunggu Bayar',
-                'terkonfirmasi'       => 'Booked',
-                'checkin'             => 'Check-in',
-                'selesai'             => 'Selesai',
-                'dibatalkan'          => 'Dibatalkan',
-                'kedaluwarsa'         => 'Kedaluwarsa',
-                'no_show'             => 'No Show',
-                default               => ucfirst((string) $trx->status_transaksi),
+                'terkonfirmasi' => 'Booked',
+                'checkin' => 'Check-in',
+                'selesai' => 'Selesai',
+                'dibatalkan' => 'Dibatalkan',
+                'kedaluwarsa' => 'Kedaluwarsa',
+                'no_show' => 'No Show',
+                default => ucfirst((string) $trx->status_transaksi),
             };
 
             return [
-                'code'     => (string) $trx->kode_transaksi,
+                'code' => (string) $trx->kode_transaksi,
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu')),
-                'room'     => $this->formatTransactionItem($trx),
-                'method'   => $this->formatPaymentMethod($latestPayment, $trx),
-                'date'     => $created ? $created->format('Y-m-d') : '',
-                'total'    => (int) $trx->total_bayar,
-                'status'   => $statusLabel,
+                'room' => $this->formatTransactionItem($trx),
+                'method' => $this->formatPaymentMethod($latestPayment, $trx),
+                'date' => $created ? $created->format('Y-m-d') : '',
+                'total' => (int) $trx->total_bayar,
+                'status' => $statusLabel,
             ];
         })->values()->all();
 
         return view('finance.transactions', [
-            'transactions'       => $transactions,
+            'transactions' => $transactions,
             'pendingRefundBadge' => $pendingRefunds,
         ]);
     }
 
-    public function reports(): View
+    public function reports(Request $request): View
     {
-        $tz = config('app.timezone', 'Asia/Jakarta');
-        $now = Carbon::now($tz)->locale('id');
-
         $pendingRefunds = Refund::query()
             ->where('status_refund', 'diajukan')
             ->count();
+
+        $reportData = $this->buildReportData();
+
+        return view('finance.reports', [
+            'periodLabel' => $reportData['periodLabel'],
+            'pendingRefundBadge' => $pendingRefunds,
+            'incomeSummary' => $reportData['incomeSummary'],
+            'incomes' => $reportData['incomes'],
+            'exportPdfUrl' => route('finance.reports.export.pdf'),
+            'exportExcelUrl' => route('finance.reports.export.excel'),
+        ]);
+    }
+
+    public function exportReportsPdf(Request $request): Response
+    {
+        $filters = $this->validateReportFilters($request);
+        $reportData = $this->buildReportData(
+            search: $filters['search'],
+            dateStart: $filters['date_start'],
+            dateEnd: $filters['date_end'],
+            exportedBy: (string) ($request->user()?->nama ?? 'Finance')
+        );
+
+        $binary = $this->reportExport->buildPdfBinary($reportData);
+        $dateSuffix = Carbon::now(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d');
+        $filename = "laporan-keuangan-finance-{$dateSuffix}.pdf";
+
+        $this->auditLog->record(
+            aksi: 'ekspor_laporan_pdf',
+            modul: 'laporan_keuangan',
+            pelaku: $request->user(),
+            tabelTarget: 'transaksi',
+            nilaiBaru: [
+                'format' => 'pdf',
+                'search' => $filters['search'],
+                'date_start' => $filters['date_start'],
+                'date_end' => $filters['date_end'],
+                'jumlah_row' => count($reportData['incomes']),
+                'total' => $reportData['incomeSummary']['total'],
+            ],
+            alamatIp: $request->ip()
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function exportReportsExcel(Request $request): Response
+    {
+        $filters = $this->validateReportFilters($request);
+        $reportData = $this->buildReportData(
+            search: $filters['search'],
+            dateStart: $filters['date_start'],
+            dateEnd: $filters['date_end'],
+            exportedBy: (string) ($request->user()?->nama ?? 'Finance')
+        );
+
+        $binary = $this->reportExport->buildExcelBinary($reportData);
+        $dateSuffix = Carbon::now(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d');
+        $filename = "laporan-keuangan-finance-{$dateSuffix}.xlsx";
+
+        $this->auditLog->record(
+            aksi: 'ekspor_laporan_excel',
+            modul: 'laporan_keuangan',
+            pelaku: $request->user(),
+            tabelTarget: 'transaksi',
+            nilaiBaru: [
+                'format' => 'xlsx',
+                'search' => $filters['search'],
+                'date_start' => $filters['date_start'],
+                'date_end' => $filters['date_end'],
+                'jumlah_row' => count($reportData['incomes']),
+                'total' => $reportData['incomeSummary']['total'],
+            ],
+            alamatIp: $request->ip()
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * @return array{search: string, date_start: ?string, date_end: ?string}
+     */
+    private function validateReportFilters(Request $request): array
+    {
+        $rules = [
+            'search' => ['nullable', 'string', 'max:150'],
+            'date_start' => ['nullable', 'date_format:Y-m-d'],
+            'date_end' => ['nullable', 'date_format:Y-m-d'],
+        ];
+
+        if ($request->filled('date_start') && $request->filled('date_end')) {
+            $rules['date_end'][] = 'after_or_equal:date_start';
+        }
+
+        $validated = $request->validate($rules, [
+            'date_start.date_format' => 'Format tanggal mulai tidak valid (YYYY-MM-DD).',
+            'date_end.date_format' => 'Format tanggal akhir tidak valid (YYYY-MM-DD).',
+            'date_end.after_or_equal' => 'Tanggal akhir harus sama atau setelah tanggal mulai.',
+        ]);
+
+        return [
+            'search' => trim((string) ($validated['search'] ?? '')),
+            'date_start' => $validated['date_start'] ?? null,
+            'date_end' => $validated['date_end'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildReportData(
+        string $search = '',
+        ?string $dateStart = null,
+        ?string $dateEnd = null,
+        string $exportedBy = 'Finance'
+    ): array {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
 
         $paidTransaksis = Transaksi::query()
             ->with(['pelanggan', 'ruangan', 'detailKursi.kursi', 'detailMenu', 'pembayaran'])
@@ -269,18 +558,16 @@ class FinanceController extends Controller
             ->latest('tanggal_dibuat')
             ->get();
 
+        $searchLower = mb_strtolower($search);
+
         $bookingIncome = 0;
         $foodOnlineIncome = 0;
         $foodOfflineIncome = 0;
         $totalIncome = 0;
 
-        $incomes = $paidTransaksis->map(function (Transaksi $trx) use (
-            $tz,
-            &$bookingIncome,
-            &$foodOnlineIncome,
-            &$foodOfflineIncome,
-            &$totalIncome
-        ): array {
+        $incomes = [];
+
+        foreach ($paidTransaksis as $trx) {
             $paidPayment = $trx->pembayaran
                 ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
                 ->sortByDesc('id_pembayaran')
@@ -291,38 +578,158 @@ class FinanceController extends Controller
                 ? (int) $paidPayment->jumlah_dibayar
                 : (int) $trx->total_bayar;
 
-            $bookingIncome += (int) $trx->subtotal_ruangan;
-            if ((string) $trx->sumber_transaksi === 'offline_kasir') {
-                $foodOfflineIncome += (int) $trx->subtotal_menu;
-            } else {
-                $foodOnlineIncome += (int) $trx->subtotal_menu;
+            $paidAt = ($paidPayment?->waktu_bayar ?? $trx->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
+            $dateStr = $paidAt ? $paidAt->format('Y-m-d') : '';
+
+            $code = (string) $trx->kode_transaksi;
+            $room = $this->formatTransactionItem($trx);
+            $buyer = (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu'));
+            $method = $this->formatPaymentMethod($paidPayment, $trx);
+
+            if ($searchLower !== '') {
+                $haystack = mb_strtolower("{$code} {$room} {$buyer} {$method}");
+                if (! str_contains($haystack, $searchLower)) {
+                    continue;
+                }
             }
+
+            if ($dateStart !== null && ($dateStr === '' || $dateStr < $dateStart)) {
+                continue;
+            }
+
+            if ($dateEnd !== null && ($dateStr === '' || $dateStr > $dateEnd)) {
+                continue;
+            }
+
+            $isOffline = in_array((string) $trx->sumber_transaksi, ['walkin', 'offline_kasir'], true);
+            $rowBooking = (int) $trx->subtotal_ruangan;
+            $rowFoodOffline = $isOffline ? (int) $trx->subtotal_menu : 0;
+            $rowFoodOnline = $isOffline ? 0 : (int) $trx->subtotal_menu;
+
+            $bookingIncome += $rowBooking;
+            $foodOfflineIncome += $rowFoodOffline;
+            $foodOnlineIncome += $rowFoodOnline;
             $totalIncome += $amount;
 
-            $paidAt = ($paidPayment?->waktu_bayar ?? $trx->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
-
-            return [
-                'code'       => (string) $trx->kode_transaksi,
-                'room'       => $this->formatTransactionItem($trx),
-                'buyer'      => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu')),
-                'method'     => $this->formatPaymentMethod($paidPayment, $trx),
-                'date'       => $paidAt ? $paidAt->format('Y-m-d') : '',
+            $incomes[] = [
+                'code' => $code,
+                'room' => $room,
+                'buyer' => $buyer,
+                'method' => $method,
+                'date' => $dateStr,
                 'date_label' => $paidAt ? $paidAt->translatedFormat('j M Y') : '-',
-                'amount'     => $amount,
+                'amount' => $amount,
+                'booking_amount' => $rowBooking,
+                'food_online_amount' => $rowFoodOnline,
+                'food_offline_amount' => $rowFoodOffline,
             ];
-        })->values()->all();
+        }
 
-        return view('finance.reports', [
-            'periodLabel'        => 'Periode ' . $now->translatedFormat('F Y'),
-            'pendingRefundBadge' => $pendingRefunds,
-            'incomeSummary'      => [
-                'booking'      => $bookingIncome,
-                'food_online'  => $foodOnlineIncome,
+        $filterParts = [];
+        if ($dateStart !== null || $dateEnd !== null) {
+            $startLabel = $dateStart ? Carbon::createFromFormat('Y-m-d', $dateStart, $tz)->locale('id')->translatedFormat('d M Y') : 'Awal';
+            $endLabel = $dateEnd ? Carbon::createFromFormat('Y-m-d', $dateEnd, $tz)->locale('id')->translatedFormat('d M Y') : 'Sekarang';
+            $filterParts[] = "Tanggal: {$startLabel} s/d {$endLabel}";
+        }
+        if ($search !== '') {
+            $filterParts[] = "Pencarian: \"{$search}\"";
+        }
+
+        return [
+            'periodLabel' => 'Periode '.$now->translatedFormat('F Y'),
+            'exportedAt' => $now->translatedFormat('d M Y, H:i').' WIB',
+            'exportedBy' => $exportedBy,
+            'filterSummary' => $filterParts !== [] ? implode(' · ', $filterParts) : 'Semua Data',
+            'incomeSummary' => [
+                'booking' => $bookingIncome,
+                'food_online' => $foodOnlineIncome,
                 'food_offline' => $foodOfflineIncome,
-                'total'        => $totalIncome,
+                'total' => $totalIncome,
             ],
-            'incomes'            => $incomes,
-        ]);
+            'incomes' => $incomes,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatRefundItem(Refund $refund, string $tz): array
+    {
+        $trx = $refund->transaksi;
+        $pay = $refund->pembayaran;
+        $pengaju = $refund->pengaju;
+        $pemeriksa = $refund->pemeriksa;
+
+        $customerName = (string) ($trx?->nama_tamu ?: ($pengaju?->nama ?: ($trx?->pelanggan?->nama ?? 'Pelanggan')));
+        $customerEmail = (string) ($trx?->email_tamu ?: ($pengaju?->email ?: ($trx?->pelanggan?->email ?? '-')));
+        $customerPhone = (string) ($trx?->no_hp_tamu ?: ($pengaju?->no_hp ?: ($trx?->pelanggan?->no_hp ?? '-')));
+
+        $itemName = $this->formatTransactionItem($trx);
+        $schedule = $this->formatSchedule($trx, $tz);
+        $paymentMethod = $this->formatPaymentMethod($pay, $trx);
+
+        $refundMethodLabel = match ((string) $refund->metode_refund) {
+            'midtrans_api' => 'Midtrans',
+            'tunai' => 'Tunai',
+            default => 'Transfer Bank',
+        };
+        $refundBank = filled($refund->no_rekening_tujuan)
+            ? "{$refundMethodLabel} · {$refund->no_rekening_tujuan}"
+            : $refundMethodLabel;
+
+        $submitted = ($refund->waktu_diajukan ?? $refund->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
+        $decided = $refund->waktu_diputuskan?->copy()->timezone($tz)->locale('id');
+
+        $statusLabel = match ((string) $refund->status_refund) {
+            'diajukan' => 'Menunggu',
+            'disetujui' => 'Disetujui',
+            'diproses' => 'Diproses',
+            'berhasil' => 'Berhasil',
+            'ditolak' => 'Ditolak',
+            'gagal' => 'Gagal',
+            default => ucfirst((string) $refund->status_refund),
+        };
+
+        return [
+            'refund_id' => (int) $refund->id_refund,
+            'id' => (string) $refund->kode_refund,
+            'status' => $statusLabel,
+            'status_key' => (string) $refund->status_refund,
+            'tx' => (string) ($trx?->kode_transaksi ?? '-'),
+            'customer' => $customerName,
+            'email' => $customerEmail,
+            'phone' => $customerPhone,
+            'item_name' => $itemName,
+            'schedule' => $schedule,
+            'payment_method' => $paymentMethod,
+            'refund_bank' => $refundBank,
+            'refund_holder' => 'a.n. '.$customerName,
+            'original_amount' => (int) $refund->nominal_kotor,
+            'admin_fee' => (int) $refund->potongan_admin,
+            'amount' => (int) $refund->total_dana_refund,
+            'reason' => (string) $refund->alasan_refund,
+            'reason_detail' => (string) $refund->alasan_refund,
+            'submitted_at' => $submitted ? $submitted->translatedFormat('d M Y, H:i').' WIB' : '-',
+            'date' => $submitted ? $submitted->format('Y-m-d') : '',
+            'reject_note' => (string) ($refund->alasan_ditolak ?: ($refund->catatan_keputusan ?? '')),
+            'decision_note' => (string) ($refund->catatan_keputusan ?? ''),
+            'reviewer' => (string) ($pemeriksa?->nama ?? ''),
+            'decided_at' => $decided ? $decided->translatedFormat('d M Y, H:i').' WIB' : '',
+            'approve_url' => route('finance.refunds.approve', ['refund' => $refund->id_refund]),
+            'reject_url' => route('finance.refunds.reject', ['refund' => $refund->id_refund]),
+        ];
+    }
+
+    private function refundErrorResponse(Request $request, string $message, int $status): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => false,
+                'message' => $message,
+            ], $status);
+        }
+
+        return redirect()->route('finance.refunds')->with('error', $message);
     }
 
     private function formatTransactionItem(?Transaksi $trx): string
@@ -345,13 +752,14 @@ class FinanceController extends Controller
             $seatCodes = (array) $snapshot['kode_kursi'];
         }
 
-        $seatSuffix = ! empty($seatCodes) ? ' (Kursi ' . implode(', ', $seatCodes) . ')' : '';
+        $seatSuffix = ! empty($seatCodes) ? ' (Kursi '.implode(', ', $seatCodes).')' : '';
         $roomName = $trx->ruangan?->nama_ruangan ?? ($isMenuOnly ? 'Area Cafe' : 'Ruangan Coworking');
 
         if ($isMenuOnly) {
-            $channelTag = (string) $trx->sumber_transaksi === 'offline_kasir' ? 'Menu Offline' : 'Pesanan Menu';
+            $isOffline = in_array((string) $trx->sumber_transaksi, ['walkin', 'offline_kasir'], true);
+            $channelTag = $isOffline ? 'Menu Offline' : 'Pesanan Menu';
             $menuSummary = $trx->detailMenu
-                ->map(fn ($dm) => $dm->jumlah . 'x ' . $dm->nama_item_saat_pesan)
+                ->map(fn ($dm) => $dm->jumlah.'x '.$dm->nama_item_saat_pesan)
                 ->implode(', ');
 
             return $menuSummary !== ''
@@ -380,12 +788,12 @@ class FinanceController extends Controller
             || ((int) $trx->subtotal_ruangan === 0 && (int) $trx->subtotal_menu > 0);
 
         if ($isMenuOnly) {
-            return $start->translatedFormat('d M Y, H:i') . ' WIB';
+            return $start->translatedFormat('d M Y, H:i').' WIB';
         }
 
         $endText = $end ? $end->format('H:i') : $start->copy()->addHour()->format('H:i');
 
-        return $start->translatedFormat('d M Y, H:i') . '–' . $endText . ' WIB';
+        return $start->translatedFormat('d M Y, H:i').'–'.$endText.' WIB';
     }
 
     private function formatPaymentMethod(?Pembayaran $pay, ?Transaksi $trx): string
@@ -397,11 +805,11 @@ class FinanceController extends Controller
         $rawMethod = (string) ($pay->metode_pembayaran ?? '');
         $methodLabel = match ($rawMethod) {
             'kartu_bank' => 'Kartu Bank',
-            'e_wallet'   => 'E-Wallet',
-            'qris'       => 'QRIS',
-            'tunai'      => 'Tunai',
-            ''           => ucfirst((string) $pay->penyedia_pembayaran),
-            default      => strtoupper(str_replace('_', ' ', $rawMethod)),
+            'e_wallet' => 'E-Wallet',
+            'qris' => 'QRIS',
+            'tunai' => 'Tunai',
+            '' => ucfirst((string) $pay->penyedia_pembayaran),
+            default => strtoupper(str_replace('_', ' ', $rawMethod)),
         };
 
         $snapshot = is_array($trx?->snapshot_harga) ? $trx->snapshot_harga : [];
@@ -413,24 +821,24 @@ class FinanceController extends Controller
     private function formatShortRupiah(int $amount): string
     {
         if ($amount <= 0) {
-            return 'Rp0';
+            return 'Rp 0';
         }
         if ($amount >= 1_000_000) {
-            return number_format($amount / 1_000_000, 1, ',', '.') . ' jt';
+            return number_format($amount / 1_000_000, 1, ',', '.').' jt';
         }
         if ($amount >= 1_000) {
-            return number_format($amount / 1_000, 0, ',', '.') . ' rb';
+            return number_format($amount / 1_000, 0, ',', '.').' rb';
         }
 
-        return 'Rp' . number_format($amount, 0, ',', '.');
+        return 'Rp '.number_format($amount, 0, ',', '.');
     }
 
     private function formatAverageRupiah(int $amount): string
     {
         if ($amount >= 1_000_000) {
-            return 'Rp' . number_format($amount / 1_000_000, 1, ',', '.') . ' jt/bln';
+            return 'Rp '.number_format($amount / 1_000_000, 1, ',', '.').' jt/bln';
         }
 
-        return 'Rp' . number_format($amount, 0, ',', '.') . '/bln';
+        return 'Rp '.number_format($amount, 0, ',', '.').'/bln';
     }
 }

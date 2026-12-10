@@ -94,7 +94,10 @@
                         <span class="flex-1 truncate">{{ $nav['label'] }}</span>
 
                         @if (!empty($nav['badge']))
-                            <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}">
+                            <span
+                                data-pending-refund-badge
+                                class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}"
+                            >
                                 {{ $nav['badge'] }}
                             </span>
                         @endif

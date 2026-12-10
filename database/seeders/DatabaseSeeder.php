@@ -18,6 +18,7 @@ use App\Models\Poin;
 use App\Models\Ruangan;
 use App\Models\RuanganFasilitas;
 use App\Models\TarifRuangan;
+use App\Services\RolePermissionService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -884,5 +885,8 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
+        // 11. Default Matriks Hak Akses per Peran (CRUDA) di pengaturan_sistem
+        RolePermissionService::ensureSeeded();
     }
 }

@@ -1,0 +1,416 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PengaturanSistem;
+use App\Models\Pengguna;
+use InvalidArgumentException;
+
+class RolePermissionService
+{
+    public const SETTING_KEY = 'matriks_hak_akses';
+
+    public const CRUDA_ORDER = ['C', 'R', 'U', 'D', 'A'];
+
+    /**
+     * Kolom peran pada matriks hak akses, disinkronkan dengan `pengguna.peran`.
+     *
+     * @var list<array{key: string, label: string}>
+     */
+    public const ROLE_COLUMNS = [
+        ['key' => Pengguna::PERAN_PELANGGAN,  'label' => 'Customer'],
+        ['key' => Pengguna::PERAN_KASIR,      'label' => 'Kasir'],
+        ['key' => Pengguna::PERAN_FINANCE,    'label' => 'Finance'],
+        ['key' => Pengguna::PERAN_ADMIN,      'label' => 'Admin'],
+        ['key' => Pengguna::PERAN_SUPERADMIN, 'label' => 'Superadmin'],
+        ['key' => Pengguna::PERAN_OWNER,      'label' => 'Owner'],
+    ];
+
+    /**
+     * Definisi default matriks CRUDA per modul dan peran.
+     *
+     * @return list<array{code: string, module: string, urutan: int, perms: array<string, list<string>>}>
+     */
+    public static function defaultMatrixDefinition(): array
+    {
+        return [
+            [
+                'code' => 'registrasi_profil',
+                'module' => 'Registrasi & Profil Pribadi',
+                'urutan' => 1,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['C', 'R', 'U'],
+                    Pengguna::PERAN_KASIR => ['C', 'R', 'U'],
+                    Pengguna::PERAN_FINANCE => ['C', 'R', 'U'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['C', 'R', 'U'],
+                ],
+            ],
+            [
+                'code' => 'katalog_pemesanan_mandiri',
+                'module' => 'Katalog & Pemesanan Mandiri',
+                'urutan' => 2,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['C', 'R'],
+                    Pengguna::PERAN_KASIR => [],
+                    Pengguna::PERAN_FINANCE => [],
+                    Pengguna::PERAN_ADMIN => [],
+                    Pengguna::PERAN_SUPERADMIN => [],
+                    Pengguna::PERAN_OWNER => [],
+                ],
+            ],
+            [
+                'code' => 'riwayat_transaksi_pribadi',
+                'module' => 'Riwayat Transaksi Pribadi',
+                'urutan' => 3,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['C', 'R', 'U'],
+                    Pengguna::PERAN_KASIR => [],
+                    Pengguna::PERAN_FINANCE => [],
+                    Pengguna::PERAN_ADMIN => [],
+                    Pengguna::PERAN_SUPERADMIN => [],
+                    Pengguna::PERAN_OWNER => [],
+                ],
+            ],
+            [
+                'code' => 'transaksi_pos',
+                'module' => 'Transaksi POS / Penjualan Langsung',
+                'urutan' => 4,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => ['C', 'R', 'U'],
+                    Pengguna::PERAN_FINANCE => [],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => [],
+                ],
+            ],
+            [
+                'code' => 'manajemen_ruangan',
+                'module' => 'Manajemen Ruangan',
+                'urutan' => 5,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['R'],
+                    Pengguna::PERAN_KASIR => ['R'],
+                    Pengguna::PERAN_FINANCE => ['R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'manajemen_fasilitas',
+                'module' => 'Manajemen Fasilitas',
+                'urutan' => 6,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['R'],
+                    Pengguna::PERAN_KASIR => ['R'],
+                    Pengguna::PERAN_FINANCE => ['R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'manajemen_kategori',
+                'module' => 'Manajemen Kategori',
+                'urutan' => 7,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => ['R'],
+                    Pengguna::PERAN_FINANCE => ['R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'manajemen_menu_paket',
+                'module' => 'Manajemen Menu & Paket Menu',
+                'urutan' => 8,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => ['R'],
+                    Pengguna::PERAN_KASIR => ['R'],
+                    Pengguna::PERAN_FINANCE => ['R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'manajemen_pesanan',
+                'module' => 'Manajemen Pesanan & Pengiriman',
+                'urutan' => 9,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => ['R', 'U', 'A'],
+                    Pengguna::PERAN_FINANCE => ['R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'A'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'verifikasi_pembayaran_refund',
+                'module' => 'Verifikasi Pembayaran & Refund',
+                'urutan' => 10,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => [],
+                    Pengguna::PERAN_FINANCE => ['R', 'U', 'A'],
+                    Pengguna::PERAN_ADMIN => [],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'laporan_keuangan',
+                'module' => 'Laporan Keuangan & Laba Rugi',
+                'urutan' => 11,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => [],
+                    Pengguna::PERAN_FINANCE => ['C', 'R'],
+                    Pengguna::PERAN_ADMIN => [],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'laporan_operasional',
+                'module' => 'Laporan Penjualan & Operasional',
+                'urutan' => 12,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => ['R'],
+                    Pengguna::PERAN_FINANCE => ['C', 'R'],
+                    Pengguna::PERAN_ADMIN => ['C', 'R'],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+            [
+                'code' => 'pengaturan_sistem',
+                'module' => 'Pengaturan Poin, Pajak & Hak Akses',
+                'urutan' => 13,
+                'perms' => [
+                    Pengguna::PERAN_PELANGGAN => [],
+                    Pengguna::PERAN_KASIR => [],
+                    Pengguna::PERAN_FINANCE => [],
+                    Pengguna::PERAN_ADMIN => [],
+                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+                    Pengguna::PERAN_OWNER => ['R'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Memastikan konfigurasi matriks hak akses tersimpan di tabel `pengaturan_sistem`
+     * tanpa menimpa perubahan yang sudah dilakukan Super Admin.
+     */
+    public static function ensureSeeded(): PengaturanSistem
+    {
+        return PengaturanSistem::query()->firstOrCreate(
+            ['kunci_pengaturan' => self::SETTING_KEY],
+            [
+                'nilai_pengaturan' => [
+                    'modules' => self::defaultMatrixDefinition(),
+                ],
+                'versi' => 1,
+            ]
+        );
+    }
+
+    /**
+     * Mengambil matriks hak akses langsung dari database (`pengaturan_sistem`).
+     *
+     * @return list<array{code: string, module: string, urutan: int, perms: array<string, list<string>>}>
+     */
+    public function getMatrix(): array
+    {
+        $record = self::ensureSeeded();
+        $payload = is_array($record->nilai_pengaturan) ? $record->nilai_pengaturan : [];
+        $storedModules = is_array($payload['modules'] ?? null) ? $payload['modules'] : [];
+
+        if ($storedModules === []) {
+            $storedModules = self::defaultMatrixDefinition();
+        }
+
+        return $this->normalizeMatrix($storedModules);
+    }
+
+    /**
+     * Memperbarui hak akses CRUDA untuk satu pasangan (modul, peran) di database.
+     *
+     * @param  array<int, string>  $perms
+     * @return array{setting_id: int, version: int, module_code: string, module_name: string, role: string, old_perms: list<string>, new_perms: list<string>}
+     */
+    public function updateRoleModulePermission(string $moduleCode, string $role, array $perms): array
+    {
+        $record = self::ensureSeeded();
+
+        /** @var PengaturanSistem $locked */
+        $locked = PengaturanSistem::query()
+            ->where('id_pengaturan', $record->id_pengaturan)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $payload = is_array($locked->nilai_pengaturan) ? $locked->nilai_pengaturan : [];
+        $modules = $this->normalizeMatrix(
+            is_array($payload['modules'] ?? null) && $payload['modules'] !== []
+                ? $payload['modules']
+                : self::defaultMatrixDefinition()
+        );
+
+        $targetIndex = null;
+        foreach ($modules as $idx => $mod) {
+            if ($mod['code'] === $moduleCode) {
+                $targetIndex = $idx;
+                break;
+            }
+        }
+
+        if ($targetIndex === null) {
+            throw new InvalidArgumentException("Modul hak akses '{$moduleCode}' tidak ditemukan.");
+        }
+
+        $oldPerms = $modules[$targetIndex]['perms'][$role] ?? [];
+        $newPerms = self::normalizeCrudaList($perms);
+        $modules[$targetIndex]['perms'][$role] = $newPerms;
+
+        $nextVersion = ((int) $locked->versi) + 1;
+        $locked->update([
+            'nilai_pengaturan' => ['modules' => $modules],
+            'versi' => $nextVersion,
+        ]);
+
+        return [
+            'setting_id' => (int) $locked->id_pengaturan,
+            'version' => $nextVersion,
+            'module_code' => $moduleCode,
+            'module_name' => $modules[$targetIndex]['module'],
+            'role' => $role,
+            'old_perms' => $oldPerms,
+            'new_perms' => $newPerms,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function validModuleCodes(): array
+    {
+        return array_values(array_map(
+            static fn (array $mod): string => $mod['code'],
+            $this->getMatrix()
+        ));
+    }
+
+    public function hasPermission(string $peran, string $moduleCode, string $aksi): bool
+    {
+        $code = match (strtoupper(trim($aksi))) {
+            'C', 'CREATE' => 'C',
+            'R', 'READ' => 'R',
+            'U', 'UPDATE' => 'U',
+            'D', 'DELETE' => 'D',
+            'A', 'APPROVE' => 'A',
+            default => null,
+        };
+
+        if ($code === null) {
+            return false;
+        }
+
+        foreach ($this->getMatrix() as $mod) {
+            if ($mod['code'] === $moduleCode) {
+                return in_array($code, $mod['perms'][$peran] ?? [], true);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, string>  $perms
+     * @return list<string>
+     */
+    public static function normalizeCrudaList(array $perms): array
+    {
+        $upper = array_map(
+            static fn ($c): string => strtoupper(trim((string) $c)),
+            $perms
+        );
+
+        return array_values(array_filter(
+            self::CRUDA_ORDER,
+            static fn (string $code): bool => in_array($code, $upper, true)
+        ));
+    }
+
+    public static function normalizeRoleKey(string $role): ?string
+    {
+        $normalized = strtolower(trim($role));
+
+        return match ($normalized) {
+            'customer', 'pelanggan' => Pengguna::PERAN_PELANGGAN,
+            'kasir' => Pengguna::PERAN_KASIR,
+            'finance' => Pengguna::PERAN_FINANCE,
+            'admin' => Pengguna::PERAN_ADMIN,
+            'superadmin', 'super admin' => Pengguna::PERAN_SUPERADMIN,
+            'owner' => Pengguna::PERAN_OWNER,
+            default => null,
+        };
+    }
+
+    public static function roleDisplayLabel(string $peran): string
+    {
+        return match ($peran) {
+            Pengguna::PERAN_PELANGGAN => 'Customer',
+            Pengguna::PERAN_KASIR => 'Kasir',
+            Pengguna::PERAN_FINANCE => 'Finance',
+            Pengguna::PERAN_ADMIN => 'Admin',
+            Pengguna::PERAN_SUPERADMIN => 'Superadmin',
+            Pengguna::PERAN_OWNER => 'Owner',
+            default => ucfirst($peran),
+        };
+    }
+
+    /**
+     * @param  array<int, mixed>  $rawModules
+     * @return list<array{code: string, module: string, urutan: int, perms: array<string, list<string>>}>
+     */
+    private function normalizeMatrix(array $rawModules): array
+    {
+        $normalized = [];
+
+        foreach ($rawModules as $idx => $item) {
+            if (! is_array($item) || empty($item['code']) || empty($item['module'])) {
+                continue;
+            }
+
+            $rawPerms = is_array($item['perms'] ?? null) ? $item['perms'] : [];
+            $perms = [];
+
+            foreach (self::ROLE_COLUMNS as $col) {
+                $roleKey = $col['key'];
+                $roleRaw = $rawPerms[$roleKey]
+                    ?? ($roleKey === Pengguna::PERAN_PELANGGAN ? ($rawPerms['customer'] ?? []) : []);
+
+                $perms[$roleKey] = is_array($roleRaw) ? self::normalizeCrudaList($roleRaw) : [];
+            }
+
+            $normalized[] = [
+                'code' => (string) $item['code'],
+                'module' => (string) $item['module'],
+                'urutan' => (int) ($item['urutan'] ?? ($idx + 1)),
+                'perms' => $perms,
+            ];
+        }
+
+        usort($normalized, static fn (array $a, array $b): int => $a['urutan'] <=> $b['urutan']);
+
+        return $normalized;
+    }
+}
