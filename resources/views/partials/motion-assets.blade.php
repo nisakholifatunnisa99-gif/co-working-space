@@ -95,6 +95,40 @@
         to   { transform: translate3d(230%, 0, 0) skewX(-18deg); }
     }
 
+    @keyframes pgCardPopIn {
+        from {
+            opacity: 0;
+            transform: translate3d(0, 20px, 0) scale(0.975);
+        }
+        to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+        }
+    }
+
+    @keyframes pgCardGlint {
+        0%   { transform: translate3d(-140%, 0, 0) skewX(-22deg); opacity: 0; }
+        20%  { opacity: 1; }
+        100% { transform: translate3d(240%, 0, 0) skewX(-22deg); opacity: 0; }
+    }
+
+    @keyframes pgCardFloat {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50%      { transform: translate3d(0, -7px, 0); }
+    }
+
+    @keyframes pgPhotoDrift {
+        0%   { transform: scale(1) translate3d(0, 0, 0); }
+        100% { transform: scale(1.08) translate3d(0, -4px, 0); }
+    }
+
+    @keyframes pgIdleGlint {
+        0%, 72% { transform: translate3d(-145%, 0, 0) skewX(-22deg); opacity: 0; }
+        78%     { opacity: 0.85; }
+        95%     { transform: translate3d(240%, 0, 0) skewX(-22deg); opacity: 0; }
+        100%    { transform: translate3d(240%, 0, 0) skewX(-22deg); opacity: 0; }
+    }
+
     @keyframes pgFloatOrb {
         0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
         50%      { transform: translate3d(14px, -10px, 0) scale(1.06); }
@@ -220,13 +254,200 @@
 
     /* 3D Tilt Cards (physics-driven via rAF, promote layer only when actively tilting) */
     .pg-tilt {
-        transition: box-shadow 0.3s var(--ease-out-expo),
-                    border-color 0.25s ease;
+        transition: box-shadow 0.34s var(--ease-out-expo),
+                    border-color 0.28s ease;
     }
 
     .pg-tilt:hover {
         box-shadow: 0 14px 28px -14px rgba(27, 56, 0, 0.16);
         border-color: rgba(148, 221, 34, 0.75);
+    }
+
+    /* Enhanced Menu & Room Catalog Cards (Expressive, Smooth, Never Static)
+       Matches both <article> and .grid > <div> cards (including dynamic Alpine x-for cards). */
+    .pg-media-card,
+    main article.rounded-3xl:has(img),
+    main article.rounded-2xl:has(img),
+    main .grid > div.rounded-3xl.border:has(img),
+    main .grid > div.rounded-2xl.border:has(img) {
+        position: relative;
+        animation: pgCardFloat 3.6s ease-in-out var(--pg-float-delay, 0s) infinite;
+        transition: box-shadow 0.36s var(--ease-out-expo),
+                    border-color 0.28s ease,
+                    background-color 0.25s ease;
+    }
+
+    main article.rounded-3xl:has(img):nth-of-type(3n+2),
+    main article.rounded-2xl:has(img):nth-of-type(3n+2),
+    main .grid > div.rounded-3xl.border:has(img):nth-of-type(3n+2),
+    main .grid > div.rounded-2xl.border:has(img):nth-of-type(3n+2) {
+        --pg-float-delay: -1.2s;
+    }
+
+    main article.rounded-3xl:has(img):nth-of-type(3n+3),
+    main article.rounded-2xl:has(img):nth-of-type(3n+3),
+    main .grid > div.rounded-3xl.border:has(img):nth-of-type(3n+3),
+    main .grid > div.rounded-2xl.border:has(img):nth-of-type(3n+3) {
+        --pg-float-delay: -2.4s;
+    }
+
+    .pg-media-card:hover,
+    .pg-media-card.pg-tilting,
+    main article.rounded-3xl:has(img):hover,
+    main article.rounded-3xl:has(img).pg-tilting,
+    main article.rounded-2xl:has(img):hover,
+    main article.rounded-2xl:has(img).pg-tilting,
+    main .grid > div.rounded-3xl.border:has(img):hover,
+    main .grid > div.rounded-3xl.border:has(img).pg-tilting,
+    main .grid > div.rounded-2xl.border:has(img):hover,
+    main .grid > div.rounded-2xl.border:has(img).pg-tilting {
+        animation: none !important;
+    }
+
+    .pg-media-card:hover,
+    main article.rounded-3xl:has(img):hover,
+    main article.rounded-2xl:has(img):hover,
+    main .grid > div.rounded-3xl.border:has(img):hover,
+    main .grid > div.rounded-2xl.border:has(img):hover {
+        box-shadow: 0 26px 48px -14px rgba(27, 56, 0, 0.26),
+                    0 0 0 1.5px rgba(148, 221, 34, 0.85);
+        border-color: #94DD22 !important;
+    }
+
+    .pg-media-card::before {
+        background: radial-gradient(
+            360px circle at var(--mx, 50%) var(--my, 50%),
+            rgba(148, 221, 34, 0.24),
+            rgba(215, 245, 158, 0.1) 42%,
+            transparent 66%
+        );
+    }
+
+    .pg-media-frame,
+    main article.rounded-3xl > div > div:has(> img),
+    main article.rounded-2xl > div > div:has(> img),
+    main .grid > div.rounded-3xl.border > div > div:has(> img),
+    main .grid > div.rounded-2xl.border > div > div:has(> img) {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .pg-media-frame > img,
+    main article.rounded-3xl:has(img) img,
+    main article.rounded-2xl:has(img) img,
+    main .grid > div.rounded-3xl.border:has(img) img,
+    main .grid > div.rounded-2xl.border:has(img) img {
+        animation: pgPhotoDrift 6s ease-in-out var(--pg-float-delay, 0s) infinite alternate;
+    }
+
+    .pg-media-card:hover .pg-media-frame > img,
+    .pg-media-card.pg-tilting .pg-media-frame > img,
+    main article.rounded-3xl:has(img):hover img,
+    main article.rounded-3xl:has(img).pg-tilting img,
+    main article.rounded-2xl:has(img):hover img,
+    main article.rounded-2xl:has(img).pg-tilting img,
+    main .grid > div.rounded-3xl.border:has(img):hover img,
+    main .grid > div.rounded-3xl.border:has(img).pg-tilting img,
+    main .grid > div.rounded-2xl.border:has(img):hover img,
+    main .grid > div.rounded-2xl.border:has(img).pg-tilting img {
+        animation: none !important;
+    }
+
+    .pg-media-frame::after,
+    main article.rounded-3xl > div > div:has(> img)::after,
+    main article.rounded-2xl > div > div:has(> img)::after,
+    main .grid > div.rounded-3xl.border > div > div:has(> img)::after,
+    main .grid > div.rounded-2xl.border > div > div:has(> img)::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 55%;
+        background: linear-gradient(
+            115deg,
+            rgba(255, 255, 255, 0) 15%,
+            rgba(255, 255, 255, 0.45) 48%,
+            rgba(215, 245, 158, 0.32) 58%,
+            rgba(255, 255, 255, 0) 85%
+        );
+        transform: translate3d(-145%, 0, 0) skewX(-22deg);
+        pointer-events: none;
+        z-index: 5;
+        animation: pgIdleGlint 6.5s var(--ease-out-expo) var(--pg-float-delay, 0s) infinite;
+    }
+
+    .pg-media-card:hover .pg-media-frame::after,
+    main article.rounded-3xl:has(img):hover > div > div:has(> img)::after,
+    main article.rounded-2xl:has(img):hover > div > div:has(> img)::after,
+    main .grid > div.rounded-3xl.border:has(img):hover > div > div:has(> img)::after,
+    main .grid > div.rounded-2xl.border:has(img):hover > div > div:has(> img)::after {
+        animation: pgCardGlint 0.78s var(--ease-out-expo) forwards;
+    }
+
+    .pg-media-card h2,
+    .pg-media-card h3,
+    main article.rounded-3xl:has(img) h2,
+    main article.rounded-2xl:has(img) h2,
+    main .grid > div.rounded-3xl.border:has(img) h2,
+    main .grid > div.rounded-2xl.border:has(img) h2 {
+        transition: color 0.25s ease, transform 0.3s var(--ease-out-expo);
+    }
+
+    .pg-media-card:hover h2,
+    .pg-media-card:hover h3,
+    main article.rounded-3xl:has(img):hover h2,
+    main article.rounded-2xl:has(img):hover h2,
+    main .grid > div.rounded-3xl.border:has(img):hover h2,
+    main .grid > div.rounded-2xl.border:has(img):hover h2 {
+        color: #1B3800;
+        transform: translateX(3px);
+    }
+
+    .pg-media-card span.rounded-full,
+    main article.rounded-3xl:has(img) span.rounded-full,
+    main article.rounded-2xl:has(img) span.rounded-full,
+    main .grid > div.rounded-3xl.border:has(img) span.rounded-full,
+    main .grid > div.rounded-2xl.border:has(img) span.rounded-full {
+        transition: transform 0.3s var(--ease-spring);
+    }
+
+    .pg-media-card:hover span.rounded-full,
+    main article.rounded-3xl:has(img):hover span.rounded-full,
+    main article.rounded-2xl:has(img):hover span.rounded-full,
+    main .grid > div.rounded-3xl.border:has(img):hover span.rounded-full,
+    main .grid > div.rounded-2xl.border:has(img):hover span.rounded-full {
+        transform: translateY(-2px) scale(1.04);
+    }
+
+    .pg-media-card a.rounded-full,
+    .pg-media-card button.rounded-full,
+    main article.rounded-3xl:has(img) a.rounded-full,
+    main article.rounded-3xl:has(img) button.rounded-full,
+    main .grid > div.rounded-3xl.border:has(img) a.rounded-full,
+    main .grid > div.rounded-3xl.border:has(img) button.rounded-full {
+        transition: transform 0.28s var(--ease-spring), box-shadow 0.28s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .pg-media-card:hover a.rounded-full,
+    .pg-media-card:hover button.rounded-full:not(:disabled),
+    main article.rounded-3xl:has(img):hover a.rounded-full,
+    main article.rounded-3xl:has(img):hover button.rounded-full:not(:disabled),
+    main .grid > div.rounded-3xl.border:has(img):hover a.rounded-full,
+    main .grid > div.rounded-3xl.border:has(img):hover button.rounded-full:not(:disabled) {
+        transform: translateY(-2px);
+    }
+
+    .pg-media-card a iconify-icon[icon="lucide:arrow-right"],
+    .pg-media-card button iconify-icon[icon="lucide:arrow-right"],
+    main article.rounded-3xl:has(img) iconify-icon[icon="lucide:arrow-right"],
+    main .grid > div.rounded-3xl.border:has(img) iconify-icon[icon="lucide:arrow-right"] {
+        transition: transform 0.26s var(--ease-spring);
+    }
+
+    .pg-media-card:hover a iconify-icon[icon="lucide:arrow-right"],
+    .pg-media-card:hover button iconify-icon[icon="lucide:arrow-right"],
+    main article.rounded-3xl:has(img):hover iconify-icon[icon="lucide:arrow-right"],
+    main .grid > div.rounded-3xl.border:has(img):hover iconify-icon[icon="lucide:arrow-right"] {
+        transform: translateX(5px);
     }
 
     .pg-tilt.pg-tilting,
@@ -416,14 +637,28 @@
             }
         }, { passive: true });
 
+        const enhanceMediaCard = (card, idx = 0) => {
+            if (!card.classList.contains('pg-spotlight')) card.classList.add('pg-spotlight');
+            if (!card.classList.contains('pg-tilt')) card.classList.add('pg-tilt');
+            const img = card.querySelector('img');
+            if (img) {
+                if (!card.classList.contains('pg-media-card')) {
+                    card.classList.add('pg-media-card');
+                    card.style.setProperty('--pg-enter-delay', `${Math.min(idx * 55, 330)}ms`);
+                    card.style.setProperty('--pg-float-delay', `${-((idx % 4) * 1.3).toFixed(1)}s`);
+                }
+                const frame = img.parentElement;
+                if (frame && !frame.classList.contains('pg-media-frame')) {
+                    frame.classList.add('pg-media-frame');
+                }
+            }
+        };
+
+        const CARD_SELECTOR = 'main article.rounded-3xl, main article.rounded-2xl, main .grid > div.rounded-3xl.border, main .grid > div.rounded-2xl.border, main .grid > button.rounded-2xl.border, main .grid > a.rounded-2xl.border';
+
         const registerTiltCards = () => {
             if (isTouch || reducedMotion) return;
-            document.querySelectorAll(
-                'main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border, main .grid > a.rounded-2xl.border'
-            ).forEach((card) => {
-                if (!card.classList.contains('pg-spotlight')) card.classList.add('pg-spotlight');
-                if (!card.classList.contains('pg-tilt')) card.classList.add('pg-tilt');
-            });
+            document.querySelectorAll(CARD_SELECTOR).forEach((card, idx) => enhanceMediaCard(card, idx));
         };
 
         const initPgMotionPage = () => {
@@ -525,8 +760,21 @@
                 }
             }
 
-            // 4. Public & Catalog Cards: Spotlight + Physics 3D Tilt + Image Parallax
+            // 4. Public & Catalog Cards: Spotlight + Physics 3D Tilt + Image Parallax + Sheen
             registerTiltCards();
+            setTimeout(registerTiltCards, 160);
+
+            // Observe dynamic Alpine x-for cards inside <main>
+            const mainEl = document.querySelector('main');
+            if (mainEl && !mainEl.__pgObserved) {
+                mainEl.__pgObserved = true;
+                let obsTimer = null;
+                const observer = new MutationObserver(() => {
+                    clearTimeout(obsTimer);
+                    obsTimer = setTimeout(registerTiltCards, 60);
+                });
+                observer.observe(mainEl, { childList: true, subtree: true });
+            }
 
             // 5. Floating Back-to-Top Button on Public Pages
             if (!document.getElementById('pg-back-to-top') && document.body.dataset.layout === 'public') {
@@ -605,7 +853,7 @@
                     s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
                     s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
                     s.el.style.transform =
-                        `perspective(1200px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
+                        `perspective(1050px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
 
                     if (s.img) {
                         s.img.style.transform =
@@ -624,9 +872,9 @@
                 if (isScrolling) return;
                 let spot = e.target.closest('.pg-spotlight');
                 if (!spot) {
-                    const dynamicCard = e.target.closest('main article.rounded-3xl, main article.rounded-2xl, main .grid > button.rounded-2xl.border');
+                    const dynamicCard = e.target.closest(CARD_SELECTOR);
                     if (dynamicCard) {
-                        dynamicCard.classList.add('pg-spotlight', 'pg-tilt');
+                        enhanceMediaCard(dynamicCard, 0);
                         spot = dynamicCard;
                     }
                 }
@@ -662,17 +910,17 @@
                 s.hovered = true;
                 s.tMx = x;
                 s.tMy = y;
-                const isWideCard = rect.width > 560;
-                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 3.5 : 1.8);
-                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 2.5 : 1.2);
+                const isWideCard = rect.width > 720;
+                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 7.5 : 2.5);
+                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 5 : 1.6);
                 s.tRy = nx * (maxRotY * 2);
                 s.tRx = -ny * (maxRotX * 2);
-                s.tLift = isWideCard ? -1.5 : (s.isImageCard ? -3 : -2);
+                s.tLift = isWideCard ? -2.5 : (s.isImageCard ? -10 : -3.5);
 
                 if (s.img) {
-                    s.tIx = -nx * 6;
-                    s.tIy = -ny * 4;
-                    s.tIscale = 1.03;
+                    s.tIx = -nx * 14;
+                    s.tIy = -ny * 10;
+                    s.tIscale = 1.1;
                 }
 
                 startTiltLoop();
