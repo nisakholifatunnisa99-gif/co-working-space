@@ -94,7 +94,8 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
         ->name('customer.bookings.receipt');
     Route::get('/dashboard/riwayat-pesanan', [OrderHistoryController::class, 'index'])
         ->name('customer.orders');
-    Route::get('/dashboard/riwayat-point', fn () => view('customer.point-history'))->name('customer.points');
+    Route::get('/dashboard/riwayat-point', [CustomerDashboardController::class, 'points'])
+        ->name('customer.points');
 });
 
 // ================= ROUTE DASHBOARD ADMIN =================
