@@ -1,13 +1,13 @@
 @extends('layouts.superadmin')
 
 @php
-    $superAdmin = $superAdmin ?? (object) ['name' => 'Aldi Pratama'];
+    $superAdmin = $superAdmin ?? (object) ['name' => auth()->user()?->nama ?? 'Super Admin'];
 
     $summary = $summary ?? [
-        'total_users'  => 342,
-        'super_admins' => 2,
-        'customers'    => 326,
-        'admins'       => 6,
+        'total_users'  => 0,
+        'super_admins' => 0,
+        'customers'    => 0,
+        'admins'       => 0,
     ];
 @endphp
 

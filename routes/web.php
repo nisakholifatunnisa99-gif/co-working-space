@@ -20,6 +20,7 @@ use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
+use App\Http\Controllers\SuperAdmin\SuperAdminController;
 use Illuminate\Support\Facades\Route;
 
 // ================= HALAMAN PUBLIK =================
@@ -162,10 +163,11 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'r
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
 Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account', 'role:superadmin'])->group(function () {
-    Route::get('/', fn () => view('superadmin.dashboard'))->name('dashboard');
-    Route::get('/akun', fn () => view('superadmin.accounts'))->name('accounts');
+    Route::get('/', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/akun', [SuperAdminController::class, 'accounts'])->name('accounts');
     Route::get('/hak-akses', fn () => view('superadmin.permissions'))->name('permissions');
-    Route::get('/poin-pajak', fn () => view('superadmin.settings'))->name('settings');
+    Route::get('/poin-pajak', [SuperAdminController::class, 'settings'])->name('settings');
+    Route::put('/poin-pajak', [SuperAdminController::class, 'updateSettings'])->name('settings.update');
 });
 
 // ================= ROUTE DASHBOARD OWNER =================
