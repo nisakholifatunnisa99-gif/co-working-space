@@ -17,6 +17,7 @@ use App\Http\Controllers\Customer\OrderHistoryController;
 use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
+use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use Illuminate\Support\Facades\Route;
@@ -145,10 +146,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
 
 // ================= ROUTE DASHBOARD FINANCE =================
 Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account', 'role:finance'])->group(function () {
-    Route::get('/', fn () => view('finance.dashboard'))->name('dashboard');
-    Route::get('/refund', fn () => view('finance.refunds'))->name('refunds');
-    Route::get('/transaksi', fn () => view('finance.transactions'))->name('transactions');
-    Route::get('/laporan', fn () => view('finance.reports'))->name('reports');
+    Route::get('/', [FinanceController::class, 'dashboard'])->name('dashboard');
+    Route::get('/refund', [FinanceController::class, 'refunds'])->name('refunds');
+    Route::get('/transaksi', [FinanceController::class, 'transactions'])->name('transactions');
+    Route::get('/laporan', [FinanceController::class, 'reports'])->name('reports');
 });
 
 // ================= ROUTE DASHBOARD KASIR =================

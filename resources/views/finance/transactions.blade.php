@@ -1,30 +1,42 @@
 @extends('layouts.finance')
 
 @php
-    $transactions = $transactions ?? [
-        ['code' => 'PGW-2056', 'customer' => 'Dina Aulia',   'room' => 'Dedicated Desk — Corner #3', 'method' => 'QRIS',   'date' => '2026-12-01', 'total' => 140000, 'status' => 'Booked'],
-        ['code' => 'PGW-2048', 'customer' => 'Raka Pratama', 'room' => 'Private Room — Saga',        'method' => 'VA BCA', 'date' => '2026-12-01', 'total' => 450000, 'status' => 'Booked'],
-        ['code' => 'TRX-9045', 'customer' => 'Dina Aulia',   'room' => 'Pesanan Menu (Corner #3)',   'method' => 'QRIS',   'date' => '2026-12-02', 'total' => 92000,  'status' => 'Booked'],
-        ['code' => 'TRX-9043', 'customer' => 'Tamu Walk-in', 'room' => 'Menu Offline (Walk-in Bar)', 'method' => 'Tunai',  'date' => '2026-12-01', 'total' => 78000,  'status' => 'Booked'],
+    $transactions = $transactions ?? [];
+    $transactionsConfig = [
+        'transactions' => $transactions,
     ];
 @endphp
 
 @section('title', 'Riwayat Transaksi Finance — Pangrango Space')
 
 @section('content')
+    <script type="application/json" id="finance-transactions-config">@json($transactionsConfig)</script>
+
     <div
         x-data="{
             dateStart: '',
             dateEnd: '',
             search: '',
             page: 1,
-            perPage: 3,
-            transactions: @js($transactions),
+            perPage: 10,
+            transactions: [],
+            init() {
+                const el = document.getElementById('finance-transactions-config');
+                if (el) {
+                    const cfg = JSON.parse(el.textContent || '{}');
+                    this.transactions = Array.isArray(cfg.transactions) ? cfg.transactions : [];
+                }
+            },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
+            statusBadge(s) {
+                if (s === 'Booked' || s === 'Check-in' || s === 'Selesai') return 'bg-[#D7F59E] text-[#1B3800]';
+                if (s === 'Menunggu Bayar') return 'bg-amber-100 text-amber-800';
+                return 'bg-red-100 text-red-700';
+            },
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    (!q || `${t.code} ${t.customer} ${t.room} ${t.method}`.toLowerCase().includes(q)) &&
+                    (!q || `${t.code} ${t.customer} ${t.room} ${t.method} ${t.status}`.toLowerCase().includes(q)) &&
                     (!this.dateStart || t.date >= this.dateStart) &&
                     (!this.dateEnd || t.date <= this.dateEnd)
                 );
@@ -35,8 +47,9 @@
                 return this.filtered.slice(s, s + this.perPage);
             },
             exportCsv() {
-                const rows = [['Kode Transaksi', 'Nama Pelanggan', 'Nama Ruangan', 'Metode Bayaran', 'Total Bayar', 'Status'], ...this.filtered.map((t) => [t.code, t.customer, t.room, t.method, t.total, t.status])];
-                const blob = new Blob([rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const dq = String.fromCharCode(34);
+                const rows = [['Kode Transaksi', 'Nama Pelanggan', 'Nama Ruangan / Pesanan', 'Metode Bayaran', 'Total Bayar', 'Status'], ...this.filtered.map((t) => [t.code, t.customer, t.room, t.method, t.total, t.status])];
+                const blob = new Blob([rows.map((r) => r.map((c) => dq + String(c).split(dq).join(dq + dq) + dq).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = 'riwayat-transaksi-finance.csv';
@@ -49,7 +62,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Transaksi Finance</h1>
-                <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Daftar seluruh transaksi pembayaran ruangan &amp; menu pelanggan</p>
+                <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Daftar seluruh transaksi pembayaran ruangan &amp; menu pelanggan dari database</p>
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
@@ -74,7 +87,7 @@
             </div>
             <div class="sm:col-span-6">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
-                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode transaksi, pelanggan, atau ruangan..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode transaksi, pelanggan, metode, atau ruangan..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
         </div>
 
@@ -85,7 +98,7 @@
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                         <th class="py-3.5 px-5">Kode Transaksi</th>
                         <th class="py-3.5 px-4">Nama Pelanggan</th>
-                        <th class="py-3.5 px-4">Nama Ruangan</th>
+                        <th class="py-3.5 px-4">Nama Ruangan / Pesanan</th>
                         <th class="py-3.5 px-4">Metode Bayaran</th>
                         <th class="py-3.5 px-4">Total Bayar</th>
                         <th class="py-3.5 px-5">Status</th>
@@ -94,23 +107,29 @@
                 <tbody class="divide-y divide-slate-200 font-body text-xs">
                     <template x-for="t in paginated" :key="t.code">
                         <tr class="hover:bg-slate-50/70">
-                            <td class="py-4 px-5 font-mono font-semibold text-slate-600" x-text="t.code"></td>
+                            <td class="py-4 px-5 font-mono font-semibold text-slate-600 whitespace-nowrap" x-text="t.code"></td>
                             <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="t.customer"></td>
                             <td class="py-4 px-4 text-[#1B3800]" x-text="t.room"></td>
-                            <td class="py-4 px-4 font-mono text-[11px] font-semibold text-slate-600" x-text="t.method"></td>
-                            <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(t.total)"></td>
-                            <td class="py-4 px-5">
-                                <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] text-[11px] font-bold" x-text="t.status"></span>
+                            <td class="py-4 px-4 font-mono text-[11px] font-semibold text-slate-600 whitespace-nowrap" x-text="t.method"></td>
+                            <td class="py-4 px-4 font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(t.total)"></td>
+                            <td class="py-4 px-5 whitespace-nowrap">
+                                <span :class="statusBadge(t.status)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
                             </td>
                         </tr>
                     </template>
+                    <tr x-cloak x-show="filtered.length === 0">
+                        <td colspan="6" class="py-10 px-5 text-center text-slate-500">
+                            <span x-show="transactions.length === 0">Belum ada riwayat transaksi di database.</span>
+                            <span x-show="transactions.length > 0">Tidak ada transaksi yang cocok dengan filter pencarian.</span>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
 
         {{-- Pagination --}}
         <div class="flex items-center justify-between text-xs text-slate-500">
-            <span x-text="`Menampilkan halaman ${page} dari ${totalPages}`"></span>
+            <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filtered.length} transaksi)`"></span>
             <div class="flex items-center gap-1.5">
                 <button @click="if (page > 1) page--" :disabled="page === 1" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">

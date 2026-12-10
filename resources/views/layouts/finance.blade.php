@@ -41,7 +41,7 @@
     @php
         $financeName = auth()->user()->nama ?? ($finance->name ?? 'Rina Oktavia');
         $financeMeta = $finance->role_label ?? 'Finance · Bogor';
-        $pendingRefundBadge = $pendingRefundBadge ?? 3;
+        $pendingRefundBadge = $pendingRefundBadge ?? 0;
 
         $financeMenus = [
             ['label' => 'Beranda',           'href' => route('finance.dashboard'),    'active' => request()->routeIs('finance.dashboard'),    'icon' => 'lucide:home'],
