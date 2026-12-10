@@ -112,13 +112,30 @@
                         </div>
                     </div>
 
-                    <div class="px-5 pb-5 grid grid-cols-2 gap-2.5">
-                        <a :href="space.edit_url" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
-                            Edit
-                        </a>
-                        <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
-                            Hapus
-                        </button>
+                    <div class="px-5 pb-5 space-y-2">
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <a :href="space.edit_url" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
+                                Edit
+                            </a>
+                            <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
+                                Hapus
+                            </button>
+                        </div>
+
+                        <template x-if="space.status_persetujuan === 'disetujui'">
+                            <form :action="space.status_aktif ? space.deactivate_url : space.activate_url" method="POST">
+                                @csrf
+                                @method('PATCH')
+                                <button
+                                    type="submit"
+                                    :class="space.status_aktif
+                                        ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
+                                        : 'border-[#C3E69A] bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800]'"
+                                    class="w-full py-1.5 rounded-full border text-center font-sans text-[11px] font-bold transition-colors cursor-pointer"
+                                    x-text="space.status_aktif ? 'Nonaktifkan Ruangan' : 'Aktifkan Ruangan'"
+                                ></button>
+                            </form>
+                        </template>
                     </div>
                 </div>
             </template>

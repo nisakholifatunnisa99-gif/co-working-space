@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\FacilityController as AdminFacilityController;
 use App\Http\Controllers\Admin\MenuController as AdminMenuController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\SpaceController as AdminSpaceController;
 use App\Http\Controllers\Admin\SubmissionController as AdminSubmissionController;
 use App\Http\Controllers\Auth\ForgotPasswordOtpController;
@@ -115,6 +116,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
     Route::post('/ruangan', [AdminSpaceController::class, 'store'])->name('spaces.store');
     Route::get('/ruangan/{ruangan}/edit', [AdminSpaceController::class, 'edit'])->name('spaces.edit');
     Route::put('/ruangan/{ruangan}', [AdminSpaceController::class, 'update'])->name('spaces.update');
+    Route::patch('/ruangan/{ruangan}/nonaktifkan', [AdminSpaceController::class, 'deactivate'])->name('spaces.deactivate');
+    Route::patch('/ruangan/{ruangan}/aktifkan', [AdminSpaceController::class, 'activate'])->name('spaces.activate');
     Route::delete('/ruangan/{ruangan}', [AdminSpaceController::class, 'destroy'])->name('spaces.destroy');
 
     Route::get('/menu-paket', [AdminMenuController::class, 'index'])->name('menus');
@@ -136,7 +139,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
     Route::put('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'update'])->name('facilities.update');
     Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->name('facilities.destroy');
 
-    Route::get('/pesanan', fn () => view('admin.orders'))->name('orders');
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders');
     Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])->name('submissions');
 });
 

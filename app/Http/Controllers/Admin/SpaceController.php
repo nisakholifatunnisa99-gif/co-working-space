@@ -12,6 +12,7 @@ use App\Models\PermintaanPersetujuan;
 use App\Models\Ruangan;
 use App\Models\TarifRuangan;
 use App\Services\AuditLogService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,8 @@ class SpaceController extends Controller
                 'status_aktif' => (bool) $ruangan->status_aktif,
                 'status_persetujuan' => (string) $ruangan->status_persetujuan,
                 'edit_url' => route('admin.spaces.edit', $ruangan),
+                'deactivate_url' => route('admin.spaces.deactivate', $ruangan),
+                'activate_url' => route('admin.spaces.activate', $ruangan),
                 'delete_url' => route('admin.spaces.destroy', $ruangan),
             ];
         })->values()->all();
@@ -308,6 +311,72 @@ class SpaceController extends Controller
         return redirect()
             ->route('admin.spaces')
             ->with('success', "Perubahan ruangan \"{$ruangan->nama_ruangan}\" berhasil disimpan.");
+    }
+
+    public function deactivate(Request $request, Ruangan $ruangan): JsonResponse|RedirectResponse
+    {
+        if (! $ruangan->status_aktif) {
+            $message = "Ruangan {$ruangan->nama_ruangan} sudah dalam status nonaktif.";
+
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => true, 'id' => (int) $ruangan->id_ruangan, 'status_aktif' => false, 'message' => $message]);
+            }
+
+            return redirect()->route('admin.spaces')->with('success', $message);
+        }
+
+        $ruangan->update(['status_aktif' => false]);
+
+        $this->auditLog->record(
+            aksi: 'nonaktifkan_ruangan',
+            modul: 'ruangan',
+            pelaku: $request->user(),
+            tabelTarget: 'ruangan',
+            idTarget: $ruangan->id_ruangan,
+            nilaiLama: ['status_aktif' => true],
+            nilaiBaru: ['status_aktif' => false],
+        );
+
+        $message = "Ruangan {$ruangan->nama_ruangan} berhasil dinonaktifkan.";
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'id' => (int) $ruangan->id_ruangan, 'status_aktif' => false, 'message' => $message]);
+        }
+
+        return redirect()->route('admin.spaces')->with('success', $message);
+    }
+
+    public function activate(Request $request, Ruangan $ruangan): JsonResponse|RedirectResponse
+    {
+        if ($ruangan->status_persetujuan !== 'disetujui') {
+            $message = "Ruangan {$ruangan->nama_ruangan} belum disetujui Owner sehingga belum dapat diaktifkan.";
+
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => $message], 422);
+            }
+
+            return redirect()->route('admin.spaces')->with('warning', $message);
+        }
+
+        $ruangan->update(['status_aktif' => true]);
+
+        $this->auditLog->record(
+            aksi: 'aktifkan_ruangan',
+            modul: 'ruangan',
+            pelaku: $request->user(),
+            tabelTarget: 'ruangan',
+            idTarget: $ruangan->id_ruangan,
+            nilaiLama: ['status_aktif' => false],
+            nilaiBaru: ['status_aktif' => true],
+        );
+
+        $message = "Ruangan {$ruangan->nama_ruangan} berhasil diaktifkan kembali.";
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'id' => (int) $ruangan->id_ruangan, 'status_aktif' => true, 'message' => $message]);
+        }
+
+        return redirect()->route('admin.spaces')->with('success', $message);
     }
 
     public function destroy(Request $request, Ruangan $ruangan): RedirectResponse

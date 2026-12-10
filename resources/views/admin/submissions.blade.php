@@ -1,142 +1,254 @@
 @extends('layouts.admin')
 
 @php
-    $counts = $counts ?? ['all' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditolak' => 0];
-    $filters = $filters ?? ['status' => 'all', 'search' => ''];
-    $hasFilter = ($filters['status'] ?? 'all') !== 'all' || ($filters['search'] ?? '') !== '';
+    $submissions = $submissions ?? [];
 @endphp
 
 @section('title', 'Riwayat Pengajuan Perubahan — Admin Pangrango Space')
 
 @section('content')
-    <div class="space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
-            <div>
-                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Pengajuan Perubahan</h1>
-                <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Pantau status pengajuan ruangan baru, menu baru, dan paket baru ke Owner</p>
-            </div>
-            <span class="self-start sm:self-auto px-4 py-1.5 rounded-full bg-orange-100 text-amber-800 font-sans text-xs font-bold shrink-0">
-                {{ number_format((int) $counts['menunggu']) }} Menunggu Owner
-            </span>
+    <div x-data="adminSubmissions()" class="space-y-6">
+
+        {{-- Header --}}
+        <div class="pb-4 border-b border-slate-200/80">
+            <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Pengajuan Perubahan</h1>
+            <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">
+                Pantau status pengajuan ruangan baru, menu baru, dan paket baru ke Owner
+            </p>
         </div>
 
-        {{-- Filter & Pencarian --}}
-        <form action="{{ route('admin.submissions') }}" method="GET" class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-wrap items-center gap-2.5">
-            <div class="relative flex-1 min-w-[200px]">
-                <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                    <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
+        {{-- Filter Bar --}}
+        <div class="flex flex-wrap items-center gap-2.5">
+            {{-- Pencarian --}}
+            <div class="relative flex-1 min-w-[210px]">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                    <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
                 </span>
                 <input
-                    name="search"
+                    x-model="search"
+                    @input="page = 1"
                     type="search"
-                    value="{{ $filters['search'] ?? '' }}"
-                    placeholder="Cari nama item usulan, jenis aksi, atau catatan Owner..."
-                    class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F8FAF4] border border-slate-200 text-xs focus:outline-none focus:border-[#94DD22]"
+                    placeholder="Cari kode, ringkasan, atau jenis..."
+                    class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22]"
                 >
             </div>
 
-            <select name="status" class="px-4 py-2 rounded-full bg-[#F4F6EE] border border-slate-200 text-xs font-semibold text-[#1B3800] cursor-pointer">
-                <option value="all" @selected(($filters['status'] ?? 'all') === 'all')>Semua Status ({{ $counts['all'] }})</option>
-                <option value="menunggu" @selected(($filters['status'] ?? '') === 'menunggu')>Menunggu ({{ $counts['menunggu'] }})</option>
-                <option value="disetujui" @selected(($filters['status'] ?? '') === 'disetujui')>Disetujui ({{ $counts['disetujui'] }})</option>
-                <option value="ditolak" @selected(($filters['status'] ?? '') === 'ditolak')>Ditolak ({{ $counts['ditolak'] }})</option>
+            {{-- Tanggal Mulai --}}
+            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-500">
+                <span class="whitespace-nowrap">Tanggal Mulai</span>
+                <input
+                    x-model="startDate"
+                    @change="page = 1"
+                    type="date"
+                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                >
+            </label>
+
+            {{-- Tanggal Akhir --}}
+            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-500">
+                <span class="whitespace-nowrap">Tanggal Akhir</span>
+                <input
+                    x-model="endDate"
+                    @change="page = 1"
+                    type="date"
+                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                >
+            </label>
+
+            {{-- Filter Status --}}
+            <select
+                x-model="statusFilter"
+                @change="page = 1"
+                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+            >
+                <option value="all">Semua Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Disetujui">Disetujui</option>
+                <option value="Ditolak">Ditolak</option>
             </select>
 
-            <button type="submit" class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold cursor-pointer">
-                Filter
-            </button>
+            {{-- Filter Jenis Data --}}
+            <select
+                x-model="typeFilter"
+                @change="page = 1"
+                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+            >
+                <option value="all">Semua Jenis Data</option>
+                <option value="Ruangan">Ruangan</option>
+                <option value="Menu">Menu</option>
+                <option value="Paket">Paket</option>
+                <option value="Fasilitas">Fasilitas</option>
+            </select>
 
-            @if ($hasFilter)
-                <a href="{{ route('admin.submissions') }}" wire:navigate class="px-4 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-sans text-xs font-bold">
-                    Reset
-                </a>
-            @endif
-        </form>
+            {{-- Jumlah per Halaman --}}
+            <select
+                x-model.number="perPage"
+                @change="page = 1"
+                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+            >
+                <option :value="10">10 / halaman</option>
+                <option :value="5">5 / halaman</option>
+                <option :value="25">25 / halaman</option>
+            </select>
+        </div>
 
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse min-w-[680px]">
-                    <thead>
-                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                            <th class="py-3.5 px-5 w-16"></th>
-                            <th class="py-3.5 px-4">Tanggal</th>
-                            <th class="py-3.5 px-4">Jenis Aksi</th>
-                            <th class="py-3.5 px-4">Item Usulan</th>
-                            <th class="py-3.5 px-4">Status Owner</th>
-                            <th class="py-3.5 px-5">Catatan Owner</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200 font-body text-xs">
-                        @forelse ($submissions as $row)
-                            @php
-                                $statusBadge = match ($row->status_raw ?? $row->status) {
-                                    'disetujui', 'Disetujui' => 'bg-[#94DD22] text-[#1B3800]',
-                                    'ditolak', 'Ditolak' => 'bg-red-100 text-red-700',
-                                    default => 'bg-orange-100 text-orange-800',
-                                };
-                            @endphp
-                            <tr class="hover:bg-slate-50/70">
-                                <td class="py-3.5 px-5">
-                                    <img src="{{ $row->image }}" alt="{{ $row->item }}" class="w-9 h-9 rounded-xl object-cover">
-                                </td>
-                                <td class="py-4 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                                    <span class="block font-bold text-[#1B3800]">{{ $row->id }}</span>
-                                    <span>{{ $row->date }}</span>
-                                </td>
-                                <td class="py-4 px-4 text-[#1B3800] whitespace-nowrap">{{ $row->type }}</td>
-                                <td class="py-4 px-4">
-                                    <p class="font-sans font-bold text-[#1B3800]">{{ $row->item }}</p>
-                                    @if (!empty($row->reason))
-                                        <p class="text-[11px] text-slate-500 mt-0.5">{{ $row->reason }}</p>
-                                    @endif
-                                </td>
-                                <td class="py-4 px-4 whitespace-nowrap">
-                                    <span class="px-3 py-1 rounded-full text-[11px] font-bold {{ $statusBadge }}">
-                                        {{ $row->status }}
-                                    </span>
-                                </td>
-                                <td class="py-4 px-5 text-slate-600">
-                                    {{ $row->note }}
-                                    @if (!empty($row->reviewer))
-                                        <span class="block text-[10px] text-slate-400 mt-0.5">Oleh: {{ $row->reviewer }}</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="py-10 px-5 text-center text-slate-500">
-                                    @if ($hasFilter)
-                                        Tidak ada riwayat pengajuan yang cocok dengan filter pencarian Anda.
-                                    @else
-                                        Belum ada riwayat pengajuan perubahan data ke Owner.
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+        {{-- Daftar Kartu Pengajuan --}}
+        <div class="space-y-4">
+            <template x-for="item in paginated" :key="item.code">
+                <article class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+                    {{-- Baris Atas: Meta, Judul, Alasan & Badge Status --}}
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                        <div>
+                            <p class="font-body text-[11px] text-slate-500">
+                                <span class="font-mono font-bold text-[#1B3800]" x-text="item.code"></span>
+                                <span class="mx-1">&middot;</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="`${item.data_type} (${item.action})`"></span>
+                                <span class="mx-1">&middot;</span>
+                                <span x-text="`Pengaju: ${item.requester}`"></span>
+                                <span class="mx-1">&middot;</span>
+                                <span x-text="item.timestamp"></span>
+                            </p>
+                            <h2 class="mt-1.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]" x-text="item.title"></h2>
+                            <p class="mt-1 font-body text-xs text-slate-500" x-text="`Alasan Pengajuan: ${item.reason}`"></p>
+                        </div>
 
-            @if ($submissions instanceof \Illuminate\Pagination\LengthAwarePaginator && $submissions->hasPages())
-                <div class="px-5 py-3.5 border-t border-slate-200 bg-[#F9FAF6] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-body text-slate-600">
-                    <p>
-                        Menampilkan <strong>{{ $submissions->firstItem() }}&ndash;{{ $submissions->lastItem() }}</strong> dari <strong>{{ $submissions->total() }}</strong> pengajuan
-                    </p>
-                    <div class="flex items-center gap-2">
-                        @if ($submissions->onFirstPage())
-                            <span class="px-3 py-1.5 rounded-full border border-slate-200 text-slate-400 cursor-not-allowed">Sebelumnya</span>
-                        @else
-                            <a href="{{ $submissions->previousPageUrl() }}" wire:navigate class="px-3 py-1.5 rounded-full border border-slate-300 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-semibold">Sebelumnya</a>
-                        @endif
-                        <span class="px-2 font-mono text-[11px]">Hal {{ $submissions->currentPage() }} / {{ $submissions->lastPage() }}</span>
-                        @if ($submissions->hasMorePages())
-                            <a href="{{ $submissions->nextPageUrl() }}" wire:navigate class="px-3 py-1.5 rounded-full border border-slate-300 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-semibold">Berikutnya</a>
-                        @else
-                            <span class="px-3 py-1.5 rounded-full border border-slate-200 text-slate-400 cursor-not-allowed">Berikutnya</span>
-                        @endif
+                        <span
+                            :class="{
+                                'bg-orange-50 text-amber-700 border-orange-200': item.status === 'Pending',
+                                'bg-[#D7F59E] text-[#1B3800] border-[#94DD22]': item.status === 'Disetujui',
+                                'bg-red-50 text-red-700 border-red-200': item.status === 'Ditolak'
+                            }"
+                            class="self-start px-3 py-1 rounded-full border font-sans text-[11px] font-bold shrink-0"
+                            x-text="item.status"
+                        ></span>
                     </div>
-                </div>
-            @endif
+
+                    {{-- Tabel Perbandingan Field --}}
+                    <div class="rounded-xl border border-slate-200/80 overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[520px]">
+                            <thead>
+                                <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                                    <th class="py-2.5 px-5 w-1/3">Field</th>
+                                    <th class="py-2.5 px-5 w-1/3">Data Lama</th>
+                                    <th class="py-2.5 px-5 w-1/3">Data Baru</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200/80 font-body text-xs">
+                                <template x-for="diff in item.diffs" :key="diff.field">
+                                    <tr :class="diff.changed ? 'bg-[#EEFAD9]' : 'bg-white'">
+                                        <td class="py-2.5 px-5 font-mono font-bold text-[#1B3800]" x-text="diff.field"></td>
+                                        <td class="py-2.5 px-5 text-slate-500" x-text="diff.old"></td>
+                                        <td
+                                            :class="diff.changed ? 'font-bold text-[#1B3800]' : 'text-slate-600'"
+                                            class="py-2.5 px-5"
+                                            x-text="diff.new"
+                                        ></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {{-- Catatan Owner (jika ada) --}}
+                    <div
+                        x-show="item.owner_note"
+                        :class="item.status === 'Ditolak'
+                            ? 'bg-red-50 border-red-200 text-red-700'
+                            : 'bg-[#F8FAF4] border-slate-200/80 text-slate-700'"
+                        class="rounded-xl border px-4 py-2.5 flex items-start gap-2 font-body text-xs"
+                    >
+                        <iconify-icon
+                            icon="lucide:message-square-text"
+                            width="15"
+                            height="15"
+                            :class="item.status === 'Ditolak' ? 'text-red-600' : 'text-[#1B3800]'"
+                            class="shrink-0 mt-0.5 block"
+                        ></iconify-icon>
+                        <p>
+                            <span
+                                :class="item.status === 'Ditolak' ? 'text-red-800' : 'text-[#1B3800]'"
+                                class="font-sans font-bold"
+                            >Catatan Owner:</span>
+                            <span x-text="item.owner_note"></span>
+                        </p>
+                    </div>
+                </article>
+            </template>
+
+            <div x-cloak x-show="paginated.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/50 p-10 text-center font-body text-xs text-slate-500">
+                Tidak ada riwayat pengajuan perubahan yang cocok dengan filter.
+            </div>
+        </div>
+
+        {{-- Pagination Footer --}}
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-body text-xs text-slate-500">
+            <span x-text="rangeLabel"></span>
+            <div class="flex items-center gap-1.5">
+                <button
+                    @click="if (page > 1) page--"
+                    :disabled="page === 1"
+                    type="button"
+                    class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer hover:bg-[#F4F6EE] transition-colors"
+                >
+                    &lt; Sebelumnya
+                </button>
+                <template x-for="p in totalPages" :key="p">
+                    <button
+                        @click="page = p"
+                        :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
+                        type="button"
+                        class="w-8 h-8 rounded-full border font-bold cursor-pointer transition-colors"
+                        x-text="p"
+                    ></button>
+                </template>
+                <button
+                    @click="if (page < totalPages) page++"
+                    :disabled="page === totalPages"
+                    type="button"
+                    class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer hover:bg-[#F4F6EE] transition-colors"
+                >
+                    Berikutnya &gt;
+                </button>
+            </div>
         </div>
     </div>
+
+    <script>
+        function adminSubmissions() {
+            return {
+                search: '',
+                startDate: '',
+                endDate: '',
+                statusFilter: 'all',
+                typeFilter: 'all',
+                page: 1,
+                perPage: 10,
+                submissions: @js($submissions),
+                get filtered() {
+                    const q = this.search.trim().toLowerCase();
+                    return this.submissions.filter((item) => {
+                        const matchStatus = this.statusFilter === 'all' || item.status === this.statusFilter;
+                        const matchType = this.typeFilter === 'all' || item.data_type === this.typeFilter;
+                        const matchStart = !this.startDate || item.date >= this.startDate;
+                        const matchEnd = !this.endDate || item.date <= this.endDate;
+                        const matchQuery = !q || `${item.code} ${item.title} ${item.data_type} ${item.action} ${item.reason}`.toLowerCase().includes(q);
+                        return matchStatus && matchType && matchStart && matchEnd && matchQuery;
+                    });
+                },
+                get totalPages() {
+                    return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
+                },
+                get paginated() {
+                    const start = (this.page - 1) * this.perPage;
+                    return this.filtered.slice(start, start + this.perPage);
+                },
+                get rangeLabel() {
+                    if (this.filtered.length === 0) return 'Menampilkan 0 dari 0 data';
+                    const start = (this.page - 1) * this.perPage + 1;
+                    const end = Math.min(this.filtered.length, start + this.perPage - 1);
+                    return `Menampilkan ${start}–${end} dari ${this.filtered.length} data`;
+                },
+            };
+        }
+    </script>
 @endsection

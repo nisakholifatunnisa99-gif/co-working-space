@@ -31,12 +31,15 @@ class FacilityController extends Controller
                     : 'Belum terpasang pada ruangan mana pun.';
 
                 return [
-                    'id' => $fac->id_fasilitas,
+                    'id' => (int) $fac->id_fasilitas,
+                    'icon' => $this->resolveFacilityIcon($fac->nama_fasilitas),
                     'name' => $fac->nama_fasilitas,
                     'desc' => filled($fac->deskripsi) ? $fac->deskripsi : $fallbackDesc,
+                    'raw_desc' => (string) ($fac->deskripsi ?? ''),
                     'rooms_count' => count($roomNames),
                     'rooms_label' => count($roomNames) > 0 ? count($roomNames).' Ruangan' : 'Belum dipakai',
                     'edit_url' => route('admin.facilities.edit', $fac),
+                    'update_url' => route('admin.facilities.update', $fac),
                     'delete_url' => route('admin.facilities.destroy', $fac),
                 ];
             })
@@ -181,6 +184,22 @@ class FacilityController extends Controller
         return redirect()
             ->route('admin.facilities')
             ->with('success', "Fasilitas \"{$nama}\" berhasil dihapus.");
+    }
+
+    private function resolveFacilityIcon(string $namaFasilitas): string
+    {
+        $lower = Str::lower($namaFasilitas);
+
+        return match (true) {
+            str_contains($lower, 'wifi') || str_contains($lower, 'wi-fi') => 'lucide:wifi',
+            str_contains($lower, 'tv') || str_contains($lower, 'display') || str_contains($lower, 'proyektor') => 'lucide:tv',
+            str_contains($lower, 'whiteboard') || str_contains($lower, 'papan') => 'lucide:presentation',
+            str_contains($lower, 'ac') || str_contains($lower, 'air conditioning') => 'lucide:wind',
+            str_contains($lower, 'kontak') || str_contains($lower, 'listrik') => 'lucide:plug-zap',
+            str_contains($lower, 'cafe') || str_contains($lower, 'kopi') || str_contains($lower, 'air') => 'lucide:coffee',
+            str_contains($lower, 'sofa') || str_contains($lower, 'kursi') || str_contains($lower, 'meja') => 'lucide:armchair',
+            default => 'lucide:sparkles',
+        };
     }
 
     private function validateFacility(Request $request, ?Fasilitas $fasilitas = null): array

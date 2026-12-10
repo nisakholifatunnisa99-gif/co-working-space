@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\KategoriMenu;
 use App\Models\Menu;
 use App\Models\PaketMenu;
 use App\Models\PermintaanPersetujuan;
@@ -19,7 +20,10 @@ class SubmissionController extends Controller
         $tz = AvailabilityService::OPERATIONAL_TZ;
 
         $allowedStatuses = ['all', 'menunggu', 'disetujui', 'ditolak'];
-        $selectedStatus = (string) $request->query('status', 'all');
+        $selectedStatus = Str::lower((string) $request->query('status', 'all'));
+        if ($selectedStatus === 'pending') {
+            $selectedStatus = 'menunggu';
+        }
         if (! in_array($selectedStatus, $allowedStatuses, true)) {
             $selectedStatus = 'all';
         }
@@ -44,136 +48,157 @@ class SubmissionController extends Controller
             });
         }
 
-        $paginated = $query->paginate(10)->withQueryString();
+        $rows = $query->get();
 
-        // Batch-load target thumbnails (termasuk yang sudah soft-deleted agar riwayat tetap utuh)
-        $ruanganIds = [];
-        $menuIds = [];
-        $paketIds = [];
+        $kategoriMap = KategoriMenu::withTrashed()->pluck('nama_kategori', 'id_kategori');
+        $ruanganIds = $rows->where('tabel_target', 'ruangan')->pluck('id_target')->filter()->unique()->values()->all();
+        $menuIds = $rows->where('tabel_target', 'menu')->pluck('id_target')->filter()->unique()->values()->all();
+        $paketIds = $rows->where('tabel_target', 'paket_menu')->pluck('id_target')->filter()->unique()->values()->all();
 
-        foreach ($paginated->items() as $row) {
-            if (! $row->id_target) {
-                continue;
-            }
-            if ($row->tabel_target === 'ruangan') {
-                $ruanganIds[] = (int) $row->id_target;
-            } elseif ($row->tabel_target === 'menu') {
-                $menuIds[] = (int) $row->id_target;
-            } elseif ($row->tabel_target === 'paket_menu') {
-                $paketIds[] = (int) $row->id_target;
-            }
-        }
+        $ruanganMap = ! empty($ruanganIds) ? Ruangan::withTrashed()->whereIn('id_ruangan', $ruanganIds)->get()->keyBy('id_ruangan') : collect();
+        $menuMap = ! empty($menuIds) ? Menu::withTrashed()->whereIn('id_menu', $menuIds)->get()->keyBy('id_menu') : collect();
+        $paketMap = ! empty($paketIds) ? PaketMenu::withTrashed()->whereIn('id_paket_menu', $paketIds)->get()->keyBy('id_paket_menu') : collect();
 
-        $ruanganMap = ! empty($ruanganIds)
-            ? Ruangan::withTrashed()->whereIn('id_ruangan', $ruanganIds)->get()->keyBy('id_ruangan')
-            : collect();
-        $menuMap = ! empty($menuIds)
-            ? Menu::withTrashed()->whereIn('id_menu', $menuIds)->get()->keyBy('id_menu')
-            : collect();
-        $paketMap = ! empty($paketIds)
-            ? PaketMenu::withTrashed()->whereIn('id_paket_menu', $paketIds)->get()->keyBy('id_paket_menu')
-            : collect();
-
-        $submissions = $paginated->through(function (PermintaanPersetujuan $row) use ($tz, $ruanganMap, $menuMap, $paketMap): object {
+        $submissions = $rows->map(function (PermintaanPersetujuan $row) use ($tz, $kategoriMap, $ruanganMap, $menuMap, $paketMap): array {
             $usulan = is_array($row->data_usulan) ? $row->data_usulan : [];
 
-            $typeLabel = match ($row->jenis_aksi) {
-                'ruangan_baru' => 'Ruangan Baru',
-                'menu_baru' => 'Menu Baru',
-                'paket_menu_baru' => 'Paket Baru',
-                'ubah_tarif' => 'Ubah Tarif Ruangan',
-                'ubah_harga_menu' => 'Ubah Harga Menu',
-                'ubah_harga_paket' => 'Ubah Harga Paket',
-                'akun_baru' => 'Akun Baru',
-                'ubah_peran' => 'Ubah Peran',
-                'ubah_pengaturan' => 'Ubah Pengaturan',
-                'ubah_aturan_poin' => 'Ubah Aturan Poin',
-                'penyesuaian_poin' => 'Penyesuaian Poin',
-                'refund' => 'Refund',
-                default => ucfirst(str_replace('_', ' ', (string) $row->jenis_aksi)),
+            $dataType = match ($row->tabel_target) {
+                'ruangan' => 'Ruangan',
+                'menu' => 'Menu',
+                'paket_menu' => 'Paket',
+                'fasilitas' => 'Fasilitas',
+                default => ucfirst(str_replace('_', ' ', (string) $row->tabel_target)),
             };
 
-            $targetPhoto = null;
-            $fallbackPhoto = 'images/private.jpg';
+            $isCreate = str_ends_with((string) $row->jenis_aksi, '_baru');
+            $action = $isCreate ? 'CREATE' : 'UPDATE';
+
             $itemName = $usulan['nama_ruangan']
                 ?? $usulan['nama_menu']
                 ?? $usulan['nama_paket']
                 ?? $usulan['nama']
                 ?? null;
 
-            if ($row->tabel_target === 'ruangan') {
-                $r = $row->id_target ? $ruanganMap->get((int) $row->id_target) : null;
-                $targetPhoto = $r?->foto_ruangan;
-                $fallbackPhoto = ($r?->jenis_ruangan ?? ($usulan['jenis_ruangan'] ?? 'private')) === 'private'
-                    ? 'images/private.jpg'
-                    : 'images/share.jpg';
-                $itemName = $itemName ?? $r?->nama_ruangan;
-                $jenisTag = $r?->jenis_ruangan ?? ($usulan['jenis_ruangan'] ?? null);
-                if ($itemName && $jenisTag) {
-                    $itemName .= ' ('.ucfirst((string) $jenisTag).')';
+            if ($itemName === null && $row->id_target) {
+                if ($row->tabel_target === 'ruangan') {
+                    $itemName = $ruanganMap->get((int) $row->id_target)?->nama_ruangan;
+                } elseif ($row->tabel_target === 'menu') {
+                    $itemName = $menuMap->get((int) $row->id_target)?->nama_menu;
+                } elseif ($row->tabel_target === 'paket_menu') {
+                    $itemName = $paketMap->get((int) $row->id_target)?->nama_paket;
                 }
-            } elseif ($row->tabel_target === 'menu') {
-                $m = $row->id_target ? $menuMap->get((int) $row->id_target) : null;
-                $targetPhoto = $m?->foto_menu;
-                $fallbackPhoto = 'images/latte.jpg';
-                $itemName = $itemName ?? $m?->nama_menu;
-            } elseif ($row->tabel_target === 'paket_menu') {
-                $p = $row->id_target ? $paketMap->get((int) $row->id_target) : null;
-                $targetPhoto = $p?->foto_paket;
-                $fallbackPhoto = 'images/sandwich.jpg';
-                $itemName = $itemName ?? $p?->nama_paket;
             }
+
+            $title = match ($row->jenis_aksi) {
+                'ruangan_baru' => 'Penambahan ruangan baru '.($itemName ?? ''),
+                'menu_baru' => 'Penambahan menu baru '.($itemName ?? ''),
+                'paket_menu_baru' => 'Penambahan paket menu baru '.($itemName ?? ''),
+                'ubah_tarif' => 'Perubahan tarif ruangan '.($itemName ?? ''),
+                'ubah_harga_menu' => 'Perubahan harga menu '.($itemName ?? ''),
+                'ubah_harga_paket' => 'Perubahan harga paket '.($itemName ?? ''),
+                default => $row->alasan_pengajuan ?: ucfirst(str_replace('_', ' ', (string) $row->jenis_aksi)),
+            };
 
             $statusLabel = match ($row->status_persetujuan) {
                 'disetujui' => 'Disetujui',
                 'ditolak' => 'Ditolak',
-                default => 'Menunggu',
+                default => 'Pending',
             };
 
-            $dateFormatted = $row->tanggal_dibuat
-                ? $row->tanggal_dibuat->copy()->timezone($tz)->locale('id')->translatedFormat('j M Y, H:i').' WIB'
-                : '-';
+            $diffs = $this->buildDiffs($usulan, $isCreate, $kategoriMap);
 
-            return (object) [
-                'id' => 'CHG-'.str_pad((string) $row->id_persetujuan, 3, '0', STR_PAD_LEFT),
-                'date' => $dateFormatted,
-                'type' => $typeLabel,
-                'item' => $itemName ?: ($row->alasan_pengajuan ?: $typeLabel),
-                'reason' => $row->alasan_pengajuan,
-                'requester' => $row->pengaju?->nama ?? 'Admin',
-                'reviewer' => $row->pemeriksa?->nama,
+            $createdWib = $row->tanggal_dibuat?->copy()->timezone($tz)->locale('id');
+            $requesterName = $row->pengaju?->nama ?? 'Admin';
+            $requesterRole = $row->pengaju ? $row->pengaju->roleLabel() : 'Admin';
+
+            return [
+                'code' => 'CHG-'.str_pad((string) $row->id_persetujuan, 3, '0', STR_PAD_LEFT),
+                'data_type' => $dataType,
+                'action' => $action,
+                'requester' => "{$requesterName} ({$requesterRole})",
+                'timestamp' => $createdWib ? $createdWib->translatedFormat('d M Y, H:i').' WIB' : '-',
+                'date' => $createdWib ? $createdWib->format('Y-m-d') : '',
+                'title' => trim($title),
+                'reason' => (string) ($row->alasan_pengajuan ?: '-'),
                 'status' => $statusLabel,
-                'status_raw' => $row->status_persetujuan,
-                'note' => filled($row->catatan_keputusan) ? $row->catatan_keputusan : '-',
-                'image' => $this->resolveImageUrl($targetPhoto, $fallbackPhoto),
+                'owner_note' => (string) ($row->catatan_keputusan ?? ''),
+                'diffs' => $diffs,
             ];
-        });
-
-        $counts = [
-            'all' => PermintaanPersetujuan::query()->count(),
-            'menunggu' => PermintaanPersetujuan::query()->where('status_persetujuan', 'menunggu')->count(),
-            'disetujui' => PermintaanPersetujuan::query()->where('status_persetujuan', 'disetujui')->count(),
-            'ditolak' => PermintaanPersetujuan::query()->where('status_persetujuan', 'ditolak')->count(),
-        ];
+        })->values()->all();
 
         return view('admin.submissions', [
             'submissions' => $submissions,
-            'counts' => $counts,
-            'filters' => [
-                'status' => $selectedStatus,
-                'search' => $search,
-            ],
         ]);
     }
 
-    private function resolveImageUrl(?string $path, string $fallback): string
+    /**
+     * @param  array<string, mixed>  $usulan
+     * @param  \Illuminate\Support\Collection<int, string>  $kategoriMap
+     * @return array<int, array{field:string, old:string, new:string, changed:bool}>
+     */
+    private function buildDiffs(array $usulan, bool $isCreate, $kategoriMap): array
     {
-        $target = filled($path) ? $path : $fallback;
+        $labels = [
+            'nama_ruangan' => 'nama ruangan',
+            'nama_menu' => 'nama menu',
+            'nama_paket' => 'nama paket',
+            'jenis_ruangan' => 'jenis ruangan',
+            'kapasitas' => 'kapasitas',
+            'jumlah_kursi' => 'jumlah kursi',
+            'harga_ruangan' => 'harga per jam',
+            'harga_sesi_4_jam' => 'tarif sesi 4 jam',
+            'harga_seharian_8_jam' => 'tarif seharian 8 jam',
+            'harga' => 'harga normal',
+            'harga_promo' => 'harga promo',
+            'id_kategori' => 'kategori',
+            'deskripsi' => 'deskripsi',
+        ];
 
-        if (Str::startsWith($target, ['http://', 'https://', '/'])) {
-            return $target;
+        $priceFields = ['harga_ruangan', 'harga_sesi_4_jam', 'harga_seharian_8_jam', 'harga', 'harga_promo'];
+        $diffs = [];
+
+        foreach ($labels as $key => $label) {
+            if (! array_key_exists($key, $usulan) || $usulan[$key] === null || $usulan[$key] === '') {
+                continue;
+            }
+
+            $val = $usulan[$key];
+            if ($key === 'id_kategori') {
+                $formatted = (string) ($kategoriMap->get((int) $val) ?? "Kategori #{$val}");
+            } elseif (in_array($key, $priceFields, true)) {
+                $formatted = 'Rp'.number_format((int) $val, 0, ',', '.');
+            } elseif (is_array($val)) {
+                $formatted = count($val).' item';
+            } else {
+                $formatted = (string) $val;
+            }
+
+            $diffs[] = [
+                'field' => $label,
+                'old' => $isCreate ? '—' : '-',
+                'new' => $formatted,
+                'changed' => true,
+            ];
         }
 
-        return asset($target);
+        if (isset($usulan['items']) && is_array($usulan['items'])) {
+            $diffs[] = [
+                'field' => 'isi paket',
+                'old' => $isCreate ? '—' : '-',
+                'new' => count($usulan['items']).' item menu',
+                'changed' => true,
+            ];
+        }
+
+        if (empty($diffs)) {
+            $diffs[] = [
+                'field' => 'data usulan',
+                'old' => '—',
+                'new' => 'Tercatat pada sistem',
+                'changed' => true,
+            ];
+        }
+
+        return $diffs;
     }
 }
