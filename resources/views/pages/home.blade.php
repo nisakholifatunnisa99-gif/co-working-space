@@ -16,7 +16,7 @@
         (object) [
             'id' => 1,
             'name' => 'Fresh Focus Combo',
-            'description' => 'Roti Bakar (Club / Telur, Daging, Keju, Sayur) + Lime Squash',
+            'description' => 'Paket hemat berisi Crispy Cheese Potato Ball renyah + Blue Citrus Sparkle dingin menyegarkan.',
             'price' => 42000,
             'badge' => 'Best Seller',
             'category' => 'Combo Paket',
@@ -25,7 +25,7 @@
         (object) [
             'id' => 2,
             'name' => 'Lunch Break Fuel',
-            'description' => 'Nasi Goreng Spesial (Ayam Suwir, Sosis, Bakso, Telur Ceplok, Kerupuk) + Iced Lemon Tea / Es Teh',
+            'description' => 'Paket makan siang lengkap berisi Crispy Chicken Katsu Bowl hangat + Lychee Mint Iced Tea dingin.',
             'price' => 48000,
             'badge' => 'Best Seller',
             'category' => 'Makanan Berat',

@@ -35,8 +35,10 @@
         x-transition:enter-end="scale-100 opacity-100"
         class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl"
     >
-        <div class="relative h-52">
-            <img :src="item.image" :alt="item.name" class="w-full h-full object-cover">
+        <div class="relative h-52 bg-slate-100">
+            <template x-if="item.image">
+                <img :src="item.image" :alt="item.name" class="w-full h-full object-cover">
+            </template>
             <button
                 type="button"
                 @click="open = false"

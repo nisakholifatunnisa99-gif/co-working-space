@@ -767,7 +767,7 @@ class DatabaseSeeder extends Seeder
             [
                 'id_kategori' => $kategoriMap['paket']->id_kategori,
                 'nama_paket' => 'Fresh Focus Combo',
-                'deskripsi' => 'Roti Bakar (Club / Telur, Daging, Keju, Sayur) + Kentang Goreng & Lime Squash.',
+                'deskripsi' => 'Paket hemat berisi Crispy Cheese Potato Ball renyah + Blue Citrus Sparkle dingin menyegarkan.',
                 'foto_paket' => 'images/sandwich.jpg',
                 'harga' => 55000,
                 'harga_promo' => 50000,
@@ -800,7 +800,7 @@ class DatabaseSeeder extends Seeder
             [
                 'id_kategori' => $kategoriMap['paket']->id_kategori,
                 'nama_paket' => 'Lunch Break Fuel',
-                'deskripsi' => 'Nasi Goreng Spesial (Ayam Panggang, Telur, Sayuran Segar) + Iced Lemon Tea / Es Teh.',
+                'deskripsi' => 'Paket makan siang lengkap berisi Crispy Chicken Katsu Bowl hangat + Lychee Mint Iced Tea dingin.',
                 'foto_paket' => 'images/nasgor.jpg',
                 'harga' => 60000,
                 'harga_promo' => 55000,

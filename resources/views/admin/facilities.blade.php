@@ -93,9 +93,10 @@
                                 >
                                     <td class="py-3 px-4">
                                         <div class="flex items-center gap-3">
-                                            <span class="w-8 h-8 rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center shrink-0">
-                                                <iconify-icon :icon="fac.icon || 'lucide:sparkles'" width="16" height="16" class="block"></iconify-icon>
-                                            </span>
+                                            <span
+                                                class="w-8 h-8 rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center shrink-0"
+                                                x-html="iconSvg(fac.icon)"
+                                            ></span>
                                             <div class="min-w-0">
                                                 <p class="font-sans font-bold text-[#1B3800] leading-snug" x-text="fac.name"></p>
                                                 <span
@@ -181,9 +182,8 @@
                                             : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#94DD22]'"
                                         class="w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors"
                                         title="{{ $ic }}"
-                                    >
-                                        <iconify-icon icon="{{ $ic }}" width="16" height="16" class="block"></iconify-icon>
-                                    </button>
+                                        x-html="iconSvg(@js($ic))"
+                                    ></button>
                                 @endforeach
                             </div>
                         </div>
@@ -317,6 +317,20 @@
                 resetForm() {
                     this.editingId = null;
                     this.form = { icon: 'lucide:sparkles', name: '', desc: '', updateUrl: '' };
+                },
+                iconSvg(iconName) {
+                    const paths = {
+                        'lucide:wifi': '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+                        'lucide:tv': '<rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/>',
+                        'lucide:presentation': '<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
+                        'lucide:wind': '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
+                        'lucide:plug-zap': '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
+                        'lucide:coffee': '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+                        'lucide:armchair': '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2"/><path d="M19 18v2"/>',
+                        'lucide:sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+                    };
+                    const body = paths[iconName] || paths['lucide:sparkles'];
+                    return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="block" aria-hidden="true">${body}</svg>`;
                 },
             };
         }
