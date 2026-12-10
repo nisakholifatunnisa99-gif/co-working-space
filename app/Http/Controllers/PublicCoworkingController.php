@@ -201,7 +201,7 @@ class PublicCoworkingController extends Controller
 
         $fallback = $ruangan->tarif->first();
 
-        return $fallback ? (int) $fallback->harga_tarif : 0;
+        return $fallback ? (int) $fallback->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
     }
 
     private function resolveFacilityIcon(string $namaFasilitas): string

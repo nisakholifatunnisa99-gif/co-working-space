@@ -137,6 +137,55 @@ class DatabaseConstraintTest extends TestCase
         ]);
     }
 
+    public function test_database_rejects_negative_harga_ruangan_and_seeder_syncs_room_prices(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('ruangan', [
+            'slug' => 'chill-corner',
+            'harga_ruangan' => 40000,
+        ]);
+        $this->assertDatabaseHas('ruangan', [
+            'slug' => 'shared-spot',
+            'harga_ruangan' => 50000,
+        ]);
+        $this->assertDatabaseHas('ruangan', [
+            'slug' => 'private-space',
+            'harga_ruangan' => 200000,
+        ]);
+
+        // Pastikan PricingService fallback ke ruangan.harga_ruangan saat tarif_ruangan kosong
+        $ruangTanpaTarif = Ruangan::query()->create([
+            'nama_ruangan' => 'Ruang Fallback Harga',
+            'slug' => 'ruang-fallback-harga',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 6,
+            'harga_ruangan' => 75000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+
+        $quote = app(\App\Services\PricingService::class)->calculateQuote(
+            ruangan: $ruangTanpaTarif,
+            durationHours: 2,
+            jumlahOrang: 2,
+        );
+        $this->assertSame(150000, $quote['subtotal_ruangan']);
+        $this->assertSame(150000, $quote['total_bayar']);
+
+        $this->expectException(QueryException::class);
+
+        Ruangan::query()->create([
+            'nama_ruangan' => 'Ruang Harga Negatif',
+            'slug' => 'ruang-harga-negatif',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 4,
+            'harga_ruangan' => -10000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+    }
+
     public function test_database_rejects_multiple_active_tarif_for_same_room_and_package(): void
     {
         $ruangan = Ruangan::query()->create([

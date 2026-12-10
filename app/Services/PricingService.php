@@ -43,7 +43,9 @@ class PricingService
         $sesi4Rate = $activeRates->get('sesi_4_jam');
         $seharian8Rate = $activeRates->get('seharian_8_jam');
 
-        $hargaPerJam = $perJamRate ? (int) $perJamRate->harga_tarif : 0;
+        $hargaPerJam = $perJamRate
+            ? (int) $perJamRate->harga_tarif
+            : (int) ($ruangan->harga_ruangan ?? 0);
 
         if ($durationHours === 4 && $sesi4Rate !== null) {
             $paketTarif = 'sesi_4_jam';

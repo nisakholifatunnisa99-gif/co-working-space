@@ -74,14 +74,19 @@
                     <label for="point_value_rupiah" class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
                         Rasio Reward Poin (Rp per 1 Poin)
                     </label>
-                    <input
-                        id="point_value_rupiah"
-                        x-model.number="form.point_value_rupiah"
-                        type="number"
-                        min="1"
-                        step="10"
-                        class="w-full px-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                    >
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-4 flex items-center font-sans text-xs font-bold text-[#1B3800]">Rp</span>
+                        <input
+                            id="point_value_rupiah"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            data-rupiah-input
+                            :value="formatDot(form.point_value_rupiah)"
+                            @input="form.point_value_rupiah = parseDot($event.target.value)"
+                            class="w-full pl-11 pr-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
                     <p class="mt-2 font-body text-xs text-slate-500">Nilai tukar 1 poin saat digunakan sebagai potongan pembayaran</p>
                 </div>
 
@@ -107,14 +112,19 @@
                     <label for="min_transaction" class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
                         Minimal Nominal Transaksi
                     </label>
-                    <input
-                        id="min_transaction"
-                        x-model.number="form.min_transaction"
-                        type="number"
-                        min="0"
-                        step="1000"
-                        class="w-full px-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                    >
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-4 flex items-center font-sans text-xs font-bold text-[#1B3800]">Rp</span>
+                        <input
+                            id="min_transaction"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            data-rupiah-input
+                            :value="formatDot(form.min_transaction)"
+                            @input="form.min_transaction = parseDot($event.target.value)"
+                            class="w-full pl-11 pr-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
                     <p class="mt-2 font-body text-xs text-slate-500">Minimal nominal transaksi untuk mendapatkan poin</p>
                 </div>
 
@@ -138,6 +148,14 @@
             return {
                 form: @js($settings),
                 toast: '',
+                formatDot(val) {
+                    const num = Number(val);
+                    return Number.isFinite(num) && num > 0 ? new Intl.NumberFormat('id-ID').format(num) : '';
+                },
+                parseDot(val) {
+                    const digits = String(val ?? '').replace(/\D+/g, '');
+                    return digits ? parseInt(digits, 10) : 0;
+                },
                 saveSettings() {
                     this.toast = 'Pengaturan poin dan pajak berhasil disimpan';
                     setTimeout(() => { this.toast = ''; }, 3000);

@@ -3,21 +3,29 @@
 @section('title', 'Pesan Menu — Dashboard Pangrango Space')
 
 @php
-    $roomTypes = $roomTypes ?? [
-        'shared' => [
+    $serviceData = $serviceData ?? [
+        'cafe' => [
             'label' => 'Cafe',
-            'desc'  => 'Dine-in area kafe · pilih nomor meja',
+            'desc' => 'Dine-in area kafe · pilih nomor meja',
             'enabled' => true,
-            'locations' => ['Area Cafe'],
-            'seats' => [],
+            'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
+            'tables' => [],
         ],
-        'private' => [
+        'cowork' => [
             'label' => 'Coworking Space',
-            'desc'  => 'Pemesanan ruangan belum diaktifkan',
+            'desc' => 'Antar ke ruangan Private atau kursi Shared Anda',
             'enabled' => false,
-            'locations' => [],
-            'seats' => [],
+            'rooms' => [],
         ],
+    ];
+
+    $pointConfig = $pointConfig ?? [
+        'available' => 0,
+        'rupiah_per_point' => 100,
+        'min_redeem' => 10,
+        'max_discount_pct' => 30,
+        'nominal_per_point' => 10000,
+        'points_per_step' => 1,
     ];
 
     $categories = $categories ?? [
@@ -43,8 +51,9 @@
 @section('content')
     @php
         $orderMenuConfig = [
-            'roomData'   => $roomTypes,
-            'storeUrl'   => route('customer.menu.store'),
+            'serviceData' => $serviceData,
+            'pointConfig' => $pointConfig,
+            'storeUrl' => route('customer.menu.store'),
             'historyUrl' => route('customer.orders'),
         ];
     @endphp
@@ -52,12 +61,16 @@
 
     <div
         x-data="{
-            roomData: { shared: { label: 'Cafe', enabled: true, locations: ['Area Cafe'], seats: [] }, private: { label: 'Coworking Space', enabled: false, locations: [], seats: [] } },
+            serviceData: { cafe: { locations: ['Area Cafe Indoor'], tables: [] }, cowork: { enabled: false, rooms: [] } },
+            pointConfig: { available: 0, rupiah_per_point: 100, min_redeem: 10, max_discount_pct: 30, nominal_per_point: 10000, points_per_step: 1 },
             storeUrl: '',
             historyUrl: '',
-            roomType: 'shared',
-            location: 'Area Cafe',
+            serviceType: 'cafe',
+            cafeLocation: 'Area Cafe Indoor',
+            selectedRoomId: '',
             seat: '',
+            usePoints: false,
+            pointsInput: 0,
             category: 'semua',
             search: '',
             paymentMethod: 'e_wallet',
@@ -84,18 +97,77 @@
                 const el = document.getElementById('order-menu-config');
                 if (el) {
                     const cfg = JSON.parse(el.textContent || '{}');
-                    if (cfg.roomData) this.roomData = cfg.roomData;
+                    if (cfg.serviceData) this.serviceData = cfg.serviceData;
+                    if (cfg.pointConfig) this.pointConfig = cfg.pointConfig;
                     this.storeUrl = cfg.storeUrl || '';
                     this.historyUrl = cfg.historyUrl || '';
                 }
-                const shared = this.roomData.shared || { locations: ['Area Cafe'], seats: [] };
-                this.location = shared.locations?.[0] || 'Area Cafe';
-                this.seat = (shared.seats || []).find((s) => !s.booked)?.code || '';
+                this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
+                this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
+                const firstRoom = (this.serviceData.cowork?.rooms || [])[0];
+                if (firstRoom) {
+                    this.selectedRoomId = String(firstRoom.id);
+                }
             },
-            get currentRoom() { return this.roomData[this.roomType] || this.roomData.shared; },
-            get availableSeatsCount() { return (this.currentRoom?.seats || []).filter((s) => !s.booked).length; },
-            get seatLabel() { return this.seat ? `Kursi ${this.seat}` : 'Tanpa Kursi'; },
-            get cartTotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
+            get coworkRooms() { return this.serviceData.cowork?.rooms || []; },
+            get selectedCoworkRoom() {
+                return this.coworkRooms.find((r) => String(r.id) === String(this.selectedRoomId)) || this.coworkRooms[0] || null;
+            },
+            get activeSeats() {
+                if (this.serviceType === 'cafe') {
+                    return this.serviceData.cafe?.tables || [];
+                }
+                const room = this.selectedCoworkRoom;
+                return room && room.jenis_ruangan === 'shared' ? (room.seats || []) : [];
+            },
+            get needsSeatPicker() {
+                if (this.serviceType === 'cafe') return this.activeSeats.length > 0;
+                return this.selectedCoworkRoom?.jenis_ruangan === 'shared';
+            },
+            get deliveryLocation() {
+                if (this.serviceType === 'cowork') {
+                    return this.selectedCoworkRoom?.name || 'Coworking Space';
+                }
+                return this.cafeLocation;
+            },
+            get seatLabel() {
+                if (this.serviceType === 'cafe') {
+                    return this.seat ? `Meja ${this.seat}` : 'Area Cafe';
+                }
+                if (this.selectedCoworkRoom?.jenis_ruangan === 'private') {
+                    return 'Ruang Private';
+                }
+                return this.seat ? `Kursi ${this.seat}` : 'Pilih Kursi';
+            },
+            get deliveryBadgeText() {
+                const prefix = this.serviceType === 'cowork' ? 'Cowork' : 'Cafe';
+                return `${prefix} · ${this.deliveryLocation} · ${this.seatLabel}`;
+            },
+            get availableSeatsCount() { return this.activeSeats.filter((s) => !s.booked).length; },
+            get cartSubtotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
+            get maxRedeemablePoints() {
+                if (this.cartSubtotal <= 0 || this.pointConfig.available < this.pointConfig.min_redeem) return 0;
+                const maxDiscRp = Math.floor((this.cartSubtotal * this.pointConfig.max_discount_pct) / 100);
+                const maxByPct = Math.floor(maxDiscRp / Math.max(1, this.pointConfig.rupiah_per_point));
+                const max = Math.min(this.pointConfig.available, maxByPct);
+                return max >= this.pointConfig.min_redeem ? max : 0;
+            },
+            get appliedPoints() {
+                if (!this.usePoints) return 0;
+                const val = Math.max(0, parseInt(this.pointsInput || 0, 10) || 0);
+                if (val < this.pointConfig.min_redeem) return 0;
+                return Math.min(val, this.maxRedeemablePoints);
+            },
+            get pointDiscount() {
+                return this.appliedPoints * Math.max(1, this.pointConfig.rupiah_per_point);
+            },
+            get cartTotal() {
+                return Math.max(0, this.cartSubtotal - this.pointDiscount);
+            },
+            get estimatedEarnPoints() {
+                if (this.cartTotal < this.pointConfig.nominal_per_point) return 0;
+                return Math.floor(this.cartTotal / this.pointConfig.nominal_per_point) * this.pointConfig.points_per_step;
+            },
             get currentPaymentMeta() { return this.paymentOptions[this.paymentMethod] || this.paymentOptions.e_wallet; },
             get visibleMenusCount() {
                 const q = this.search.trim().toLowerCase();
@@ -104,13 +176,41 @@
                     .length;
             },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
-            setRoomType(type) {
-                const data = this.roomData[type];
-                if (!data || data.enabled === false) return;
-                this.roomType = type;
-                const avail = (data.seats || []).filter((s) => !s.booked);
-                if (!avail.some((s) => s.code === this.seat)) this.seat = avail[0]?.code || '';
-                this.$nextTick(() => { this.location = data.locations?.[0] || 'Area Cafe'; });
+            setServiceType(type) {
+                if (type === 'cowork' && !this.serviceData.cowork?.enabled) return;
+                this.serviceType = type;
+                this.syncDefaultSeat();
+            },
+            onCoworkRoomChange() {
+                this.syncDefaultSeat();
+            },
+            syncDefaultSeat() {
+                if (this.serviceType === 'cafe') {
+                    const tables = this.serviceData.cafe?.tables || [];
+                    if (!tables.some((t) => t.code === this.seat)) {
+                        this.seat = tables[0]?.code || '';
+                    }
+                    return;
+                }
+                const room = this.selectedCoworkRoom;
+                if (room && room.jenis_ruangan === 'shared') {
+                    const avail = (room.seats || []).filter((s) => !s.booked);
+                    this.seat = avail[0]?.code || '';
+                } else {
+                    this.seat = '';
+                }
+            },
+            toggleUsePoints() {
+                this.usePoints = !this.usePoints;
+                if (this.usePoints) {
+                    this.pointsInput = this.maxRedeemablePoints;
+                } else {
+                    this.pointsInput = 0;
+                }
+            },
+            applyMaxPoints() {
+                this.usePoints = true;
+                this.pointsInput = this.maxRedeemablePoints;
             },
             selectPaymentMethod(method) {
                 if (!this.paymentOptions[method]) return;
@@ -131,10 +231,19 @@
             updateQty(idx, delta) {
                 this.cart[idx].qty += delta;
                 if (this.cart[idx].qty <= 0) this.cart.splice(idx, 1);
+                if (this.usePoints && this.pointsInput > this.maxRedeemablePoints) {
+                    this.pointsInput = this.maxRedeemablePoints;
+                }
             },
             openCheckout() {
                 if (this.cart.length === 0) {
                     this.toast = 'Pilih minimal 1 menu terlebih dahulu dengan klik + Tambah.';
+                    this.lastOrderCode = '';
+                    setTimeout(() => { if (!this.lastOrderCode) this.toast = ''; }, 3000);
+                    return;
+                }
+                if (this.serviceType === 'cowork' && this.selectedCoworkRoom?.jenis_ruangan === 'shared' && !this.seat) {
+                    this.toast = 'Silakan pilih kursi terlebih dahulu untuk ruangan Shared.';
                     this.lastOrderCode = '';
                     setTimeout(() => { if (!this.lastOrderCode) this.toast = ''; }, 3000);
                     return;
@@ -144,6 +253,10 @@
             },
             async completeOrder() {
                 if (this.submitting || !this.cart.length) return;
+                if (this.usePoints && this.pointsInput > 0 && this.pointsInput < this.pointConfig.min_redeem) {
+                    this.errorMsg = `Minimal penukaran adalah ${this.pointConfig.min_redeem} poin.`;
+                    return;
+                }
                 this.submitting = true;
                 this.errorMsg = '';
                 try {
@@ -155,9 +268,11 @@
                             'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
                         },
                         body: JSON.stringify({
-                            room_type: 'shared',
-                            location: this.location,
+                            service_type: this.serviceType,
+                            room_id: this.serviceType === 'cowork' ? Number(this.selectedCoworkRoom?.id || 0) : null,
+                            location: this.deliveryLocation,
                             seat: this.seat || null,
+                            poin_digunakan: this.appliedPoints,
                             payment_method: this.paymentMethod,
                             payment_channel: this.paymentChannel,
                             items: this.cart.map((i) => ({ id: String(i.id), qty: Number(i.qty) }))
@@ -169,7 +284,12 @@
                         this.errorMsg = firstErr || data.message || 'Gagal menyimpan pesanan menu. Silakan coba lagi.';
                         return;
                     }
+                    if (typeof data.available_points === 'number') {
+                        this.pointConfig.available = data.available_points;
+                    }
                     this.cart = [];
+                    this.usePoints = false;
+                    this.pointsInput = 0;
                     this.checkoutOpen = false;
                     this.lastOrderCode = data.kode_transaksi || '';
                     this.toast = data.message || 'Pesanan menu berhasil dibuat!';
@@ -191,7 +311,7 @@
             </h1>
             <p class="mt-1 font-body text-xs text-slate-500">
                 Pilih kopi, minuman non-kopi, pastry, dan makanan utama langsung ke
-                <span x-text="`${location} · ${seatLabel}`" class="font-semibold text-[#1B3800]"></span>
+                <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-semibold text-[#1B3800]"></span>
             </p>
         </div>
 
@@ -220,20 +340,20 @@
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div>
                         <h2 class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]">
-                            Detail Layanan &amp; Lokasi Ruangan
+                            Detail Layanan &amp; Lokasi Pengantaran
                         </h2>
                         <p class="mt-0.5 font-body text-xs text-slate-600">
-                            Pilih jenis layanan dan lokasi ruangan yang ingin Anda gunakan.
+                            Pilih layanan Cafe (nomor meja) atau Coworking Space (ruangan Private / kursi Shared).
                         </p>
                     </div>
 
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E2F4C7] text-[#1B3800] font-body text-[11px] font-semibold shrink-0">
                         <iconify-icon icon="lucide:map-pin" width="14" height="14" class="shrink-0"></iconify-icon>
-                        <span x-text="`Cafe · ${location} · ${seatLabel}`"></span>
+                        <span x-text="deliveryBadgeText"></span>
                     </span>
                 </div>
 
-                {{-- Jenis Ruangan --}}
+                {{-- Jenis Layanan: Cafe vs Coworking Space --}}
                 <div class="mt-4">
                     <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
                         Jenis Layanan
@@ -241,12 +361,12 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <button
                             type="button"
-                            @click="setRoomType('shared')"
-                            :class="roomType === 'shared' ? 'border-2 border-[#1B3800]' : 'border border-slate-200 hover:border-[#94DD22]'"
+                            @click="setServiceType('cafe')"
+                            :class="serviceType === 'cafe' ? 'border-2 border-[#1B3800]' : 'border border-slate-200 hover:border-[#94DD22]'"
                             class="flex items-center gap-3 p-3.5 rounded-xl bg-white text-left transition-all cursor-pointer"
                         >
                             <span
-                                :class="roomType === 'shared' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
+                                :class="serviceType === 'cafe' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
                                 class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
                             >
                                 <iconify-icon icon="lucide:coffee" width="16" height="16"></iconify-icon>
@@ -259,50 +379,76 @@
 
                         <button
                             type="button"
-                            disabled
-                            aria-disabled="true"
-                            title="Pemesanan ruangan Coworking Space belum diaktifkan pada halaman pesan menu"
-                            class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-left opacity-65 cursor-not-allowed"
+                            @click="setServiceType('cowork')"
+                            :disabled="!serviceData.cowork?.enabled"
+                            :class="!serviceData.cowork?.enabled
+                                ? 'bg-slate-50 border border-dashed border-slate-300 opacity-65 cursor-not-allowed'
+                                : (serviceType === 'cowork' ? 'border-2 border-[#1B3800] bg-white cursor-pointer' : 'border border-slate-200 bg-white hover:border-[#94DD22] cursor-pointer')"
+                            class="flex items-center gap-3 p-3.5 rounded-xl text-left transition-all"
                         >
-                            <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-slate-200 text-slate-500">
+                            <span
+                                :class="serviceType === 'cowork' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
+                                class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
+                            >
                                 <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
                             </span>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="block font-sans text-xs font-bold text-slate-500">Coworking Space</span>
-                                    <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-sans text-[10px] font-bold">Belum Aktif</span>
-                                </div>
-                                <span class="block font-body text-[11px] text-slate-400">Pemesanan ruangan belum diaktifkan</span>
+                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Coworking Space</span>
+                                <span class="block font-body text-[11px] text-slate-500">Antar ke ruangan Private / kursi Shared</span>
                             </div>
                         </button>
                     </div>
                 </div>
 
-                {{-- Pilih Lokasi Ruangan --}}
-                <div class="mt-4">
-                    <label for="location-select" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
-                        Pilih Lokasi Ruangan
+                {{-- Pilih Area Cafe --}}
+                <div x-show="serviceType === 'cafe'" class="mt-4">
+                    <label for="cafe-location-select" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                        Area Cafe
                     </label>
                     <select
-                        id="location-select"
-                        x-model="location"
+                        id="cafe-location-select"
+                        x-model="cafeLocation"
                         class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
-                        <template x-for="loc in currentRoom.locations" :key="loc">
-                            <option :value="loc" :selected="loc === location" x-text="loc"></option>
+                        <template x-for="loc in (serviceData.cafe?.locations || [])" :key="loc">
+                            <option :value="loc" x-text="loc"></option>
                         </template>
                     </select>
                 </div>
 
-                {{-- Pilih Tempat Duduk --}}
-                <div class="mt-4">
+                {{-- Pilih Ruangan Coworking --}}
+                <div x-cloak x-show="serviceType === 'cowork'" class="mt-4">
+                    <label for="cowork-room-select" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                        Pilih Ruangan Coworking
+                    </label>
+                    <select
+                        id="cowork-room-select"
+                        x-model="selectedRoomId"
+                        @change="onCoworkRoomChange()"
+                        class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                    >
+                        <template x-for="room in coworkRooms" :key="room.id">
+                            <option :value="String(room.id)" x-text="`${room.name} (${room.jenis_ruangan === 'private' ? 'Private' : 'Shared'})`"></option>
+                        </template>
+                    </select>
+
+                    <p
+                        x-show="selectedCoworkRoom?.jenis_ruangan === 'private'"
+                        class="mt-2 font-body text-[11px] text-[#5b8e09] font-semibold"
+                    >
+                        Ruang Private dipilih — pesanan akan diantarkan langsung ke ruangan tanpa perlu memilih kursi.
+                    </p>
+                </div>
+
+                {{-- Pilih Nomor Meja (Cafe) / Pilih Kursi (Cowork Shared) --}}
+                <div x-show="needsSeatPicker" class="mt-4">
                     <div class="flex items-center gap-4 mb-2">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]">Pilih Tempat Duduk</span>
-                        <span x-text="`Tersedia: ${availableSeatsCount} kursi`" class="font-body text-[11px] text-slate-500"></span>
+                        <span class="font-sans text-xs font-bold text-[#1B3800]" x-text="serviceType === 'cafe' ? 'Pilih Nomor Meja Cafe' : 'Pilih Kursi Ruangan'"></span>
+                        <span x-text="`Tersedia: ${availableSeatsCount} ${serviceType === 'cafe' ? 'meja' : 'kursi'}`" class="font-body text-[11px] text-slate-500"></span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <template x-for="s in currentRoom.seats" :key="s.code">
+                        <template x-for="s in activeSeats" :key="s.code">
                             <button
                                 type="button"
                                 :disabled="s.booked"
@@ -403,11 +549,11 @@
                         <h2 class="font-sans text-base font-extrabold text-[#1B3800]">
                             Keranjang Pesanan
                         </h2>
-                        <p x-text="`Antar ke ${location} · ${seatLabel}`" class="mt-0.5 font-body text-[11px] text-slate-500"></p>
+                        <p x-text="`Antar ke ${deliveryLocation} · ${seatLabel}`" class="mt-0.5 font-body text-[11px] text-slate-500"></p>
                     </div>
 
                     <button
-                        @click="cart = []"
+                        @click="cart = []; usePoints = false; pointsInput = 0"
                         type="button"
                         class="font-body text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
                     >
@@ -444,6 +590,44 @@
                 {{-- Empty State Keranjang --}}
                 <div x-cloak x-show="cart.length === 0" class="py-8 text-center font-body text-xs text-slate-400">
                     Keranjang masih kosong.<br>Klik <span class="font-semibold text-[#1B3800]">+ Tambah</span> untuk memilih menu.
+                </div>
+
+                {{-- Gunakan Poin Loyalitas --}}
+                <div class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Gunakan Poin?</span>
+                            <span class="block font-body text-[10px] text-slate-500" x-text="`Saldo: ${pointConfig.available} poin (1 poin = ${formatRupiah(pointConfig.rupiah_per_point)})`"></span>
+                        </div>
+                        <button
+                            type="button"
+                            @click="toggleUsePoints()"
+                            :disabled="maxRedeemablePoints === 0"
+                            :class="usePoints ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-[#F4F6EE] text-[#1B3800]'"
+                            class="px-3 py-1 rounded-full text-[11px] font-bold transition-colors disabled:opacity-40 cursor-pointer"
+                            x-text="usePoints ? 'Dipakai' : 'Pakai Poin'"
+                        ></button>
+                    </div>
+
+                    <div x-cloak x-show="usePoints && maxRedeemablePoints > 0" class="rounded-xl bg-[#F7FAF1] border border-[#C3E69A] p-3 space-y-2">
+                        <div class="flex items-center gap-2">
+                            <input
+                                x-model.number="pointsInput"
+                                type="number"
+                                :min="pointConfig.min_redeem"
+                                :max="maxRedeemablePoints"
+                                class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                            >
+                            <button
+                                type="button"
+                                @click="applyMaxPoints()"
+                                class="px-2.5 py-1.5 rounded-lg bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                                Maks
+                            </button>
+                        </div>
+                        <p class="font-body text-[10px] text-slate-600" x-text="`Min ${pointConfig.min_redeem} poin · Maks ${maxRedeemablePoints} poin (${pointConfig.max_discount_pct}% subtotal)`"></p>
+                    </div>
                 </div>
 
                 {{-- Metode Pembayaran (Midtrans Ready) --}}
@@ -506,10 +690,21 @@
                     </div>
                 </div>
 
-                {{-- Total Bayar --}}
-                <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
-                    <span class="font-body text-xs font-medium text-slate-500">Total Bayar</span>
-                    <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
+                {{-- Ringkasan Total Bayar --}}
+                <div class="mt-4 pt-3 border-t border-slate-200 space-y-1.5">
+                    <div x-show="pointDiscount > 0" class="flex items-center justify-between text-xs text-slate-500">
+                        <span>Subtotal</span>
+                        <span x-text="formatRupiah(cartSubtotal)"></span>
+                    </div>
+                    <div x-show="pointDiscount > 0" class="flex items-center justify-between text-xs font-semibold text-[#5b8e09]">
+                        <span x-text="`Diskon Poin (${appliedPoints} poin)`"></span>
+                        <span x-text="`- ${formatRupiah(pointDiscount)}`"></span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-body text-xs font-medium text-slate-500">Total Bayar</span>
+                        <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
+                    </div>
+                    <p x-show="estimatedEarnPoints > 0" class="text-right font-body text-[10px] font-semibold text-[#5b8e09]" x-text="`Estimasi perolehan: +${estimatedEarnPoints} Poin`"></p>
                 </div>
 
                 {{-- Tombol Bayar & Pesan Sekarang --}}
@@ -526,7 +721,7 @@
 
     </div>
 
-    {{-- ================= TOAST NOTIFIKASI (1 ROOT ELEMENT PER TELEPORT) ================= --}}
+    {{-- ================= TOAST NOTIFIKASI ================= --}}
     <template x-teleport="body">
         <div
             x-cloak
@@ -573,7 +768,7 @@
                 <h3 class="mt-4 font-sans text-xl font-extrabold text-[#1B3800]">
                     Ringkasan Pesanan Anda
                 </h3>
-                <p x-text="`Diantar ke ${location} · ${seatLabel}`" class="mt-1 font-body text-xs text-slate-600"></p>
+                <p x-text="`Diantar ke ${deliveryBadgeText}`" class="mt-1 font-body text-xs text-slate-600"></p>
 
                 <div class="mt-4 p-4 rounded-2xl bg-[#F7FAF1] border border-[#C3E69A] space-y-2 text-xs font-body">
                     <template x-for="item in cart" :key="item.id">
@@ -582,6 +777,10 @@
                             <span class="font-bold" x-text="formatRupiah(item.price * item.qty)"></span>
                         </div>
                     </template>
+                    <div x-show="pointDiscount > 0" class="pt-2 border-t border-[#C3E69A] flex justify-between gap-2 text-[#5b8e09] font-semibold">
+                        <span x-text="`Diskon Poin (${appliedPoints} poin)`"></span>
+                        <span x-text="`- ${formatRupiah(pointDiscount)}`"></span>
+                    </div>
                 </div>
 
                 {{-- Pilih Metode Pembayaran di Modal --}}

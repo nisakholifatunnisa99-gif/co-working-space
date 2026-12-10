@@ -225,8 +225,8 @@
     }
 
     .pg-tilt:hover {
-        box-shadow: 0 22px 40px -16px rgba(27, 56, 0, 0.24);
-        border-color: rgba(148, 221, 34, 0.85);
+        box-shadow: 0 14px 28px -14px rgba(27, 56, 0, 0.16);
+        border-color: rgba(148, 221, 34, 0.75);
     }
 
     .pg-tilt.pg-tilting,
@@ -326,6 +326,18 @@
 
     #pg-back-to-top:hover {
         transform: translate3d(0, -3px, 0) scale(1.06);
+    }
+
+    /* Hilangkan panah naik/turun (spinner) di semua input angka */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    input[type="number"] {
+        -moz-appearance: textfield;
+        appearance: textfield;
     }
 
     /* Accessibility & Print */
@@ -593,7 +605,7 @@
                     s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
                     s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
                     s.el.style.transform =
-                        `perspective(850px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
+                        `perspective(1200px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
 
                     if (s.img) {
                         s.img.style.transform =
@@ -650,16 +662,17 @@
                 s.hovered = true;
                 s.tMx = x;
                 s.tMy = y;
-                const maxRotY = s.isImageCard ? 13 : 8.5;
-                const maxRotX = s.isImageCard ? 8 : 5.5;
+                const isWideCard = rect.width > 560;
+                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 3.5 : 1.8);
+                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 2.5 : 1.2);
                 s.tRy = nx * (maxRotY * 2);
                 s.tRx = -ny * (maxRotX * 2);
-                s.tLift = s.isImageCard ? -7 : -4;
+                s.tLift = isWideCard ? -1.5 : (s.isImageCard ? -3 : -2);
 
                 if (s.img) {
-                    s.tIx = -nx * 22;
-                    s.tIy = -ny * 12;
-                    s.tIscale = 1.09;
+                    s.tIx = -nx * 6;
+                    s.tIy = -ny * 4;
+                    s.tIscale = 1.03;
                 }
 
                 startTiltLoop();
@@ -702,8 +715,52 @@
             });
         }
 
-        document.addEventListener('DOMContentLoaded', initPgMotionPage);
-        document.addEventListener('livewire:navigated', () => requestAnimationFrame(initPgMotionPage));
+        // Cegah scroll mouse/touchpad mengubah angka pada input[type="number"]
+        document.addEventListener('wheel', () => {
+            if (document.activeElement && document.activeElement.type === 'number') {
+                document.activeElement.blur();
+            }
+        }, { passive: true });
+
+        // Format otomatis pemisah ribuan titik (.) pada input harga [data-rupiah-input]
+        const formatRupiahDigits = (raw) => {
+            const digits = String(raw ?? '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+            if (!digits) return '';
+            return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        };
+
+        const syncAllRupiahInputs = () => {
+            document.querySelectorAll('input[data-rupiah-input]').forEach((input) => {
+                if (input.value !== '') {
+                    input.value = formatRupiahDigits(input.value);
+                }
+            });
+        };
+
+        document.addEventListener('input', (e) => {
+            const input = e.target;
+            if (!input || !input.matches || !input.matches('input[data-rupiah-input]')) return;
+            const prevLen = input.value.length;
+            const cursor = input.selectionStart ?? prevLen;
+            const formatted = formatRupiahDigits(input.value);
+            if (input.value !== formatted) {
+                input.value = formatted;
+                const diff = formatted.length - prevLen;
+                const nextPos = Math.max(0, Math.min(formatted.length, cursor + diff));
+                try { input.setSelectionRange(nextPos, nextPos); } catch (_) {}
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initPgMotionPage();
+            syncAllRupiahInputs();
+        });
+        document.addEventListener('livewire:navigated', () => {
+            requestAnimationFrame(() => {
+                initPgMotionPage();
+                syncAllRupiahInputs();
+            });
+        });
         document.addEventListener('alpine:initialized', () => requestAnimationFrame(registerTiltCards));
     })();
 </script>

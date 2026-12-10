@@ -1,51 +1,39 @@
 @extends('layouts.admin')
 
 @php
-    $adminName = auth()->user()->nama ?? ($admin->name ?? 'Bagas Wijaya');
-    $todayFormatted = \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y');
+    $adminName = auth()->user()->nama ?? ($admin->name ?? 'Admin');
+    $todayFormatted = \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('l, j F Y');
 
     $stats = $stats ?? [
-        'booking_today'       => 18,
-        'monthly_revenue'     => 'Rp 148,5 Jt',
-        'menu_package_orders' => 1420,
-        'refund_pending'      => 3,
-        'menu_available'      => 24,
-        'spaces_available'    => 7,
+        'booking_today' => 0,
+        'monthly_revenue' => 'Rp 0',
+        'current_month_short' => \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('M'),
+        'menu_package_orders' => 0,
+        'refund_pending' => 0,
+        'menu_available' => 0,
+        'package_available' => 0,
+        'spaces_available' => 0,
     ];
 
-    $monthlyRevenue = $monthlyRevenue ?? [
-        ['month' => 'Jul', 'label' => '62,4 jt', 'value' => 62.4, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Agu', 'label' => '68,1 jt', 'value' => 68.1, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Sep', 'label' => '71,5 jt', 'value' => 71.5, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Okt', 'label' => '74,8 jt', 'value' => 74.8, 'color' => 'bg-[#1B3800]'],
-        ['month' => 'Nov', 'label' => '79,2 jt', 'value' => 79.2, 'color' => 'bg-[#1B3800]'],
-        ['month' => 'Des', 'label' => '84,6 jt', 'value' => 84.6, 'color' => 'bg-[#94DD22]'],
+    $monthlyRevenue = $monthlyRevenue ?? [];
+    $monthlyBookings = $monthlyBookings ?? [];
+
+    $chartMeta = $chartMeta ?? [
+        'period_label' => '-',
+        'growth_badge' => '0% MoM',
+        'menu_pct' => '0,0',
+        'room_pct' => '0,0',
+        'avg_monthly_revenue' => 'Rp 0',
+        'avg_monthly_bookings' => '0,0',
+        'total_six_month_bookings' => 0,
     ];
 
-    $monthlyBookings = $monthlyBookings ?? [
-        ['month' => 'Jul', 'total' => 345, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Agu', 'total' => 390, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Sep', 'total' => 428, 'color' => 'bg-[#D7F59E]'],
-        ['month' => 'Okt', 'total' => 485, 'color' => 'bg-[#1B3800]'],
-        ['month' => 'Nov', 'total' => 510, 'color' => 'bg-[#1B3800]'],
-        ['month' => 'Des', 'total' => 524, 'color' => 'bg-[#94DD22]'],
-    ];
+    $recentSubmissions = $recentSubmissions ?? [];
+    $topProducts = $topProducts ?? [];
 
-    $recentSubmissions = $recentSubmissions ?? [
-        ['id' => 'CHG-014', 'summary' => 'Tambah Menu: Butterscotch Latte', 'date' => '01 Des 2026', 'status' => 'Menunggu Owner'],
-        ['id' => 'CHG-013', 'summary' => 'Tarif Private Room Merapi',       'date' => '29 Nov 2026', 'status' => 'Disetujui'],
-        ['id' => 'CHG-012', 'summary' => 'Tambah Paket Hemat Pagi',         'date' => '26 Nov 2026', 'status' => 'Disetujui'],
-    ];
-
-    $topProducts = $topProducts ?? [
-        ['name' => 'Es Kopi Susu',            'meta' => '412 gelas terjual', 'revenue' => 11536000],
-        ['name' => 'Private Room Merapi',     'meta' => '128 sesi booking',  'revenue' => 24320000],
-        ['name' => 'Chicken Katsu Rice Bowl', 'meta' => '295 porsi terjual', 'revenue' => 13275000],
-    ];
-
-    $maxRevenue = max(array_column($monthlyRevenue, 'value')) ?: 1;
-    $maxBooking = max(array_column($monthlyBookings, 'total')) ?: 1;
-    $totalSixMonthBookings = array_sum(array_column($monthlyBookings, 'total'));
+    $maxRevenue = ! empty($monthlyRevenue) ? (max(array_column($monthlyRevenue, 'value')) ?: 1) : 1;
+    $maxBooking = ! empty($monthlyBookings) ? (max(array_column($monthlyBookings, 'total')) ?: 1) : 1;
+    $totalSixMonthBookings = (int) ($chartMeta['total_six_month_bookings'] ?? array_sum(array_column($monthlyBookings, 'total')));
 @endphp
 
 @section('title', 'Beranda Admin — Pangrango Space')
@@ -94,7 +82,7 @@
                 <div>
                     <span class="font-body text-xs text-slate-500">Booking Hari Ini</span>
                     <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                        {{ $stats['booking_today'] }} Booking
+                        {{ number_format((int) $stats['booking_today'], 0, ',', '.') }} Booking
                     </p>
                 </div>
                 <span class="w-10 h-10 rounded-xl bg-[#F4F6EE] text-[#1B3800] inline-flex items-center justify-center shrink-0">
@@ -105,7 +93,7 @@
             {{-- 2. Omset Bulan Ini --}}
             <div class="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3">
                 <div>
-                    <span class="font-body text-xs text-slate-500">Omset Bulan Ini (Des)</span>
+                    <span class="font-body text-xs text-slate-500">Omset Bulan Ini ({{ $stats['current_month_short'] }})</span>
                     <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
                         {{ $stats['monthly_revenue'] }}
                     </p>
@@ -133,7 +121,7 @@
                 <div>
                     <span class="font-body text-xs text-slate-500">Refund Menunggu</span>
                     <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-amber-700">
-                        {{ $stats['refund_pending'] }} Pengajuan
+                        {{ number_format((int) $stats['refund_pending'], 0, ',', '.') }} Pengajuan
                     </p>
                 </div>
                 <span class="w-10 h-10 rounded-xl bg-orange-50 text-amber-700 inline-flex items-center justify-center shrink-0">
@@ -142,30 +130,33 @@
             </div>
 
             {{-- 5. Menu Tersedia --}}
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3">
+            <a href="{{ route('admin.menus') }}" wire:navigate class="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3 hover:border-[#94DD22] transition-colors">
                 <div>
-                    <span class="font-body text-xs text-slate-500">Menu Tersedia</span>
+                    <span class="font-body text-xs text-slate-500">Menu &amp; Paket Tersedia</span>
                     <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                        {{ $stats['menu_available'] }} Menu
+                        {{ number_format((int) $stats['menu_available'], 0, ',', '.') }} Menu
                     </p>
+                    @if ((int) ($stats['package_available'] ?? 0) > 0)
+                        <span class="font-body text-[11px] text-slate-500">+ {{ number_format((int) $stats['package_available'], 0, ',', '.') }} Paket aktif</span>
+                    @endif
                 </div>
                 <span class="w-10 h-10 rounded-xl bg-[#F4F6EE] text-[#1B3800] inline-flex items-center justify-center shrink-0">
                     <iconify-icon icon="lucide:utensils" width="18" height="18" class="block"></iconify-icon>
                 </span>
-            </div>
+            </a>
 
             {{-- 6. Ruangan Tersedia --}}
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3">
+            <a href="{{ route('admin.spaces') }}" wire:navigate class="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3 hover:border-[#94DD22] transition-colors">
                 <div>
                     <span class="font-body text-xs text-slate-500">Ruangan Tersedia</span>
                     <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                        {{ $stats['spaces_available'] }} Ruang
+                        {{ number_format((int) $stats['spaces_available'], 0, ',', '.') }} Ruang
                     </p>
                 </div>
                 <span class="w-10 h-10 rounded-xl bg-[#F4F6EE] text-[#1B3800] inline-flex items-center justify-center shrink-0">
                     <iconify-icon icon="lucide:door-open" width="18" height="18" class="block"></iconify-icon>
                 </span>
-            </div>
+            </a>
         </div>
 
         {{-- Section 3: Grafik Penjualan & Omset + Statistik Daftar Booking --}}
@@ -175,24 +166,28 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Grafik Penjualan &amp; Omset</h3>
-                        <p class="mt-0.5 font-body text-xs text-slate-500">Total pendapatan Menu &amp; Ruangan (Jul – Des 2026)</p>
+                        <p class="mt-0.5 font-body text-xs text-slate-500">Total pendapatan Menu &amp; Ruangan ({{ $chartMeta['period_label'] }})</p>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-mono text-[11px] font-bold shrink-0">
-                        +14,2% YoY
+                        {{ $chartMeta['growth_badge'] }}
                     </span>
                 </div>
 
                 <div class="pt-2">
                     <div class="grid grid-cols-6 gap-2.5 sm:gap-4 items-end h-48 border-b border-slate-200 px-1 sm:px-3">
                         @foreach ($monthlyRevenue as $idx => $bar)
-                            @php $heightPct = max(24, (int) round(($bar['value'] / $maxRevenue) * 100)); @endphp
+                            @php
+                                $hasVal = (int) $bar['value'] > 0;
+                                $heightPct = $hasVal ? max(18, (int) round(($bar['value'] / $maxRevenue) * 100)) : 6;
+                                $barBg = $hasVal ? $bar['color'] : 'bg-slate-200';
+                            @endphp
                             <div class="flex flex-col items-center justify-end h-full group">
                                 <span class="mb-1.5 font-mono text-[10px] sm:text-[11px] font-semibold text-slate-500 group-hover:text-[#1B3800] transition-colors whitespace-nowrap">
                                     {{ $bar['label'] }}
                                 </span>
                                 <div
                                     style="height: {{ $heightPct }}%; animation-delay: {{ 120 + ($idx * 75) }}ms;"
-                                    class="pg-bar-rise w-8 sm:w-10 rounded-t-xl {{ $bar['color'] }} transition-all duration-300 group-hover:brightness-95"
+                                    class="pg-bar-rise w-8 sm:w-10 rounded-t-xl {{ $barBg }} transition-all duration-300 group-hover:brightness-95"
                                 ></div>
                             </div>
                         @endforeach
@@ -200,7 +195,7 @@
 
                     <div class="grid grid-cols-6 gap-2.5 sm:gap-4 px-1 sm:px-3 pt-2 text-center">
                         @foreach ($monthlyRevenue as $bar)
-                            <span class="font-sans text-[11px] font-bold {{ $bar['month'] === 'Des' ? 'text-[#1B3800]' : 'text-slate-500' }}">
+                            <span class="font-sans text-[11px] font-bold {{ !empty($bar['is_current']) ? 'text-[#1B3800]' : 'text-slate-500' }}">
                                 {{ $bar['month'] }}
                             </span>
                         @endforeach
@@ -208,8 +203,8 @@
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 space-y-1 text-xs">
-                    <p class="font-body text-slate-500">Menu F&amp;B: 54,6% &middot; Ruangan Coworking: 45,4%</p>
-                    <p class="font-sans font-extrabold text-[#1B3800]">Rata-rata: Rp73,4 jt/bln</p>
+                    <p class="font-body text-slate-500">Menu F&amp;B: {{ $chartMeta['menu_pct'] }}% &middot; Ruangan Coworking: {{ $chartMeta['room_pct'] }}%</p>
+                    <p class="font-sans font-extrabold text-[#1B3800]">Rata-rata: {{ $chartMeta['avg_monthly_revenue'] }}/bln</p>
                 </div>
             </section>
 
@@ -218,24 +213,28 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Statistik Daftar Booking 6 Bulan Terakhir</h3>
-                        <p class="mt-0.5 font-body text-xs text-slate-500">Total booking ruangan per bulan (Jul – Des 2026)</p>
+                        <p class="mt-0.5 font-body text-xs text-slate-500">Total booking ruangan per bulan ({{ $chartMeta['period_label'] }})</p>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-mono text-[11px] font-bold shrink-0">
-                        Jul – Des 2026
+                        {{ $chartMeta['period_label'] }}
                     </span>
                 </div>
 
                 <div class="pt-2">
                     <div class="grid grid-cols-6 gap-2.5 sm:gap-4 items-end h-48 border-b border-slate-200 px-1 sm:px-3">
                         @foreach ($monthlyBookings as $idx => $bar)
-                            @php $heightPct = max(24, (int) round(($bar['total'] / $maxBooking) * 100)); @endphp
+                            @php
+                                $hasVal = (int) $bar['total'] > 0;
+                                $heightPct = $hasVal ? max(18, (int) round(($bar['total'] / $maxBooking) * 100)) : 6;
+                                $barBg = $hasVal ? $bar['color'] : 'bg-slate-200';
+                            @endphp
                             <div class="flex flex-col items-center justify-end h-full group">
                                 <span class="mb-1.5 font-mono text-[10px] sm:text-[11px] font-semibold text-slate-500 group-hover:text-[#1B3800] transition-colors">
                                     {{ $bar['total'] }}
                                 </span>
                                 <div
                                     style="height: {{ $heightPct }}%; animation-delay: {{ 150 + ($idx * 75) }}ms;"
-                                    class="pg-bar-rise w-8 sm:w-10 rounded-t-xl {{ $bar['color'] }} transition-all duration-300 group-hover:brightness-95"
+                                    class="pg-bar-rise w-8 sm:w-10 rounded-t-xl {{ $barBg }} transition-all duration-300 group-hover:brightness-95"
                                 ></div>
                             </div>
                         @endforeach
@@ -243,7 +242,7 @@
 
                     <div class="grid grid-cols-6 gap-2.5 sm:gap-4 px-1 sm:px-3 pt-2 text-center">
                         @foreach ($monthlyBookings as $bar)
-                            <span class="font-sans text-[11px] font-bold {{ $bar['month'] === 'Des' ? 'text-[#1B3800]' : 'text-slate-500' }}">
+                            <span class="font-sans text-[11px] font-bold {{ !empty($bar['is_current']) ? 'text-[#1B3800]' : 'text-slate-500' }}">
                                 {{ $bar['month'] }}
                             </span>
                         @endforeach
@@ -251,7 +250,7 @@
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="font-body text-slate-500">Okupansi rata-rata ruang: 78%</span>
+                    <span class="font-body text-slate-500">Rata-rata: {{ $chartMeta['avg_monthly_bookings'] }} sesi/bln</span>
                     <span class="font-sans font-extrabold text-[#1B3800]">
                         Total 6 Bln: {{ number_format($totalSixMonthBookings, 0, ',', '.') }} sesi
                     </span>
@@ -289,7 +288,14 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-body text-xs">
-                            @foreach ($recentSubmissions as $sub)
+                            @forelse ($recentSubmissions as $sub)
+                                @php
+                                    $subBadge = match ($sub['status_raw'] ?? $sub['status']) {
+                                        'disetujui', 'Disetujui' => 'bg-[#D7F59E] text-[#1B3800]',
+                                        'ditolak', 'Ditolak' => 'bg-red-100 text-red-700',
+                                        default => 'bg-orange-100 text-amber-800',
+                                    };
+                                @endphp
                                 <tr>
                                     <td class="py-3.5 pr-3 font-mono text-[11px] font-bold text-[#1B3800] whitespace-nowrap">
                                         {{ $sub['id'] }}
@@ -301,12 +307,18 @@
                                         {{ $sub['date'] }}
                                     </td>
                                     <td class="py-3.5 pl-3 text-right whitespace-nowrap">
-                                        <span class="px-3 py-1 rounded-full font-sans text-[11px] font-bold {{ $sub['status'] === 'Disetujui' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-orange-100 text-amber-800' }}">
+                                        <span class="px-3 py-1 rounded-full font-sans text-[11px] font-bold {{ $subBadge }}">
                                             {{ $sub['status'] }}
                                         </span>
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="4" class="py-8 text-center text-slate-500">
+                                        Belum ada pengajuan perubahan data ke Owner.
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -320,7 +332,7 @@
                 </div>
 
                 <div class="space-y-3">
-                    @foreach ($topProducts as $product)
+                    @forelse ($topProducts as $product)
                         <div class="rounded-2xl bg-[#F4F6EE]/85 border border-slate-200/70 px-4 py-3.5 flex items-center justify-between gap-3">
                             <div class="min-w-0">
                                 <p class="font-sans text-xs sm:text-sm font-bold text-[#1B3800] truncate">
@@ -334,7 +346,11 @@
                                 Rp{{ number_format((int) $product['revenue'], 0, ',', '.') }}
                             </span>
                         </div>
-                    @endforeach
+                    @empty
+                        <div class="rounded-2xl bg-[#F4F6EE]/85 border border-slate-200/70 px-4 py-8 text-center font-body text-xs text-slate-500">
+                            Belum ada transaksi menu atau booking ruangan pada bulan ini.
+                        </div>
+                    @endforelse
                 </div>
             </section>
         </div>

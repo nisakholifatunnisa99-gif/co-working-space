@@ -26,6 +26,7 @@ class Ruangan extends Model
         'deskripsi',
         'jenis_ruangan',
         'kapasitas',
+        'harga_ruangan',
         'foto_ruangan',
         'status_persetujuan',
         'alasan_penolakan',
@@ -38,6 +39,7 @@ class Ruangan extends Model
     {
         return [
             'kapasitas' => 'integer',
+            'harga_ruangan' => 'integer',
             'status_aktif' => 'boolean',
             'versi' => 'integer',
             'dihapus_pada' => 'datetime',

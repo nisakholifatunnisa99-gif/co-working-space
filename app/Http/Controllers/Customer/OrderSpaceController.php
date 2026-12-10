@@ -27,7 +27,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class OrderSpaceController extends Controller
 {
-    public const SPACE_BOOKING_ENABLED = false;
+    public const SPACE_BOOKING_ENABLED = true;
 
     public function __construct(
         private readonly AvailabilityService $availabilityService,
@@ -53,7 +53,7 @@ class OrderSpaceController extends Controller
 
         $spaces = $ruangans->map(function (Ruangan $ruangan): object {
             $perJam = $ruangan->tarif->firstWhere('nama_paket', 'per_jam') ?? $ruangan->tarif->first();
-            $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : 0;
+            $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
 
             $effectiveCapacity = $ruangan->jenis_ruangan === 'shared'
                 ? max(1, (int) ($ruangan->kursi_aktif_count ?: $ruangan->kapasitas))
@@ -117,7 +117,7 @@ class OrderSpaceController extends Controller
         }
 
         $rates = $ruangan->tarif->keyBy('nama_paket');
-        $hourlyPrice = (int) (($rates->get('per_jam') ?? $ruangan->tarif->first())?->harga_tarif ?? 0);
+        $hourlyPrice = (int) (($rates->get('per_jam') ?? $ruangan->tarif->first())?->harga_tarif ?? $ruangan->harga_ruangan ?? 0);
         $sesi4Price = $rates->get('sesi_4_jam') ? (int) $rates->get('sesi_4_jam')->harga_tarif : null;
         $seharian8Price = $rates->get('seharian_8_jam') ? (int) $rates->get('seharian_8_jam')->harga_tarif : null;
 
@@ -261,7 +261,7 @@ class OrderSpaceController extends Controller
 
         $ruangan = $this->resolveApprovedRoom($id);
         $perJam = $ruangan->tarif->firstWhere('nama_paket', 'per_jam') ?? $ruangan->tarif->first();
-        $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : 0;
+        $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
 
         $categories = KategoriMenu::query()
             ->where('status_aktif', true)
@@ -368,6 +368,8 @@ class OrderSpaceController extends Controller
             'pajak' => (int) $transaksi->pajak,
             'total_bayar' => (int) $transaksi->total_bayar,
             'batas_waktu_bayar_wib' => $transaksi->batas_waktu_bayar?->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i:s').' WIB',
+            'pay_url' => route('customer.bookings.pay', $transaksi),
+            'receipt_url' => route('customer.bookings.receipt', $transaksi),
             'cancel_url' => route('customer.spaces.cancel-hold', $transaksi),
             'orders_url' => route('customer.orders'),
         ];
