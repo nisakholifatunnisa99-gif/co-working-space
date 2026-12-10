@@ -17,7 +17,6 @@
             roomType: 'Lounge Area',
             facilities: [],
             photoPreview: '',
-            status: 'Aktif',
             bonuses: @js($bonusCatalog),
             newBonusName: @js($extraCatalogChoices[0]),
             savedMsg: '',
@@ -172,15 +171,6 @@
                         </div>
                     </template>
                 </div>
-            </div>
-
-            {{-- Status Ruangan --}}
-            <div>
-                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Status Ruangan</label>
-                <select x-model="status" class="w-full px-4 py-2.5 rounded-full bg-[#EAEAE3] text-xs font-semibold text-[#1B3800]">
-                    <option value="Aktif">Aktif</option>
-                    <option value="Nonaktif">Nonaktif</option>
-                </select>
             </div>
 
             <div x-cloak x-show="savedMsg" class="p-3.5 rounded-xl bg-lime-50 border border-[#C3E69A] text-xs font-semibold text-[#1B3800]" x-text="savedMsg"></div>

@@ -225,8 +225,8 @@
     }
 
     .pg-tilt:hover {
-        box-shadow: 0 22px 40px -16px rgba(27, 56, 0, 0.24);
-        border-color: rgba(148, 221, 34, 0.85);
+        box-shadow: 0 14px 28px -14px rgba(27, 56, 0, 0.16);
+        border-color: rgba(148, 221, 34, 0.75);
     }
 
     .pg-tilt.pg-tilting,
@@ -593,7 +593,7 @@
                     s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
                     s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
                     s.el.style.transform =
-                        `perspective(850px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
+                        `perspective(1200px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
 
                     if (s.img) {
                         s.img.style.transform =
@@ -650,16 +650,17 @@
                 s.hovered = true;
                 s.tMx = x;
                 s.tMy = y;
-                const maxRotY = s.isImageCard ? 13 : 8.5;
-                const maxRotX = s.isImageCard ? 8 : 5.5;
+                const isWideCard = rect.width > 560;
+                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 3.5 : 1.8);
+                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 2.5 : 1.2);
                 s.tRy = nx * (maxRotY * 2);
                 s.tRx = -ny * (maxRotX * 2);
-                s.tLift = s.isImageCard ? -7 : -4;
+                s.tLift = isWideCard ? -1.5 : (s.isImageCard ? -3 : -2);
 
                 if (s.img) {
-                    s.tIx = -nx * 22;
-                    s.tIy = -ny * 12;
-                    s.tIscale = 1.09;
+                    s.tIx = -nx * 6;
+                    s.tIy = -ny * 4;
+                    s.tIscale = 1.03;
                 }
 
                 startTiltLoop();

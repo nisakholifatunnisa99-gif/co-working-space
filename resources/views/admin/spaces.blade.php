@@ -2,10 +2,10 @@
 
 @php
     $spaces = $spaces ?? [
-        ['id' => 1, 'name' => 'Private Room — Saga',   'category' => 'Private', 'seats' => 8, 'price' => 150000, 'desc' => 'Smart TV 55", Whiteboard, Wi-Fi 600 Mbps',    'image' => asset('images/private.jpg')],
-        ['id' => 2, 'name' => 'Dedicated Corner',      'category' => 'Shared',  'seats' => 8, 'price' => 35000,  'desc' => 'Meja ergonomis, colokan tiap kursi, loker',    'image' => asset('images/chill.jpg')],
-        ['id' => 3, 'name' => 'Private Room — Gede',   'category' => 'Private', 'seats' => 6, 'price' => 135000, 'desc' => 'Ruang rapat akustik + proyektor & kopi',      'image' => asset('images/private.jpg')],
-        ['id' => 4, 'name' => 'Shared Desk B',         'category' => 'Shared',  'seats' => 6, 'price' => 12000,  'desc' => 'Meja ergonomis dekat taman indoor + monitor', 'image' => asset('images/share.jpg')],
+        ['id' => 1, 'name' => 'Private Room — Saga',   'category' => 'Private', 'seats' => 8, 'price' => 150000, 'desc' => 'Smart TV 55", Whiteboard, Wi-Fi 600 Mbps',    'image' => asset('images/private.jpg'), 'active' => true],
+        ['id' => 2, 'name' => 'Dedicated Corner',      'category' => 'Shared',  'seats' => 8, 'price' => 35000,  'desc' => 'Meja ergonomis, colokan tiap kursi, loker',    'image' => asset('images/chill.jpg'),   'active' => true],
+        ['id' => 3, 'name' => 'Private Room — Gede',   'category' => 'Private', 'seats' => 6, 'price' => 135000, 'desc' => 'Ruang rapat akustik + proyektor & kopi',      'image' => asset('images/private.jpg'), 'active' => true],
+        ['id' => 4, 'name' => 'Shared Desk B',         'category' => 'Shared',  'seats' => 6, 'price' => 12000,  'desc' => 'Meja ergonomis dekat taman indoor + monitor', 'image' => asset('images/share.jpg'),   'active' => true],
     ];
 @endphp
 
@@ -32,6 +32,9 @@
             get paginated() {
                 const start = (this.page - 1) * this.perPage;
                 return this.filtered.slice(start, start + this.perPage);
+            },
+            toggleStatus(space) {
+                space.active = !space.active;
             },
             confirmDelete() {
                 this.spaces = this.spaces.filter((s) => s.id !== this.deleteItem.id);
@@ -74,8 +77,13 @@
             <template x-for="space in paginated" :key="space.id">
                 <article class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col justify-between">
                     <div>
-                        <div class="aspect-[16/10] bg-slate-100 overflow-hidden">
-                            <img :src="space.image" :alt="space.name" class="w-full h-full object-cover">
+                        <div class="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                            <img :src="space.image" :alt="space.name" :class="!space.active && 'grayscale opacity-65'" class="w-full h-full object-cover transition-all duration-200">
+                            <span
+                                :class="space.active ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-800/80 text-white'"
+                                class="absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-xs"
+                                x-text="space.active ? 'Aktif' : 'Nonaktif'"
+                            ></span>
                         </div>
                         <div class="p-5 pb-3">
                             <div class="flex items-center justify-between text-[11px]">
@@ -92,11 +100,20 @@
                         </div>
                     </div>
 
-                    <div class="px-5 pb-5 grid grid-cols-2 gap-2.5">
-                        <a href="{{ route('admin.spaces.create') }}" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
+                    <div class="px-5 pb-5 grid grid-cols-3 gap-2">
+                        <a href="{{ route('admin.spaces.create') }}" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800] transition-colors">
                             Edit
                         </a>
-                        <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
+                        <button
+                            @click="toggleStatus(space)"
+                            type="button"
+                            :class="space.active
+                                ? 'border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800'
+                                : 'border-[#C3E69A] bg-[#E9F9CE] hover:bg-[#D7F59E] text-[#1B3800]'"
+                            class="py-2 rounded-full border text-center font-sans text-xs font-bold cursor-pointer transition-colors"
+                            x-text="space.active ? 'Nonaktif' : 'Aktif'"
+                        ></button>
+                        <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer transition-colors">
                             Hapus
                         </button>
                     </div>
