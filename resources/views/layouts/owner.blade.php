@@ -43,11 +43,14 @@
     @php
         $ownerName = auth()->user()->nama ?? ($owner->name ?? 'Hendra Kusuma');
         $ownerMeta = $owner->role_label ?? 'Pemilik · Bogor';
-        $pendingApprovalsBadge = $pendingApprovalsBadge ?? 2;
+        $pendingApprovalsBadge = $pendingApprovalsBadge ?? \App\Models\PermintaanPersetujuan::query()
+            ->where('jenis_aksi', '!=', 'refund')
+            ->where('status_persetujuan', 'menunggu')
+            ->count();
 
         $ownerMenus = [
             ['label' => 'Beranda',               'href' => route('owner.dashboard'),   'active' => request()->routeIs('owner.dashboard'),   'icon' => 'lucide:home'],
-            ['label' => 'Persetujuan Perubahan', 'href' => route('owner.approvals'),   'active' => request()->routeIs('owner.approvals*'),  'icon' => 'lucide:clipboard-check', 'badge' => $pendingApprovalsBadge],
+            ['label' => 'Persetujuan Perubahan', 'href' => route('owner.approvals'),   'active' => request()->routeIs('owner.approvals*'),  'icon' => 'lucide:clipboard-check', 'badge' => $pendingApprovalsBadge, 'badge_attr' => 'data-pending-approval-badge'],
             ['label' => 'Audit Log',             'href' => route('owner.audit'),       'active' => request()->routeIs('owner.audit*'),      'icon' => 'lucide:history'],
             ['label' => 'Laporan Operasional',   'href' => route('owner.operational'), 'active' => request()->routeIs('owner.operational*'),'icon' => 'lucide:bar-chart-3'],
             ['label' => 'Laporan Keuangan',      'href' => route('owner.financial'),   'active' => request()->routeIs('owner.financial*'),  'icon' => 'lucide:landmark'],
@@ -96,9 +99,12 @@
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
                         <span class="flex-1 truncate">{{ $nav['label'] }}</span>
 
-                        @if (!empty($nav['badge']))
-                            <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}">
-                                {{ $nav['badge'] }}
+                        @if (array_key_exists('badge', $nav))
+                            <span
+                                @if (!empty($nav['badge_attr'])) {{ $nav['badge_attr'] }} @endif
+                                class="w-5 h-5 rounded-full text-[10px] font-extrabold items-center justify-center {{ !empty($nav['badge']) ? 'inline-flex' : 'hidden' }} {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}"
+                            >
+                                {{ !empty($nav['badge']) ? $nav['badge'] : '' }}
                             </span>
                         @endif
                     </a>

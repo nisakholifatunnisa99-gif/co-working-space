@@ -18,6 +18,8 @@ use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
+use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
+use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -181,8 +183,12 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
 // ================= ROUTE DASHBOARD OWNER =================
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'role:owner'])->group(function () {
     Route::get('/', fn () => view('owner.dashboard'))->name('dashboard');
-    Route::get('/persetujuan', fn () => view('owner.approvals'))->name('approvals');
+    Route::get('/persetujuan', [OwnerApprovalController::class, 'index'])->name('approvals');
+    Route::patch('/persetujuan/{permintaanPersetujuan}/approve', [OwnerApprovalController::class, 'approve'])->name('approvals.approve');
+    Route::patch('/persetujuan/{permintaanPersetujuan}/reject', [OwnerApprovalController::class, 'reject'])->name('approvals.reject');
     Route::get('/audit-log', fn () => view('owner.audit'))->name('audit');
-    Route::get('/laporan-operasional', fn () => view('owner.operational'))->name('operational');
+    Route::get('/laporan-operasional', [OwnerOperationalReportController::class, 'index'])->name('operational');
+    Route::get('/laporan-operasional/export/pdf', [OwnerOperationalReportController::class, 'exportPdf'])->name('operational.export.pdf');
+    Route::get('/laporan-operasional/export/excel', [OwnerOperationalReportController::class, 'exportExcel'])->name('operational.export.excel');
     Route::get('/laporan-keuangan', fn () => view('owner.financial'))->name('financial');
 });
