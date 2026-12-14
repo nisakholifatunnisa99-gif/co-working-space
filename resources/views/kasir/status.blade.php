@@ -1,64 +1,72 @@
 @extends('layouts.kasir')
 
 @php
-    $menuOrders = $menuOrders ?? [
-        [
-            'code'     => 'TRX-9045',
-            'time'     => '11:18 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Dina Aulia',
-            'location' => 'Corner #3',
-            'items'    => '2x Kopi Susu Gula Aren (Less Sugar), 1x Butter Croissant',
-            'status'   => 'Sedang Disiapkan',
-        ],
-        [
-            'code'     => 'TRX-9046',
-            'time'     => '11:24 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Fajar Nugroho',
-            'location' => 'Loft #4',
-            'items'    => '1x Pangrango Pour Over (Hot), 1x Truffle Fries',
-            'status'   => 'Sedang Disiapkan',
-        ],
-    ];
+    $menuOrders = $menuOrders ?? [];
+    $roomOrders = $roomOrders ?? [];
+    $initialTab = $initialTab ?? (request('tab', 'menu') === 'ruangan' ? 'ruangan' : 'menu');
 
-    $roomOrders = $roomOrders ?? [
-        [
-            'code'     => 'PGW-2056',
-            'time'     => '10:00 – 18:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Dina Aulia',
-            'room'     => 'Dedicated Desk — Corner #3',
-            'guests'   => '1 Tamu',
-            'status'   => 'Menunggu',
-        ],
-        [
-            'code'     => 'PGW-2057',
-            'time'     => '11:00 – 14:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Raka Pratama',
-            'room'     => 'Private Room — Saga',
-            'guests'   => '6 Tamu',
-            'status'   => 'Menunggu',
-        ],
-        [
-            'code'     => 'PGW-2058',
-            'time'     => '13:00 – 16:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Clara Sinta',
-            'room'     => 'Chill Corner — Sofa #2',
-            'guests'   => '3 Tamu',
-            'status'   => 'Menunggu',
-        ],
+    $statusPayload = [
+        'initialTab' => $initialTab,
+        'menuOrders' => $menuOrders,
+        'roomOrders' => $roomOrders,
     ];
-
-    $initialTab = request('tab', 'menu') === 'ruangan' ? 'ruangan' : 'menu';
 @endphp
 
 @section('title', 'Perubahan Status Transaksi — Pangrango Space')
 
 @section('content')
-    <div x-data="kasirStatus()" class="space-y-6">
+    <script type="application/json" id="kasir-status-data">@json($statusPayload)</script>
+
+    <div
+        x-data="{
+            activeTab: 'menu',
+            search: '',
+            dateStart: '',
+            dateEnd: '',
+            menuOrders: [],
+            roomOrders: [],
+            init() {
+                const el = document.getElementById('kasir-status-data');
+                if (el) {
+                    const data = JSON.parse(el.textContent || '{}');
+                    this.activeTab = data.initialTab === 'ruangan' ? 'ruangan' : 'menu';
+                    this.menuOrders = Array.isArray(data.menuOrders) ? data.menuOrders : [];
+                    this.roomOrders = Array.isArray(data.roomOrders) ? data.roomOrders : [];
+                }
+            },
+            get preparingCount() {
+                return this.menuOrders.filter((m) => m.status === 'Sedang Disiapkan').length;
+            },
+            get waitingRoomsCount() {
+                return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
+            },
+            get filteredMenus() {
+                const q = this.search.trim().toLowerCase();
+                return this.menuOrders.filter((m) =>
+                    (!q || `${m.code} ${m.customer} ${m.location} ${m.items}`.toLowerCase().includes(q)) &&
+                    (!this.dateStart || m.date >= this.dateStart) &&
+                    (!this.dateEnd || m.date <= this.dateEnd)
+                );
+            },
+            get filteredRooms() {
+                const q = this.search.trim().toLowerCase();
+                return this.roomOrders.filter((r) =>
+                    (!q || `${r.code} ${r.customer} ${r.room}`.toLowerCase().includes(q)) &&
+                    (!this.dateStart || r.date >= this.dateStart) &&
+                    (!this.dateEnd || r.date <= this.dateEnd)
+                );
+            },
+            markServed(code) {
+                const target = this.menuOrders.find((m) => m.code === code);
+                if (target) target.status = 'Telah Disajikan';
+            },
+            setRoomStatus(code, status) {
+                const target = this.roomOrders.find((r) => r.code === code);
+                if (target) target.status = status;
+            }
+        }"
+        class="space-y-6"
+    >
 
         {{-- Header --}}
         <div class="pb-4 border-b border-slate-200/80 space-y-3">
@@ -123,7 +131,7 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="order in filteredMenus" :key="order.code">
+                <template x-for="order in filteredMenus" :key="order.id ?? order.code">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -173,7 +181,7 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="room in filteredRooms" :key="room.code">
+                <template x-for="room in filteredRooms" :key="room.id ?? room.code">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -229,47 +237,4 @@
             </div>
         </div>
     </div>
-
-    <script>
-        function kasirStatus() {
-            return {
-                activeTab: @js($initialTab),
-                search: '',
-                dateStart: '',
-                dateEnd: '',
-                menuOrders: @js($menuOrders),
-                roomOrders: @js($roomOrders),
-                get preparingCount() {
-                    return this.menuOrders.filter((m) => m.status === 'Sedang Disiapkan').length;
-                },
-                get waitingRoomsCount() {
-                    return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
-                },
-                get filteredMenus() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.menuOrders.filter((m) =>
-                        (!q || `${m.code} ${m.customer} ${m.location} ${m.items}`.toLowerCase().includes(q)) &&
-                        (!this.dateStart || m.date >= this.dateStart) &&
-                        (!this.dateEnd || m.date <= this.dateEnd)
-                    );
-                },
-                get filteredRooms() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.roomOrders.filter((r) =>
-                        (!q || `${r.code} ${r.customer} ${r.room}`.toLowerCase().includes(q)) &&
-                        (!this.dateStart || r.date >= this.dateStart) &&
-                        (!this.dateEnd || r.date <= this.dateEnd)
-                    );
-                },
-                markServed(code) {
-                    const target = this.menuOrders.find((m) => m.code === code);
-                    if (target) target.status = 'Telah Disajikan';
-                },
-                setRoomStatus(code, status) {
-                    const target = this.roomOrders.find((r) => r.code === code);
-                    if (target) target.status = status;
-                },
-            };
-        }
-    </script>
 @endsection

@@ -1,130 +1,153 @@
 @extends('layouts.kasir')
 
 @php
-    $kasirDate = $kasirDate ?? 'Selasa, 1 Desember 2026 · Jl. Pinus Tinggi No. 27, Bogor';
+    $kasirDate = $kasirDate ?? \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y') . ' · Jl. Pinus Tinggi No. 27, Bogor';
 
     $categories = $categories ?? [
-        ['slug' => 'semua',         'label' => 'Semua'],
-        ['slug' => 'coffee',        'label' => 'Coffee'],
-        ['slug' => 'non-coffee',    'label' => 'Non-coffee'],
-        ['slug' => 'pastry',        'label' => 'Pastry'],
-        ['slug' => 'main',          'label' => 'Main'],
-        ['slug' => 'snack',         'label' => 'Snack'],
-        ['slug' => 'shared-space',  'label' => 'Shared Space'],
-        ['slug' => 'private-space', 'label' => 'Private Space'],
-        ['slug' => 'lounge-space',  'label' => 'Lounge Space'],
-        ['slug' => 'sewa-ruang',    'label' => 'Sewa Ruang'],
+        ['slug' => 'semua', 'label' => 'Semua'],
     ];
 
-    $catalogItems = $catalogItems ?? [
-        [
-            'id' => 1,
-            'name' => 'Fresh Focus Combo',
-            'desc' => 'Roti Bakar (Club / Telur, Daging, Keju, Sayur) + Lime Squash',
-            'price' => 50000,
-            'category' => 'main',
-            'image' => asset('images/sandwich.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 2,
-            'name' => 'Butterscotch Sea Salt Latte',
-            'desc' => 'Espresso, Susu Creamy, Sirup Butterscotch, Sea Salt Foam',
-            'price' => 30000,
-            'category' => 'coffee',
-            'image' => asset('images/butterscotch.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 3,
-            'name' => 'Matcha',
-            'desc' => 'Premium Matcha, Fresh Milk, Sweet Cream',
-            'price' => 30000,
-            'category' => 'non-coffee',
-            'image' => asset('images/lctea.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 4,
-            'name' => 'Chocolate',
-            'desc' => 'Rich Chocolate, Espresso, Fresh Milk',
-            'price' => 30000,
-            'category' => 'non-coffee',
-            'image' => asset('images/latte.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1542990253-0d0f5be5f0ed?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 5,
-            'name' => 'Chicken Katsu Bowl',
-            'desc' => 'Ayam katsu renyah disajikan dengan nasi hangat, sayuran, dan saus wijen',
-            'price' => 40000,
-            'category' => 'main',
-            'image' => asset('images/katsu.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1569050467447-ce54b3bbc37d?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 6,
-            'name' => 'Cinnamon Churros',
-            'desc' => 'Churros renyah bertabur gula kayu manis dengan cocolan dark chocolate',
-            'price' => 30000,
-            'category' => 'snack',
-            'image' => asset('images/churros.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1624371414361-e670edf4898a?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 7,
-            'name' => 'Choco Almond Croissant',
-            'desc' => 'Croissant berlapis renyah dengan dark chocolate lumer dan almond panggang',
-            'price' => 32000,
-            'category' => 'pastry',
-            'image' => asset('images/croissant.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 8,
-            'name' => 'Shared Spot · 1 Jam',
-            'desc' => 'Meja individu di area shared space dengan Wi-Fi 600 Mbps & stopkontak',
-            'price' => 25000,
-            'category' => 'shared-space',
-            'is_room' => true,
-            'image' => asset('images/share.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 9,
-            'name' => 'Private Room Saga · 1 Jam',
-            'desc' => 'Ruang rapat kedap suara kapasitas 6–10 orang dengan Smart TV & whiteboard',
-            'price' => 150000,
-            'category' => 'private-space',
-            'is_room' => true,
-            'image' => asset('images/private.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=800&q=80',
-        ],
-        [
-            'id' => 10,
-            'name' => 'Chill Corner Lounge · 1 Jam',
-            'desc' => 'Area sofa santai kapasitas 1–4 orang untuk kerja ringan & diskusi santai',
-            'price' => 35000,
-            'category' => 'lounge-space',
-            'is_room' => true,
-            'image' => asset('images/chill.jpg'),
-            'fallback' => 'https://images.unsplash.com/photo-1524758631624-e2822e304c36?auto=format&fit=crop&w=800&q=80',
-        ],
-    ];
+    $catalogItems = $catalogItems ?? [];
+    $initialCategory = $initialCategory ?? request('kategori', 'semua');
+    $nextOrderCode = $nextOrderCode ?? '#TRX-0001';
+    $pointRate = (int) ($pointRate ?? 100);
 
-    $initialCategory = request('kategori', 'semua');
+    $posPayload = [
+        'initialCategory' => $initialCategory,
+        'orderCode'       => $nextOrderCode,
+        'pointRate'       => $pointRate > 0 ? $pointRate : 100,
+        'catalog'         => $catalogItems,
+    ];
 @endphp
 
-@section('title', 'Transaksi Menu Kasir — Pangrango Space')
+@section('title', 'Transaksi Menu & Ruangan Kasir — Pangrango Space')
 
 @section('content')
-    <div x-data="kasirMenuPos()" @keydown.escape.window="paymentModal = false" class="space-y-5">
+    <script type="application/json" id="kasir-menu-pos-data">@json($posPayload)</script>
+
+    <div
+        x-data="{
+            search: '',
+            activeCategory: 'semua',
+            orderCode: '#TRX-0001',
+            tableName: 'Walk-in Kasir',
+            memberName: 'Tamu Walk-in',
+            availablePoints: 0,
+            pointRate: 100,
+            usePoints: false,
+            redeemPoints: 0,
+            paymentMethod: 'QRIS',
+            paymentModal: false,
+            toastMessage: '',
+            catalog: [],
+            cart: [],
+            init() {
+                const el = document.getElementById('kasir-menu-pos-data');
+                if (el) {
+                    const data = JSON.parse(el.textContent || '{}');
+                    this.activeCategory = data.initialCategory || 'semua';
+                    this.orderCode = data.orderCode || '#TRX-0001';
+                    this.pointRate = Number(data.pointRate) || 100;
+                    this.catalog = Array.isArray(data.catalog) ? data.catalog : [];
+                }
+            },
+            get isRoomView() {
+                return ['sewa-ruang', 'shared-space', 'private-space'].includes(this.activeCategory);
+            },
+            get filteredCatalog() {
+                const q = this.search.trim().toLowerCase();
+                return this.catalog.filter((item) => {
+                    const matchCat =
+                        this.activeCategory === 'semua' ||
+                        (this.activeCategory === 'sewa-ruang' ? Boolean(item.is_room) : item.category === this.activeCategory);
+                    const matchSearch = !q || `${item.name} ${item.desc}`.toLowerCase().includes(q);
+                    return matchCat && matchSearch;
+                });
+            },
+            get subtotal() {
+                return this.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+            },
+            get maxUsablePoints() {
+                return Math.min(this.availablePoints, Math.floor(this.subtotal / this.pointRate));
+            },
+            get effectivePoints() {
+                if (!this.usePoints) return 0;
+                return Math.max(0, Math.min(Number(this.redeemPoints) || 0, this.maxUsablePoints));
+            },
+            get pointDiscount() {
+                return this.effectivePoints * this.pointRate;
+            },
+            get totalPay() {
+                return Math.max(0, this.subtotal - this.pointDiscount);
+            },
+            formatSpaceRupiah(n) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+            },
+            formatCompactRupiah(n) {
+                return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+            },
+            addToCart(item) {
+                const found = this.cart.find((c) => c.id === item.id);
+                if (found) found.qty += 1;
+                else this.cart.push({ id: item.id, name: item.name, price: item.price, qty: 1 });
+                this.clampPoints();
+            },
+            incrementQty(id) {
+                const found = this.cart.find((c) => c.id === id);
+                if (found) found.qty += 1;
+                this.clampPoints();
+            },
+            decrementQty(id) {
+                const idx = this.cart.findIndex((c) => c.id === id);
+                if (idx === -1) return;
+                if (this.cart[idx].qty > 1) this.cart[idx].qty -= 1;
+                else this.cart.splice(idx, 1);
+                this.clampPoints();
+            },
+            togglePoints() {
+                this.usePoints = !this.usePoints;
+                this.clampPoints();
+            },
+            useAllPoints() {
+                this.redeemPoints = this.maxUsablePoints;
+            },
+            clampPoints() {
+                if (this.redeemPoints < 0) this.redeemPoints = 0;
+                if (this.redeemPoints > this.maxUsablePoints) this.redeemPoints = this.maxUsablePoints;
+            },
+            resetCart() {
+                this.cart = [];
+                this.redeemPoints = 0;
+            },
+            openPayment() {
+                if (this.cart.length > 0) this.paymentModal = true;
+            },
+            completePayment() {
+                this.paymentModal = false;
+                const paidCode = this.orderCode;
+                this.availablePoints = Math.max(0, this.availablePoints - this.effectivePoints);
+                this.cart = [];
+                this.redeemPoints = 0;
+                const nextNum = (Number(paidCode.replace(/\D/g, '')) || 0) + 1;
+                this.orderCode = '#TRX-' + String(nextNum).padStart(4, '0');
+                this.toastMessage = `Transaksi ${paidCode} berhasil dibayar via ${this.paymentMethod}`;
+                setTimeout(() => { this.toastMessage = ''; }, 3500);
+            }
+        }"
+        @keydown.escape.window="paymentModal = false"
+        class="space-y-5"
+    >
 
         {{-- Header & Search --}}
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
             <div>
                 <div class="flex items-center gap-2.5 flex-wrap">
-                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Transaksi Menu</h1>
+                    <h1
+                        class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight"
+                        x-text="isRoomView ? 'Transaksi Ruangan' : 'Transaksi Menu'"
+                    >
+                        Transaksi Menu
+                    </h1>
                     <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
                         Shift Aktif
                     </span>
@@ -139,7 +162,7 @@
                 <input
                     x-model="search"
                     type="search"
-                    placeholder="Cari menu atau kode PGW..."
+                    placeholder="Cari menu atau ruangan..."
                     class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                 >
             </div>
@@ -164,7 +187,7 @@
         {{-- Grid Katalog & Panel Pesanan Aktif --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-            {{-- Katalog Menu (Kiri) --}}
+            {{-- Katalog Menu & Ruangan (Kiri) --}}
             <div class="lg:col-span-8">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <template x-for="item in filteredCatalog" :key="item.id">
@@ -200,8 +223,8 @@
                 </div>
 
                 <div x-cloak x-show="filteredCatalog.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/50 p-10 text-center">
-                    <p class="font-sans text-sm font-bold text-[#1B3800]">Menu tidak ditemukan</p>
-                    <p class="mt-1 font-body text-xs text-slate-500">Coba ubah kata kunci pencarian atau pilih kategori Lainnya.</p>
+                    <p class="font-sans text-sm font-bold text-[#1B3800]" x-text="isRoomView ? 'Ruangan tidak ditemukan' : 'Menu tidak ditemukan'"></p>
+                    <p class="mt-1 font-body text-xs text-slate-500">Coba ubah kata kunci pencarian atau pilih kategori lainnya.</p>
                 </div>
             </div>
 
@@ -242,7 +265,7 @@
                     </template>
 
                     <div x-cloak x-show="cart.length === 0" class="py-6 text-center font-body text-xs text-slate-400">
-                        Belum ada item dipilih. Klik menu di sebelah kiri untuk menambahkan.
+                        Belum ada item dipilih. Klik menu atau ruangan di sebelah kiri untuk menambahkan.
                     </div>
                 </div>
 
@@ -271,7 +294,7 @@
 
                     <div x-show="usePoints" class="space-y-2 pt-1 border-t border-slate-200/80">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="font-body text-[10px] text-slate-600">Poin Ditukar (1 Poin = Rp100)</span>
+                            <span class="font-body text-[10px] text-slate-600" x-text="`Poin Ditukar (1 Poin = ${formatCompactRupiah(pointRate)})`"></span>
                             <div class="flex items-center gap-1.5">
                                 <input
                                     x-model.number="redeemPoints"
@@ -391,106 +414,4 @@
             <span x-text="toastMessage"></span>
         </div>
     </div>
-
-    <script>
-        function kasirMenuPos() {
-            return {
-                search: '',
-                activeCategory: @js($initialCategory),
-                orderCode: '#TRX-1042',
-                tableName: 'Meja Loft #4',
-                memberName: 'Dina Aulia',
-                availablePoints: 200,
-                usePoints: true,
-                redeemPoints: 100,
-                paymentMethod: 'QRIS',
-                paymentModal: false,
-                toastMessage: '',
-                catalog: @js($catalogItems),
-                cart: [
-                    { id: 1, name: 'Fresh Focus Combo', price: 50000, qty: 1 },
-                    { id: 2, name: 'Butterscotch Sea Salt Latte', price: 30000, qty: 1 },
-                ],
-                get filteredCatalog() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.catalog.filter((item) => {
-                        const matchCat =
-                            this.activeCategory === 'semua' ||
-                            (this.activeCategory === 'sewa-ruang' ? Boolean(item.is_room) : item.category === this.activeCategory);
-                        const matchSearch = !q || `${item.name} ${item.desc}`.toLowerCase().includes(q);
-                        return matchCat && matchSearch;
-                    });
-                },
-                get subtotal() {
-                    return this.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-                },
-                get maxUsablePoints() {
-                    return Math.min(this.availablePoints, Math.floor(this.subtotal / 100));
-                },
-                get effectivePoints() {
-                    if (!this.usePoints) return 0;
-                    return Math.max(0, Math.min(Number(this.redeemPoints) || 0, this.maxUsablePoints));
-                },
-                get pointDiscount() {
-                    return this.effectivePoints * 100;
-                },
-                get totalPay() {
-                    return Math.max(0, this.subtotal - this.pointDiscount);
-                },
-                formatSpaceRupiah(n) {
-                    return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
-                },
-                formatCompactRupiah(n) {
-                    return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
-                },
-                addToCart(item) {
-                    const found = this.cart.find((c) => c.id === item.id);
-                    if (found) found.qty += 1;
-                    else this.cart.push({ id: item.id, name: item.name, price: item.price, qty: 1 });
-                    this.clampPoints();
-                },
-                incrementQty(id) {
-                    const found = this.cart.find((c) => c.id === id);
-                    if (found) found.qty += 1;
-                    this.clampPoints();
-                },
-                decrementQty(id) {
-                    const idx = this.cart.findIndex((c) => c.id === id);
-                    if (idx === -1) return;
-                    if (this.cart[idx].qty > 1) this.cart[idx].qty -= 1;
-                    else this.cart.splice(idx, 1);
-                    this.clampPoints();
-                },
-                togglePoints() {
-                    this.usePoints = !this.usePoints;
-                    this.clampPoints();
-                },
-                useAllPoints() {
-                    this.redeemPoints = this.maxUsablePoints;
-                },
-                clampPoints() {
-                    if (this.redeemPoints < 0) this.redeemPoints = 0;
-                    if (this.redeemPoints > this.maxUsablePoints) this.redeemPoints = this.maxUsablePoints;
-                },
-                resetCart() {
-                    this.cart = [];
-                    this.redeemPoints = 0;
-                },
-                openPayment() {
-                    if (this.cart.length > 0) this.paymentModal = true;
-                },
-                completePayment() {
-                    this.paymentModal = false;
-                    const paidCode = this.orderCode;
-                    this.availablePoints = Math.max(0, this.availablePoints - this.effectivePoints);
-                    this.cart = [];
-                    this.redeemPoints = 0;
-                    const nextNum = Number(paidCode.replace(/\D/g, '')) + 1;
-                    this.orderCode = `#TRX-${nextNum}`;
-                    this.toastMessage = `Transaksi ${paidCode} berhasil dibayar via ${this.paymentMethod}`;
-                    setTimeout(() => { this.toastMessage = ''; }, 3500);
-                },
-            };
-        }
-    </script>
 @endsection

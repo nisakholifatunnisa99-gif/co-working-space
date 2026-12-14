@@ -19,6 +19,7 @@ use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
+use App\Http\Controllers\Kasir\KasirController;
 use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
 use App\Http\Controllers\Owner\OwnerController;
@@ -164,9 +165,9 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
 // ================= ROUTE DASHBOARD KASIR =================
 Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
     Route::get('/', [KasirDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
-    Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
-    Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
+    Route::get('/transaksi-menu', [KasirController::class, 'menu'])->name('menu');
+    Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->name('transactions');
+    Route::get('/perubahan-status', [KasirController::class, 'status'])->name('status');
 });
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
