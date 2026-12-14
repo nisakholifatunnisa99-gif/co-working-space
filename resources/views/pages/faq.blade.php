@@ -89,6 +89,8 @@
             ],
         ],
     ];
+
+    $quickKeywords = ['jam', 'booking', 'kursi', 'reward', 'parkir'];
 @endphp
 
 @push('styles')
@@ -98,12 +100,12 @@
     }
 
     @keyframes faqReveal {
-        from { opacity: 0; transform: translateY(8px); }
-        to { opacity: 1; transform: translateY(0); }
+        from { opacity: 0; transform: translate3d(0, 8px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
 
     .faq-animate {
-        animation: faqReveal 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: faqReveal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 </style>
 @endpush
@@ -114,8 +116,9 @@
             tab: 'umum',
             tabLabel: 'Umum',
             query: '',
-            openId: null,
+            openId: 'umum-0',
             contactSent: false,
+            copiedField: '',
             get isSearching() { return this.query.trim().length > 0; },
             matches(cat, search) {
                 const q = this.query.trim().toLowerCase();
@@ -126,30 +129,43 @@
                 return Array.from(this.$refs.faqList?.querySelectorAll('[data-category]') || [])
                     .filter((el) => q.length > 0 ? el.dataset.search.includes(q) : el.dataset.category === this.tab)
                     .length;
+            },
+            pickKeyword(kw) {
+                this.query = this.query.trim().toLowerCase() === kw ? '' : kw;
+                this.openId = null;
+            },
+            copyText(field, value) {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(value);
+                }
+                this.copiedField = field;
+                setTimeout(() => {
+                    if (this.copiedField === field) this.copiedField = '';
+                }, 2000);
             }
         }"
     >
     {{-- ================= SECTION 1: HERO BANNER & SEARCH ================= --}}
     <section class="relative py-16 sm:py-20 overflow-hidden bg-[#1B3800]">
-        <div class="absolute inset-0">
+        <div class="absolute inset-0 overflow-hidden" data-parallax="0.12">
             <img
                 src="{{ asset('images/share.jpg') }}"
                 alt="FAQ Pangrango Space"
-                class="w-full h-full object-cover blur-[2px] scale-105 opacity-55"
+                class="w-full h-full object-cover scale-105 opacity-45 pg-ken-burns"
             >
-            <div class="absolute inset-0 bg-gradient-to-b from-[#1B3800]/75 via-[#1B3800]/35 to-[#1B3800]/50"></div>
+            <div class="absolute inset-0 bg-gradient-to-b from-[#1B3800]/75 via-[#1B3800]/55 to-[#1B3800]/75"></div>
         </div>
 
-        <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center animate-fade-up">
-            <h1 class="font-sans text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
+        <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center">
+            <h1 class="pg-hero-item font-sans text-3xl sm:text-5xl font-extrabold text-white tracking-tight" style="animation-delay: 0ms;">
                 FAQ
             </h1>
-            <p class="mt-2 font-body text-sm sm:text-base text-slate-100/95">
+            <p class="pg-hero-item mt-2 font-body text-sm sm:text-base text-slate-100/95" style="animation-delay: 70ms;">
                 Ada pertanyaan? Kami siap membantu.
             </p>
 
             {{-- Form Search FAQ --}}
-            <form @submit.prevent class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto">
+            <form @submit.prevent class="pg-hero-item mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto" style="animation-delay: 140ms;">
                 <div class="relative w-full">
                     <span class="absolute inset-y-0 left-4 flex items-center text-slate-400 pointer-events-none">
                         <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
@@ -160,7 +176,7 @@
                         type="text"
                         placeholder="Informasi apa yang Anda cari?"
                         aria-label="Cari pertanyaan FAQ"
-                        class="w-full pl-11 pr-9 py-2.5 rounded-full bg-white font-body text-xs sm:text-sm text-[#333333] placeholder:text-slate-400 shadow-md focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        class="w-full pl-11 pr-9 py-2.5 rounded-full bg-white font-body text-xs sm:text-sm text-[#333333] placeholder:text-slate-400 shadow-md focus:outline-none focus:ring-2 focus:ring-[#94DD22] transition-shadow"
                     >
 
                     <button
@@ -182,6 +198,23 @@
                     Cari
                 </button>
             </form>
+
+            {{-- Kata Kunci Populer --}}
+            <div class="pg-hero-item mt-4 flex flex-wrap items-center justify-center gap-1.5 text-[11px]" style="animation-delay: 200ms;">
+                <span class="text-white/75 font-body mr-1">Populer:</span>
+                @foreach ($quickKeywords as $kw)
+                    <button
+                        type="button"
+                        @click="pickKeyword(@js($kw))"
+                        :class="query.trim().toLowerCase() === @js($kw)
+                            ? 'bg-[#94DD22] text-[#1B3800] border-[#94DD22] font-bold'
+                            : 'bg-white/10 text-white/90 border-white/20 hover:bg-white/20'"
+                        class="px-3 py-1 rounded-full border transition-colors cursor-pointer"
+                    >
+                        {{ $kw }}
+                    </button>
+                @endforeach
+            </div>
         </div>
     </section>
 
@@ -190,17 +223,17 @@
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- Tab Kategori --}}
-            <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-10" role="tablist">
+            <div class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4" role="tablist">
                 @foreach ($faqCategories as $slug => $category)
                     <button
                         type="button"
                         role="tab"
-                        :aria-selected="tab === @js($slug)"
-                        @click="tab = @js($slug); tabLabel = @js($category['label']); query = ''; openId = null"
-                        :class="tab === @js($slug)
-                            ? 'bg-slate-100 text-[#1B3800] font-bold shadow-2xs'
-                            : 'bg-transparent text-[#333333] font-semibold hover:bg-slate-100/70 hover:text-[#1B3800]'"
-                        class="px-5 py-2 rounded-xl text-xs sm:text-sm transition-all duration-200 cursor-pointer"
+                        :aria-selected="tab === @js($slug) && !isSearching"
+                        @click="tab = @js($slug); tabLabel = @js($category['label']); query = ''; openId = @js($slug . '-0')"
+                        :class="tab === @js($slug) && !isSearching
+                            ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-xs'
+                            : 'bg-[#F4F6EE]/80 text-[#1B3800] border-[#C3E69A]/60 hover:bg-[#D7F59E]/55'"
+                        class="px-5 py-2 rounded-full border text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer"
                     >
                         {{ $category['label'] }}
                     </button>
@@ -208,32 +241,39 @@
             </div>
 
             {{-- Judul Kategori Aktif / Hasil Pencarian --}}
-            <div class="mt-10 flex items-center justify-between gap-4">
-                <h2
-                    x-text="isSearching ? `Hasil pencarian &quot;${query.trim()}&quot;` : tabLabel"
-                    class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]"
-                >
-                    Umum
-                </h2>
+            <div class="mt-10 flex items-center justify-between gap-4 pb-3 border-b border-slate-200/80">
+                <div>
+                    <h2
+                        x-text="isSearching ? `Hasil pencarian &quot;${query.trim()}&quot;` : tabLabel"
+                        class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]"
+                    >
+                        Umum
+                    </h2>
+                    <p class="mt-0.5 font-body text-xs text-slate-500" x-text="`Menampilkan ${visibleCount} pertanyaan`"></p>
+                </div>
+
                 <button
                     x-cloak
                     x-show="isSearching"
                     @click="query = ''"
                     type="button"
-                    class="text-xs font-bold text-[#1B3800] underline hover:text-[#5b8e09] cursor-pointer"
+                    class="px-3.5 py-1.5 rounded-full bg-[#F4F6EE] hover:bg-[#D7F59E]/70 text-xs font-bold text-[#1B3800] transition-colors cursor-pointer shrink-0"
                 >
                     Reset Pencarian
                 </button>
             </div>
 
             {{-- Daftar Accordion Pertanyaan --}}
-            <div x-ref="faqList" class="mt-4 divide-y divide-slate-300 border-b border-slate-300">
+            <div x-ref="faqList" class="mt-5 space-y-3">
                 @foreach ($faqCategories as $slug => $category)
                     @foreach ($category['items'] as $idx => $item)
                         @php $itemKey = $slug . '-' . $idx; @endphp
                         <div
                             x-show="matches(@js($slug), @js(\Illuminate\Support\Str::lower($item['q'] . ' ' . $item['a'])))"
-                            class="py-5"
+                            :class="openId === @js($itemKey)
+                                ? 'border-[#C3E69A] bg-[#F8FAF4]/90 shadow-2xs'
+                                : 'border-slate-200/90 bg-white hover:border-slate-300'"
+                            class="faq-animate rounded-2xl border transition-colors duration-200"
                             data-category="{{ $slug }}"
                             data-search="{{ \Illuminate\Support\Str::lower($item['q'] . ' ' . $item['a']) }}"
                         >
@@ -241,26 +281,32 @@
                                 type="button"
                                 @click="openId = openId === @js($itemKey) ? null : @js($itemKey)"
                                 :aria-expanded="openId === @js($itemKey)"
-                                class="w-full flex items-center justify-between gap-4 text-left group cursor-pointer"
+                                class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left group cursor-pointer"
                             >
-                                <span class="font-sans text-sm sm:text-[15px] font-semibold text-[#1B3800] group-hover:text-[#5b8e09] transition-colors leading-snug">
+                                <span class="font-sans text-sm sm:text-[15px] font-bold text-[#1B3800] group-hover:text-[#3d6b00] transition-colors leading-snug">
                                     {{ $item['q'] }}
                                 </span>
-                                <iconify-icon
-                                    icon="lucide:chevron-down"
-                                    width="16" height="16"
-                                    :class="openId === @js($itemKey) && 'rotate-180'"
-                                    class="text-[#1B3800] shrink-0 transition-transform duration-300"
-                                ></iconify-icon>
+                                <span
+                                    :class="openId === @js($itemKey)
+                                        ? 'bg-[#1B3800] text-[#94DD22] rotate-180'
+                                        : 'bg-[#F4F6EE] text-[#1B3800] group-hover:bg-[#D7F59E]/70'"
+                                    class="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-all duration-250"
+                                >
+                                    <iconify-icon icon="lucide:chevron-down" width="15" height="15" class="block"></iconify-icon>
+                                </span>
                             </button>
 
                             <div
-                                x-cloak
-                                x-show="openId === @js($itemKey)"
-                                x-transition
-                                class="mt-3 pr-6 font-body text-xs sm:text-sm text-[#333333] leading-[1.6]"
+                                :class="openId === @js($itemKey) ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+                                class="grid transition-all duration-250 ease-out"
                             >
-                                {{ $item['a'] }}
+                                <div class="overflow-hidden">
+                                    <div class="px-5 pb-5 pt-0.5">
+                                        <div class="pl-3.5 border-l-2 border-[#94DD22] font-body text-xs sm:text-sm text-slate-600 leading-[1.75]">
+                                            {{ $item['a'] }}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     @endforeach
@@ -268,11 +314,14 @@
             </div>
 
             {{-- Empty State Pencarian FAQ --}}
-            <div x-cloak x-show="visibleCount === 0" class="mt-8 py-10 px-6 rounded-2xl border border-dashed border-[#C3E69A] bg-lime-50/40 text-center">
+            <div x-cloak x-show="visibleCount === 0" x-transition class="mt-8 py-10 px-6 rounded-2xl border border-dashed border-[#C3E69A] bg-[#F8FAF4] text-center">
+                <span class="w-10 h-10 mx-auto rounded-2xl bg-[#D7F59E]/70 text-[#1B3800] flex items-center justify-center mb-3">
+                    <iconify-icon icon="lucide:search-x" width="20" height="20"></iconify-icon>
+                </span>
                 <p class="font-sans text-base font-bold text-[#1B3800]">
                     Pertanyaan tidak ditemukan
                 </p>
-                <p class="mt-1 font-body text-xs sm:text-sm text-[#333333]">
+                <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
                     Coba kata kunci lain seperti <span class="font-semibold">booking</span>, <span class="font-semibold">kursi</span>, <span class="font-semibold">reward</span>, atau hubungi kami di bawah.
                 </p>
             </div>
@@ -288,7 +337,7 @@
                 <h2 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
                     Mari ngobrol, atau mampir langsung
                 </h2>
-                <p class="mt-2 font-body text-xs sm:text-sm text-[#333333] max-w-lg leading-relaxed">
+                <p class="mt-2 font-body text-xs sm:text-sm text-slate-600 max-w-lg leading-relaxed">
                     Kami di kaki Gunung Pangrango, Bogor. Hubungi kami untuk booking grup, acara, atau sekadar tanya.
                 </p>
             </div>
@@ -296,18 +345,20 @@
             <div class="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
                 {{-- Kolom Kiri: Kartu Informasi & Peta --}}
-                <div class="reveal lg:col-span-5 rounded-3xl bg-[#F4F5F6] p-6 sm:p-7 flex flex-col justify-between">
+                <div class="reveal lg:col-span-5 rounded-3xl bg-[#F4F6EE]/85 border border-[#C3E69A]/50 p-6 sm:p-7 flex flex-col justify-between transition-shadow duration-300 hover:shadow-sm">
                     <div>
                         <h3 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                             Informasi
                         </h3>
 
-                        <ul class="mt-5 space-y-4 font-body text-xs text-[#333333]">
+                        <ul class="mt-5 space-y-4 font-body text-xs text-slate-600">
                             {{-- Alamat --}}
-                            <li class="flex items-start gap-3">
-                                <iconify-icon icon="lucide:map-pin" width="16" height="16" class="text-[#1B3800] shrink-0 mt-0.5"></iconify-icon>
+                            <li class="group flex items-start gap-3">
+                                <span class="pg-icon-pop w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-[#1B3800] flex items-center justify-center shrink-0 mt-0.5">
+                                    <iconify-icon icon="lucide:map-pin" width="15" height="15"></iconify-icon>
+                                </span>
                                 <div>
-                                    <span class="block font-bold text-[#1B3800]">Alamat</span>
+                                    <span class="block font-sans font-bold text-[#1B3800]">Alamat</span>
                                     <p class="mt-0.5 leading-relaxed">
                                         Graha Kartika Pratama Blok F2 Nomor 11 Kelurahan Bojong Baru Kecamatan Bojong Gede Kabupaten Bogor Jawa Barat
                                     </p>
@@ -315,35 +366,61 @@
                             </li>
 
                             {{-- Telepon --}}
-                            <li class="flex items-start gap-3">
-                                <iconify-icon icon="lucide:phone" width="16" height="16" class="text-[#6da813] shrink-0 mt-0.5"></iconify-icon>
-                                <div>
-                                    <span class="block font-bold text-[#1B3800]">Telepon</span>
-                                    <a href="tel:089518829438" class="mt-0.5 inline-block hover:text-[#1B3800] hover:underline">
-                                        0895-1882-9438
-                                    </a>
+                            <li class="group flex items-start gap-3">
+                                <span class="pg-icon-pop w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-[#1B3800] flex items-center justify-center shrink-0 mt-0.5">
+                                    <iconify-icon icon="lucide:phone" width="15" height="15"></iconify-icon>
+                                </span>
+                                <div class="flex-1 min-w-0">
+                                    <span class="block font-sans font-bold text-[#1B3800]">Telepon</span>
+                                    <div class="mt-0.5 flex items-center justify-between gap-2">
+                                        <a href="tel:089518829438" class="hover:text-[#1B3800] hover:underline">
+                                            0895-1882-9438
+                                        </a>
+                                        <button
+                                            type="button"
+                                            @click="copyText('phone', '0895-1882-9438')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 hover:border-[#94DD22] text-[10px] font-bold text-[#1B3800] cursor-pointer transition-colors"
+                                        >
+                                            <iconify-icon :icon="copiedField === 'phone' ? 'lucide:check' : 'lucide:copy'" width="11" height="11"></iconify-icon>
+                                            <span x-text="copiedField === 'phone' ? 'Tersalin' : 'Salin'"></span>
+                                        </button>
+                                    </div>
                                 </div>
                             </li>
 
                             {{-- Email --}}
-                            <li class="flex items-start gap-3">
-                                <iconify-icon icon="lucide:mail" width="16" height="16" class="text-[#94DD22] shrink-0 mt-0.5"></iconify-icon>
-                                <div>
-                                    <span class="block font-bold text-[#1B3800]">Email</span>
-                                    <a href="mailto:PangrangoSpace@gmail.com" class="mt-0.5 inline-block underline hover:text-[#1B3800]">
-                                        PangrangoSpace@gmail.com
-                                    </a>
+                            <li class="group flex items-start gap-3">
+                                <span class="pg-icon-pop w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-[#1B3800] flex items-center justify-center shrink-0 mt-0.5">
+                                    <iconify-icon icon="lucide:mail" width="15" height="15"></iconify-icon>
+                                </span>
+                                <div class="flex-1 min-w-0">
+                                    <span class="block font-sans font-bold text-[#1B3800]">Email</span>
+                                    <div class="mt-0.5 flex items-center justify-between gap-2">
+                                        <a href="mailto:PangrangoSpace@gmail.com" class="underline hover:text-[#1B3800] truncate">
+                                            PangrangoSpace@gmail.com
+                                        </a>
+                                        <button
+                                            type="button"
+                                            @click="copyText('email', 'PangrangoSpace@gmail.com')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 hover:border-[#94DD22] text-[10px] font-bold text-[#1B3800] shrink-0 cursor-pointer transition-colors"
+                                        >
+                                            <iconify-icon :icon="copiedField === 'email' ? 'lucide:check' : 'lucide:copy'" width="11" height="11"></iconify-icon>
+                                            <span x-text="copiedField === 'email' ? 'Tersalin' : 'Salin'"></span>
+                                        </button>
+                                    </div>
                                 </div>
                             </li>
 
                             {{-- Jam Operasional --}}
-                            <li class="flex items-start gap-3">
-                                <iconify-icon icon="lucide:clock" width="16" height="16" class="text-[#1B3800] shrink-0 mt-0.5"></iconify-icon>
+                            <li class="group flex items-start gap-3">
+                                <span class="pg-icon-pop w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-[#1B3800] flex items-center justify-center shrink-0 mt-0.5">
+                                    <iconify-icon icon="lucide:clock" width="15" height="15"></iconify-icon>
+                                </span>
                                 <div class="w-full">
-                                    <span class="block font-bold text-[#1B3800]">Jam Operasional</span>
-                                    <div class="mt-1 flex items-center justify-between text-xs">
-                                        <span>Senin - Minggu</span>
-                                        <span class="font-semibold text-[#1B3800]">08.00 - 21.00</span>
+                                    <span class="block font-sans font-bold text-[#1B3800]">Jam Operasional</span>
+                                    <div class="mt-0.5 flex items-center justify-between text-xs">
+                                        <span>Senin – Minggu</span>
+                                        <span class="font-semibold text-[#1B3800]">08.00 – 21.00 WIB</span>
                                     </div>
                                 </div>
                             </li>
@@ -363,7 +440,7 @@
                 </div>
 
                 {{-- Kolom Kanan: Kartu Form Kirim Pesan --}}
-                <div class="reveal lg:col-span-7 rounded-3xl bg-[#F4F5F6] p-6 sm:p-7 flex flex-col justify-between" data-delay="100">
+                <div class="reveal lg:col-span-7 rounded-3xl bg-[#F4F6EE]/85 border border-[#C3E69A]/50 p-6 sm:p-7 flex flex-col justify-between transition-shadow duration-300 hover:shadow-sm" data-delay="80">
                     <div>
                         <h3 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                             Kirim pesan
@@ -384,7 +461,7 @@
                                         type="text"
                                         required
                                         placeholder="Nama Lengkap"
-                                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                     >
                                 </div>
 
@@ -399,7 +476,7 @@
                                         type="email"
                                         required
                                         placeholder="emailanda@gmail.com"
-                                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                     >
                                 </div>
                             </div>
@@ -415,7 +492,7 @@
                                     type="text"
                                     required
                                     placeholder="Misal : Booking event space"
-                                    class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25"
+                                    class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                 >
                             </div>
 
@@ -430,17 +507,17 @@
                                     rows="5"
                                     required
                                     placeholder="Ceritakan kebutuhanmu...."
-                                    class="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 resize-none"
+                                    class="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 resize-none transition-all"
                                 ></textarea>
                             </div>
 
                             {{-- Tombol Submit --}}
                             <button
                                 type="submit"
-                                class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
+                                class="group w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all duration-200 active:scale-[0.98] cursor-pointer"
                             >
                                 <span>Kirim pesan</span>
-                                <iconify-icon icon="lucide:send" width="16" height="16"></iconify-icon>
+                                <iconify-icon icon="lucide:send" width="16" height="16" class="transition-transform duration-250 group-hover:translate-x-1 group-hover:-translate-y-0.5"></iconify-icon>
                             </button>
 
                             {{-- Notifikasi Sukses Sementara (Frontend Preview) --}}
@@ -448,9 +525,10 @@
                                 x-cloak
                                 x-show="contactSent"
                                 x-transition
-                                class="p-3.5 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]"
+                                class="p-3.5 rounded-xl border border-[#C3E69A] bg-white text-xs font-body font-semibold text-[#1B3800] flex items-center gap-2"
                             >
-                                Terima kasih! Pesan Anda telah dicatat dan tim Pangrango Space akan segera menghubungi Anda.
+                                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#1B3800] shrink-0"></iconify-icon>
+                                <span>Terima kasih! Pesan Anda telah dicatat dan tim Pangrango Space akan segera menghubungi Anda.</span>
                             </div>
                         </form>
                     </div>

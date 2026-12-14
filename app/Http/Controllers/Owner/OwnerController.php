@@ -444,6 +444,7 @@ class OwnerController extends Controller
     private function pendingApprovalsCount(): int
     {
         return (int) PermintaanPersetujuan::query()
+            ->where('jenis_aksi', '!=', 'refund')
             ->where('status_persetujuan', 'menunggu')
             ->count();
     }

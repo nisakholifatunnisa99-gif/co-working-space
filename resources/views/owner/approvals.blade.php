@@ -12,87 +12,28 @@
 @section('content')
     <script type="application/json" id="owner-approvals-config">@json($approvalsConfig)</script>
 
-    <div
-        x-data="{
-            search: '',
-            statusFilter: 'all',
-            typeFilter: 'all',
-            dateFilter: '',
-            page: 1,
-            perPage: 10,
-            approvals: [],
-            rejectModal: null,
-            rejectReason: '',
-            toast: '',
-            init() {
-                const el = document.getElementById('owner-approvals-config');
-                if (el) {
-                    const cfg = JSON.parse(el.textContent || '{}');
-                    this.approvals = Array.isArray(cfg.approvals) ? cfg.approvals : [];
-                }
-            },
-            get pendingCount() {
-                return this.approvals.filter((a) => a.status === 'Pending').length;
-            },
-            get filtered() {
-                const q = this.search.trim().toLowerCase();
-                return this.approvals.filter((a) =>
-                    (this.statusFilter === 'all' || a.status === this.statusFilter) &&
-                    (this.typeFilter === 'all' || a.data_type === this.typeFilter) &&
-                    (!this.dateFilter || a.date === this.dateFilter) &&
-                    (!q || `${a.code} ${a.title} ${a.requester} ${a.data_type}`.toLowerCase().includes(q))
-                );
-            },
-            get totalPages() {
-                return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
-            },
-            get paginated() {
-                const start = (this.page - 1) * this.perPage;
-                return this.filtered.slice(start, start + this.perPage);
-            },
-            get rangeLabel() {
-                if (this.filtered.length === 0) return 'Menampilkan 0 dari 0 data';
-                const start = (this.page - 1) * this.perPage + 1;
-                const end = Math.min(this.filtered.length, start + this.perPage - 1);
-                return `Menampilkan ${start}–${end} dari ${this.filtered.length} data`;
-            },
-            approveItem(code) {
-                const target = this.approvals.find((a) => a.code === code);
-                if (target) {
-                    target.status = 'Disetujui';
-                    this.showToast(`Pengajuan ${code} disetujui`);
-                }
-            },
-            openReject(item) {
-                this.rejectModal = item;
-                this.rejectReason = '';
-            },
-            confirmReject() {
-                if (!this.rejectModal || !this.rejectReason.trim()) return;
-                const target = this.approvals.find((a) => a.code === this.rejectModal.code);
-                if (target) {
-                    target.status = 'Ditolak';
-                    target.reject_note = this.rejectReason.trim();
-                    this.showToast(`Pengajuan ${target.code} ditolak`);
-                }
-                this.rejectModal = null;
-                this.rejectReason = '';
-            },
-            showToast(msg) {
-                this.toast = msg;
-                setTimeout(() => { this.toast = ''; }, 3000);
-            }
-        }"
-        @keydown.escape.window="rejectModal = null"
-        class="space-y-6"
-    >
+    <div x-data="ownerApprovals()" @keydown.escape.window="closeModals()" class="space-y-6">
+
+        {{-- Flash Messages --}}
+        @if (session('success'))
+            <div class="rounded-2xl border border-[#C3E69A] bg-lime-50 px-4 py-3 text-xs font-body font-semibold text-[#1B3800] flex items-center gap-2">
+                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-emerald-700 shrink-0"></iconify-icon>
+                <span>{{ session('success') }}</span>
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-body font-semibold text-red-700">
+                {{ $errors->first() }}
+            </div>
+        @endif
 
         {{-- Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Persetujuan Perubahan Data Admin</h1>
                 <p class="mt-0.5 font-body text-xs text-slate-500">
-                    Tinjau perbandingan field pengajuan Admin dari database sebelum menyetujui atau menolak.
+                    Tinjau perbandingan field sebelum menyetujui atau menolak pengajuan Admin. Penolakan wajib disertai alasan.
                 </p>
             </div>
 
@@ -133,6 +74,7 @@
                     <option value="Menu">Menu</option>
                     <option value="Paket">Paket</option>
                     <option value="Fasilitas">Fasilitas</option>
+                    <option value="Akun">Akun</option>
                 </select>
             </div>
 
@@ -166,6 +108,11 @@
                             </p>
                             <h2 class="mt-1.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]" x-text="item.title"></h2>
                             <p class="mt-1 font-body text-xs text-slate-600" x-text="`Alasan Admin: ${item.reason}`"></p>
+                            <p
+                                x-show="item.status !== 'Pending' && item.reviewer"
+                                class="mt-1 font-body text-[11px] text-slate-500"
+                                x-text="`Diputuskan oleh ${item.reviewer}${item.decided_at ? ' · ' + item.decided_at : ''}`"
+                            ></p>
                         </div>
 
                         <span
@@ -202,15 +149,21 @@
                     </div>
 
                     {{-- Catatan Penolakan (Jika Ditolak) --}}
-                    <div x-show="item.status === 'Ditolak' && item.reject_note" class="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 font-body text-xs text-red-700">
+                    <div x-show="item.status === 'Ditolak' && (item.reject_note || item.decision_note)" class="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 font-body text-xs text-red-700">
                         <span class="font-bold">Alasan Penolakan Owner:</span>
-                        <span x-text="item.reject_note"></span>
+                        <span x-text="item.reject_note || item.decision_note"></span>
+                    </div>
+
+                    {{-- Catatan Persetujuan Opsional (Jika Disetujui dan Ada Catatan) --}}
+                    <div x-show="item.status === 'Disetujui' && item.decision_note" class="rounded-xl bg-lime-50 border border-[#C3E69A] px-4 py-2.5 font-body text-xs text-[#1B3800]">
+                        <span class="font-bold">Catatan Owner:</span>
+                        <span x-text="item.decision_note"></span>
                     </div>
 
                     {{-- Tombol Aksi --}}
                     <div x-show="item.status === 'Pending'" class="flex flex-wrap items-center gap-2.5 pt-1">
                         <button
-                            @click="approveItem(item.code)"
+                            @click="openApprove(item)"
                             type="button"
                             class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
                         >
@@ -228,8 +181,7 @@
             </template>
 
             <div x-cloak x-show="paginated.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/50 p-10 text-center font-body text-xs text-slate-500">
-                <span x-show="approvals.length === 0">Belum ada pengajuan perubahan data di database.</span>
-                <span x-show="approvals.length > 0">Tidak ada pengajuan perubahan yang cocok dengan filter.</span>
+                <span x-text="approvals.length === 0 ? 'Belum ada pengajuan perubahan di database.' : 'Tidak ada pengajuan perubahan yang cocok dengan filter.'"></span>
             </div>
         </div>
 
@@ -245,18 +197,66 @@
             </div>
         </div>
 
+        {{-- Modal Konfirmasi Setujui Perubahan --}}
+        <template x-teleport="body">
+            <div x-cloak x-show="approveModal !== null" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+                <div x-show="approveModal !== null" x-transition.scale.95.duration.220ms @click.outside="closeModals()" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Setujui &amp; Terapkan Perubahan?</h3>
+                        <button @click="closeModals()" :disabled="submitting" type="button" class="text-slate-400 hover:text-slate-700 disabled:opacity-50 cursor-pointer">
+                            <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
+                        </button>
+                    </div>
+
+                    <p class="font-body text-xs text-slate-600" x-text="approveModal ? `Pengajuan ${approveModal.code}: ${approveModal.title}` : ''"></p>
+                    <p class="rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 px-3.5 py-2.5 font-body text-[11px] text-[#1B3800]">
+                        Data akan langsung diterapkan ke database dan (untuk ruangan/menu/paket baru) otomatis diaktifkan agar tampil di katalog pelanggan.
+                    </p>
+
+                    <div x-show="modalError !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700" x-text="modalError"></div>
+
+                    <form @submit.prevent="confirmApprove()" class="space-y-4">
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                                Catatan Owner <span class="font-normal text-slate-400">(opsional)</span>
+                            </label>
+                            <textarea
+                                x-model="approveNote"
+                                maxlength="255"
+                                rows="2"
+                                placeholder="Contoh: Disetujui, silakan promosikan mulai minggu ini..."
+                                class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            ></textarea>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2">
+                            <button @click="closeModals()" :disabled="submitting" type="button" class="px-4 py-2 rounded-full border border-slate-200 font-sans text-xs font-bold text-[#1B3800] disabled:opacity-50 cursor-pointer">Batal</button>
+                            <button
+                                type="submit"
+                                :disabled="submitting"
+                                class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] font-sans text-xs font-extrabold text-[#1B3800] disabled:opacity-60 cursor-pointer"
+                                x-text="submitting ? 'Memproses...' : 'Ya, Setujui & Terapkan'"
+                            ></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
         {{-- Modal Alasan Penolakan --}}
         <template x-teleport="body">
             <div x-cloak x-show="rejectModal !== null" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-                <div x-show="rejectModal !== null" x-transition.scale.95.duration.220ms @click.outside="rejectModal = null" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-4">
+                <div x-show="rejectModal !== null" x-transition.scale.95.duration.220ms @click.outside="closeModals()" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl space-y-4">
                     <div class="flex items-center justify-between">
                         <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Tolak Pengajuan Perubahan</h3>
-                        <button @click="rejectModal = null" type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer">
+                        <button @click="closeModals()" :disabled="submitting" type="button" class="text-slate-400 hover:text-slate-700 disabled:opacity-50 cursor-pointer">
                             <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
                         </button>
                     </div>
 
                     <p class="font-body text-xs text-slate-600" x-text="rejectModal ? `Pengajuan ${rejectModal.code}: ${rejectModal.title}` : ''"></p>
+
+                    <div x-show="modalError !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700" x-text="modalError"></div>
 
                     <form @submit.prevent="confirmReject()" class="space-y-4">
                         <div>
@@ -264,15 +264,23 @@
                             <textarea
                                 x-model="rejectReason"
                                 required
+                                minlength="3"
+                                maxlength="255"
                                 rows="3"
                                 placeholder="Tuliskan alasan penolakan untuk Admin..."
                                 class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-red-400"
                             ></textarea>
+                            <p class="mt-1 font-body text-[11px] text-slate-400">Minimal 3 karakter, maksimal 255 karakter. Alasan akan tampil di Riwayat Pengajuan Admin.</p>
                         </div>
 
                         <div class="flex items-center justify-end gap-2">
-                            <button @click="rejectModal = null" type="button" class="px-4 py-2 rounded-full border border-slate-200 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
-                            <button type="submit" class="px-5 py-2 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-extrabold text-white cursor-pointer">Konfirmasi Tolak</button>
+                            <button @click="closeModals()" :disabled="submitting" type="button" class="px-4 py-2 rounded-full border border-slate-200 font-sans text-xs font-bold text-[#1B3800] disabled:opacity-50 cursor-pointer">Batal</button>
+                            <button
+                                type="submit"
+                                :disabled="submitting"
+                                class="px-5 py-2 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer"
+                                x-text="submitting ? 'Memproses...' : 'Konfirmasi Tolak'"
+                            ></button>
                         </div>
                     </form>
                 </div>
@@ -280,16 +288,192 @@
         </template>
 
         {{-- Toast Notifikasi --}}
-        <template x-teleport="body">
-            <div
-                x-cloak
-                x-show="toast !== ''"
-                x-transition
-                class="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-2xl bg-[#1B3800] text-white font-sans text-xs font-bold shadow-lg flex items-center gap-2"
-            >
-                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
-                <span x-text="toast"></span>
-            </div>
-        </template>
+        <div
+            x-cloak
+            x-show="toast !== ''"
+            x-transition
+            class="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-2xl bg-[#1B3800] text-white font-sans text-xs font-bold shadow-lg flex items-center gap-2"
+        >
+            <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
+            <span x-text="toast"></span>
+        </div>
     </div>
+
+    <script>
+        function ownerApprovals() {
+            return {
+                search: '',
+                statusFilter: 'all',
+                typeFilter: 'all',
+                dateFilter: '',
+                page: 1,
+                perPage: 10,
+                approvals: [],
+                approveModal: null,
+                approveNote: '',
+                rejectModal: null,
+                rejectReason: '',
+                submitting: false,
+                modalError: '',
+                toast: '',
+                init() {
+                    const el = document.getElementById('owner-approvals-config');
+                    if (el) {
+                        const cfg = JSON.parse(el.textContent || '{}');
+                        this.approvals = Array.isArray(cfg.approvals) ? cfg.approvals : [];
+                    }
+                },
+                get pendingCount() {
+                    return this.approvals.filter((a) => a.status === 'Pending').length;
+                },
+                get filtered() {
+                    const q = this.search.trim().toLowerCase();
+                    return this.approvals.filter((a) =>
+                        (this.statusFilter === 'all' || a.status === this.statusFilter) &&
+                        (this.typeFilter === 'all' || a.data_type === this.typeFilter) &&
+                        (!this.dateFilter || a.date === this.dateFilter) &&
+                        (!q || `${a.code} ${a.title} ${a.requester} ${a.data_type} ${a.reason}`.toLowerCase().includes(q))
+                    );
+                },
+                get totalPages() {
+                    return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
+                },
+                get paginated() {
+                    const start = (this.page - 1) * this.perPage;
+                    return this.filtered.slice(start, start + this.perPage);
+                },
+                get rangeLabel() {
+                    if (this.filtered.length === 0) return 'Menampilkan 0 dari 0 data';
+                    const start = (this.page - 1) * this.perPage + 1;
+                    const end = Math.min(this.filtered.length, start + this.perPage - 1);
+                    return `Menampilkan ${start}–${end} dari ${this.filtered.length} data`;
+                },
+                openApprove(item) {
+                    this.modalError = '';
+                    this.approveNote = '';
+                    this.approveModal = item;
+                },
+                openReject(item) {
+                    this.modalError = '';
+                    this.rejectReason = '';
+                    this.rejectModal = item;
+                },
+                closeModals() {
+                    if (this.submitting) return;
+                    this.approveModal = null;
+                    this.approveNote = '';
+                    this.rejectModal = null;
+                    this.rejectReason = '';
+                    this.modalError = '';
+                },
+                syncSidebarBadge(count) {
+                    const numeric = Number(count) || 0;
+                    document.querySelectorAll('[data-pending-approval-badge]').forEach((badge) => {
+                        if (numeric > 0) {
+                            badge.textContent = String(numeric);
+                            badge.classList.remove('hidden');
+                            badge.classList.add('inline-flex');
+                        } else {
+                            badge.textContent = '';
+                            badge.classList.remove('inline-flex');
+                            badge.classList.add('hidden');
+                        }
+                    });
+                },
+                replaceApproval(updated) {
+                    if (!updated || !updated.code) return;
+                    const idx = this.approvals.findIndex((a) => a.code === updated.code);
+                    if (idx !== -1) {
+                        this.approvals.splice(idx, 1, updated);
+                    }
+                },
+                async confirmApprove() {
+                    if (!this.approveModal || this.submitting) return;
+                    this.submitting = true;
+                    this.modalError = '';
+
+                    try {
+                        const res = await fetch(this.approveModal.approve_url, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                            },
+                            body: JSON.stringify({
+                                catatan_keputusan: this.approveNote.trim()
+                            })
+                        });
+
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.ok) {
+                            const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                            this.modalError = firstErr || data.message || 'Gagal menyetujui pengajuan perubahan.';
+                            return;
+                        }
+
+                        this.replaceApproval(data.approval);
+                        this.syncSidebarBadge(data.pending_count ?? this.pendingCount);
+                        const msg = data.message || `Pengajuan ${this.approveModal.code} disetujui dan diterapkan.`;
+                        this.approveModal = null;
+                        this.approveNote = '';
+                        this.modalError = '';
+                        this.showToast(msg);
+                    } catch (e) {
+                        this.modalError = 'Terjadi kesalahan jaringan saat menyetujui pengajuan.';
+                    } finally {
+                        this.submitting = false;
+                    }
+                },
+                async confirmReject() {
+                    if (!this.rejectModal || this.submitting) return;
+                    const trimmed = this.rejectReason.trim();
+                    if (trimmed.length < 3) {
+                        this.modalError = 'Alasan penolakan minimal 3 karakter.';
+                        return;
+                    }
+
+                    this.submitting = true;
+                    this.modalError = '';
+
+                    try {
+                        const res = await fetch(this.rejectModal.reject_url, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                            },
+                            body: JSON.stringify({
+                                alasan_penolakan: trimmed
+                            })
+                        });
+
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.ok) {
+                            const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                            this.modalError = firstErr || data.message || 'Gagal menolak pengajuan perubahan.';
+                            return;
+                        }
+
+                        this.replaceApproval(data.approval);
+                        this.syncSidebarBadge(data.pending_count ?? this.pendingCount);
+                        const msg = data.message || `Pengajuan ${this.rejectModal.code} ditolak.`;
+                        this.rejectModal = null;
+                        this.rejectReason = '';
+                        this.modalError = '';
+                        this.showToast(msg);
+                    } catch (e) {
+                        this.modalError = 'Terjadi kesalahan jaringan saat menolak pengajuan.';
+                    } finally {
+                        this.submitting = false;
+                    }
+                },
+                showToast(msg) {
+                    this.toast = msg;
+                    setTimeout(() => { this.toast = ''; }, 3500);
+                },
+            };
+        }
+    </script>
 @endsection

@@ -314,6 +314,34 @@
         border-color: #94DD22 !important;
     }
 
+    /* Harmonious Dark-Forest Surface Cards (e.g. Home #coworking section on #1B3800) */
+    .pg-dark-surface-card:hover {
+        box-shadow: 0 30px 56px -14px rgba(5, 14, 1, 0.85),
+                    0 10px 24px -8px rgba(13, 35, 6, 0.6),
+                    0 0 0 1px rgba(215, 245, 158, 0.45) !important;
+        border-color: rgba(215, 245, 158, 0.45) !important;
+    }
+
+    .pg-dark-surface-card::before {
+        background: radial-gradient(
+            360px circle at var(--mx, 50%) var(--my, 50%),
+            rgba(255, 255, 255, 0.16),
+            rgba(244, 246, 238, 0.06) 44%,
+            transparent 65%
+        ) !important;
+    }
+
+    .pg-dark-surface-card .pg-media-frame::after,
+    .pg-dark-surface-card > div > div:has(> img)::after,
+    .pg-dark-surface-card > div > div > div:has(> img)::after {
+        background: linear-gradient(
+            115deg,
+            rgba(255, 255, 255, 0) 15%,
+            rgba(255, 255, 255, 0.24) 50%,
+            rgba(255, 255, 255, 0) 85%
+        ) !important;
+    }
+
     .pg-media-card::before {
         background: radial-gradient(
             360px circle at var(--mx, 50%) var(--my, 50%),

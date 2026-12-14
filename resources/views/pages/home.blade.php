@@ -309,57 +309,60 @@
     </section>
 
     {{-- ================= SECTION 4: RUANG COWORKING ================= --}}
-    <section id="coworking" class="bg-[#1A3C0E] py-16 sm:py-20 text-white">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="coworking" class="relative overflow-hidden bg-gradient-to-b from-[#1B3800] via-[#1F3F06] to-[#162E00] py-16 sm:py-20 text-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div class="reveal">
-                    <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#94E214]">
+                    <div class="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#D7F59E]">
                         <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
                         <span>RUANG COWORKING</span>
                     </div>
-                    <h2 class="mt-2 text-2xl sm:text-4xl font-extrabold text-white">
+                    <h2 class="mt-2 text-2xl sm:text-4xl font-extrabold text-[#F8FAF4]">
                         Pilih Ruang yang Tepat untuk Setiap Ide.
                     </h2>
                 </div>
 
                 <a
                     href="{{ url('/coworking') }}"
-                    class="inline-flex items-center gap-2 self-start md:self-auto px-6 py-2.5 rounded-full bg-white text-[#1A3C0E] font-bold text-sm shadow hover:bg-lime-50 transition-all hover:scale-105"
+                    class="inline-flex items-center gap-2 self-start md:self-auto px-6 py-2.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-bold text-sm shadow-md hover:bg-[#D7F59E] transition-all hover:scale-105"
                 >
                     Lihat Semua Ruang
                     <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
                 </a>
             </div>
 
-            <div class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-7">
+            <div class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
                 @foreach ($spaces as $idx => $space)
                     <article
-                        class="reveal bg-white text-slate-900 rounded-3xl overflow-hidden shadow-lg hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                        class="reveal pg-dark-surface-card bg-[#F4F6EE] text-[#1B3800] rounded-3xl overflow-hidden border border-[#C3E69A]/25 shadow-[0_20px_42px_-14px_rgba(7,18,2,0.72),0_4px_12px_-4px_rgba(7,18,2,0.45)] hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
                         data-delay="{{ $idx * 100 }}"
                     >
                         <div>
-                            <div class="h-52 overflow-hidden">
-                                <img
-                                    src="{{ $space->image }}"
-                                    alt="{{ $space->name }}"
-                                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                >
+                            <div class="p-2.5 pb-0">
+                                <div class="relative h-52 rounded-2xl overflow-hidden bg-[#183103] ring-1 ring-[#1B3800]/10">
+                                    <img
+                                        src="{{ $space->image }}"
+                                        alt="{{ $space->name }}"
+                                        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                    >
+                                    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B3800]/18 via-transparent to-transparent"></div>
+                                </div>
                             </div>
                             <div class="p-5 pb-3">
-                                <h3 class="text-lg font-bold text-slate-900">{{ $space->name }}</h3>
-                                <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">{{ $space->description }}</p>
+                                <h3 class="text-lg font-extrabold text-[#1B3800]">{{ $space->name }}</h3>
+                                <p class="mt-2 text-xs sm:text-sm text-[#4A5544] leading-relaxed">{{ $space->description }}</p>
                             </div>
                         </div>
 
                         <div class="px-5 pb-5 pt-2 flex justify-end">
-    <a
-        href="{{ route('coworking.show', $space->id) }}"
-        class="inline-flex items-center gap-1.5 text-sm font-bold text-[#1A3C0E] hover:text-[#5b8e09] transition-colors group/btn"
-    >
-        Lihat Harga
-        <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover/btn:translate-x-1 transition-transform"></iconify-icon>
-    </a>
-</div>
+                            <a
+                                href="{{ route('coworking.show', $space->id) }}"
+                                class="inline-flex items-center gap-1.5 text-sm font-bold text-[#1B3800] hover:text-[#4d7c0f] transition-colors group/btn"
+                            >
+                                Lihat Harga
+                                <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover/btn:translate-x-1 transition-transform"></iconify-icon>
+                            </a>
+                        </div>
                     </article>
                 @endforeach
             </div>
