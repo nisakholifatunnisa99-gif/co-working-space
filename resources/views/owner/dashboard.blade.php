@@ -1,30 +1,26 @@
 @extends('layouts.owner')
 
 @php
-    $owner = $owner ?? (object) ['name' => 'Hendra Kusuma'];
-    $periodText = $periodText ?? 'Periode Desember 2026 · Pangrango Space Coworking & Coffee House';
+    $owner = $owner ?? (object) ['name' => auth()->user()?->nama ?? 'Owner'];
+    $periodText = $periodText ?? ('Periode ' . \Carbon\Carbon::now()->locale('id')->translatedFormat('F Y') . ' · Pangrango Space Coworking & Coffee House');
 
     $summary = $summary ?? [
-        'total_rooms'        => 12,
-        'room_breakdown'     => '4 Private · 8 Shared',
-        'total_revenue'      => 142650000,
-        'revenue_growth'     => '+18%',
-        'total_transactions' => 1284,
-        'total_refund'       => 2150000,
-        'refund_count'       => 9,
-        'pending_approvals'  => 2,
+        'total_rooms'        => 0,
+        'room_breakdown'     => '0 Private · 0 Shared',
+        'total_revenue'      => 0,
+        'revenue_growth'     => '0%',
+        'total_transactions' => 0,
+        'total_refund'       => 0,
+        'refund_count'       => 0,
+        'pending_approvals'  => 0,
     ];
 
-    $monthlyRevenue = $monthlyRevenue ?? [
-        ['month' => 'Jul', 'label' => 'Rp98 jt',    'amount' => 98000000,  'tone' => 'light'],
-        ['month' => 'Agu', 'label' => 'Rp108 jt',   'amount' => 108000000, 'tone' => 'light'],
-        ['month' => 'Sep', 'label' => 'Rp114 jt',   'amount' => 114000000, 'tone' => 'light'],
-        ['month' => 'Okt', 'label' => 'Rp121 jt',   'amount' => 121000000, 'tone' => 'dark'],
-        ['month' => 'Nov', 'label' => 'Rp136 jt',   'amount' => 136000000, 'tone' => 'dark'],
-        ['month' => 'Des', 'label' => 'Rp142,6 jt', 'amount' => 142650000, 'tone' => 'lime'],
-    ];
+    $monthlyRevenue = $monthlyRevenue ?? [];
+    $chartRangeShort = $chartRangeShort ?? '6 Bulan Terakhir';
+    $chartRangeLong = $chartRangeLong ?? '6 bulan terakhir';
 
-    $maxRevenue = max(1, ...array_column($monthlyRevenue, 'amount'));
+    $amounts = array_column($monthlyRevenue, 'amount');
+    $maxRevenue = ! empty($amounts) ? max($amounts) : 0;
 @endphp
 
 @section('title', 'Beranda Owner — Pangrango Space')
@@ -59,6 +55,7 @@
 
             <a
                 href="{{ route('owner.approvals') }}"
+                wire:navigate
                 class="self-start lg:self-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0"
             >
                 Lihat Persetujuan ({{ $summary['pending_approvals'] }})
@@ -129,10 +126,10 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Grafik Pendapatan 6 Bulan Terakhir</h2>
-                    <p class="mt-0.5 font-body text-xs text-slate-500">Akumulasi pendapatan booking ruangan dan menu F&amp;B (Juli – Desember 2026)</p>
+                    <p class="mt-0.5 font-body text-xs text-slate-500">Akumulasi pendapatan booking ruangan dan menu F&amp;B ({{ $chartRangeLong }})</p>
                 </div>
                 <span class="self-start sm:self-auto px-3.5 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-mono text-[11px] font-bold">
-                    Jul – Des 2026
+                    {{ $chartRangeShort }}
                 </span>
             </div>
 
@@ -140,20 +137,25 @@
                 <div class="grid grid-cols-6 gap-3 sm:gap-6 items-end h-56 border-b border-slate-200 px-2 sm:px-6">
                     @foreach ($monthlyRevenue as $idx => $bar)
                         @php
-                            $heightPct = max(22, (int) round(($bar['amount'] / $maxRevenue) * 100));
-                            $barClass = match ($bar['tone']) {
-                                'dark'  => 'bg-[#1B3800]',
-                                'lime'  => 'bg-[#94DD22]',
-                                default => 'bg-[#D1F59E]',
-                            };
+                            $barAmount = (int) ($bar['amount'] ?? 0);
+                            $heightPct = ($maxRevenue > 0 && $barAmount > 0)
+                                ? max(16, (int) round(($barAmount / $maxRevenue) * 100))
+                                : 6;
+                            $barClass = $barAmount <= 0
+                                ? 'bg-slate-200'
+                                : match ($bar['tone'] ?? 'light') {
+                                    'dark'  => 'bg-[#1B3800]',
+                                    'lime'  => 'bg-[#94DD22]',
+                                    default => 'bg-[#D1F59E]',
+                                };
                         @endphp
                         <div class="flex flex-col items-center justify-end h-full group">
-                            <span class="mb-2 font-mono text-[10px] sm:text-xs font-semibold text-slate-500 group-hover:text-[#1B3800] group-hover:-translate-y-0.5 transition-all">
+                            <span class="mb-2 font-mono text-[10px] sm:text-xs font-semibold text-slate-500 group-hover:text-[#1B3800] group-hover:-translate-y-0.5 transition-all whitespace-nowrap">
                                 {{ $bar['label'] }}
                             </span>
                             <div
                                 style="height: {{ $heightPct }}%; animation-delay: {{ 150 + ($idx * 85) }}ms;"
-                                title="{{ $bar['month'] }}: Rp{{ number_format((int) $bar['amount'], 0, ',', '.') }}"
+                                title="{{ $bar['month'] }}: Rp{{ number_format($barAmount, 0, ',', '.') }}"
                                 class="pg-bar-rise w-10 sm:w-14 rounded-t-xl {{ $barClass }} transition-all duration-300 group-hover:brightness-95 group-hover:scale-x-105"
                             ></div>
                         </div>

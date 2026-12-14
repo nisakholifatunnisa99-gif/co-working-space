@@ -18,9 +18,12 @@ use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
+use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
+use App\Http\Controllers\Kasir\KasirController;
 use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
 use App\Http\Controllers\Owner\FinancialReportController as OwnerFinancialReportController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
+use App\Http\Controllers\Owner\OwnerController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -162,10 +165,10 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
 
 // ================= ROUTE DASHBOARD KASIR =================
 Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
-    Route::get('/', fn () => view('kasir.dashboard'))->name('dashboard');
-    Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
-    Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
-    Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
+    Route::get('/', [KasirDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/transaksi-menu', [KasirController::class, 'menu'])->name('menu');
+    Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->name('transactions');
+    Route::get('/perubahan-status', [KasirController::class, 'status'])->name('status');
 });
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
@@ -183,11 +186,11 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
 
 // ================= ROUTE DASHBOARD OWNER =================
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'role:owner'])->group(function () {
-    Route::get('/', fn () => view('owner.dashboard'))->name('dashboard');
+    Route::get('/', [OwnerController::class, 'dashboard'])->name('dashboard');
     Route::get('/persetujuan', [OwnerApprovalController::class, 'index'])->name('approvals');
     Route::patch('/persetujuan/{permintaanPersetujuan}/approve', [OwnerApprovalController::class, 'approve'])->name('approvals.approve');
     Route::patch('/persetujuan/{permintaanPersetujuan}/reject', [OwnerApprovalController::class, 'reject'])->name('approvals.reject');
-    Route::get('/audit-log', fn () => view('owner.audit'))->name('audit');
+    Route::get('/audit-log', [OwnerController::class, 'audit'])->name('audit');
     Route::get('/laporan-operasional', [OwnerOperationalReportController::class, 'index'])->name('operational');
     Route::get('/laporan-operasional/export/pdf', [OwnerOperationalReportController::class, 'exportPdf'])->name('operational.export.pdf');
     Route::get('/laporan-operasional/export/excel', [OwnerOperationalReportController::class, 'exportExcel'])->name('operational.export.excel');

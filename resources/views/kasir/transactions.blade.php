@@ -2,60 +2,61 @@
 
 @php
     $summary = $summary ?? [
-        'total_shift_transactions' => 38,
-        'fnb_revenue'              => 4280000,
-        'qris_count'               => 29,
-        'tunai_count'              => 9,
+        'total_shift_transactions' => 0,
+        'fnb_revenue'              => 0,
+        'qris_count'               => 0,
+        'tunai_count'              => 0,
     ];
 
-    $transactions = $transactions ?? [
-        [
-            'code'     => 'TRX-9045',
-            'time'     => '11:18 WIB',
-            'customer' => 'Dina Aulia',
-            'location' => 'Corner #3 (Member)',
-            'items'    => '2x Kopi Susu Gula Aren, 1x Butter Croissant',
-            'method'   => 'QRIS',
-            'total'    => 92000,
-            'status'   => 'Disiapkan',
-        ],
-        [
-            'code'     => 'TRX-9044',
-            'time'     => '10:52 WIB',
-            'customer' => 'Raka Pratama',
-            'location' => 'Room Saga · 6 tamu',
-            'items'    => '6x Paket Coffee Break + Truffle Fries',
-            'method'   => 'Transfer · Poin',
-            'total'    => 240000,
-            'status'   => 'Telah disajikan',
-        ],
-        [
-            'code'     => 'TRX-9043',
-            'time'     => '10:20 WIB',
-            'customer' => 'Walk-in Tamu',
-            'location' => 'Takeaway Bar',
-            'items'    => '1x Pangrango Pour Over, 1x Matcha Oat Latte',
-            'method'   => 'Tunai',
-            'total'    => 78000,
-            'status'   => 'Telah disajikan',
-        ],
-        [
-            'code'     => 'TRX-9042',
-            'time'     => '09:45 WIB',
-            'customer' => 'Sinta Maharani',
-            'location' => 'Corner #2 (Member)',
-            'items'    => '1x Chicken Katsu Bowl, 1x Es Americano',
-            'method'   => 'QRIS',
-            'total'    => 74000,
-            'status'   => 'Telah disajikan',
-        ],
-    ];
+    $transactions = $transactions ?? [];
 @endphp
 
 @section('title', 'Riwayat Transaksi Kasir — Pangrango Space')
 
 @section('content')
-    <div x-data="kasirTransactions()" class="space-y-6">
+    <script type="application/json" id="kasir-transactions-data">@json($transactions)</script>
+
+    <div
+        x-data="{
+            search: '',
+            page: 1,
+            perPage: 10,
+            transactions: [],
+            init() {
+                const el = document.getElementById('kasir-transactions-data');
+                if (el) {
+                    const parsed = JSON.parse(el.textContent || '[]');
+                    this.transactions = Array.isArray(parsed) ? parsed : [];
+                }
+            },
+            formatRupiah(n) {
+                return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+            },
+            statusClass(status) {
+                if (status === 'Disiapkan' || status === 'Menunggu Bayar') {
+                    return 'bg-orange-100 text-orange-700';
+                }
+                if (status === 'Dibatalkan' || status === 'Kedaluwarsa' || status === 'No Show') {
+                    return 'bg-red-100 text-red-700';
+                }
+                return 'bg-[#D7F59E] text-[#1B3800]';
+            },
+            get filtered() {
+                const q = this.search.trim().toLowerCase();
+                return this.transactions.filter((t) =>
+                    !q || `${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q)
+                );
+            },
+            get totalPages() {
+                return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
+            },
+            get paginated() {
+                const start = (this.page - 1) * this.perPage;
+                return this.filtered.slice(start, start + this.perPage);
+            }
+        }"
+        class="space-y-6"
+    >
 
         {{-- Header & Pencarian --}}
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
@@ -66,7 +67,7 @@
                         Shift Aktif
                     </span>
                 </div>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Daftar seluruh transaksi menu F&amp;B dan pembayaran walk-in pada shift hari ini</p>
+                <p class="mt-0.5 font-body text-xs text-slate-500">Daftar seluruh transaksi menu F&amp;B, ruangan, dan pembayaran yang tercatat di database</p>
             </div>
 
             <div class="relative w-full md:w-72">
@@ -86,9 +87,9 @@
         {{-- 3 Kartu Ringkasan --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Total Transaksi Shift</span>
+                <span class="font-body text-xs text-slate-500">Total Transaksi Tercatat</span>
                 <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                    {{ $summary['total_shift_transactions'] }} Transaksi
+                    {{ number_format((int) $summary['total_shift_transactions'], 0, ',', '.') }} Transaksi
                 </p>
             </div>
 
@@ -102,7 +103,7 @@
             <div class="rounded-2xl border border-slate-200 bg-white p-5">
                 <span class="font-body text-xs text-slate-500">QRIS &amp; Tunai</span>
                 <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                    {{ $summary['qris_count'] }} QRIS &middot; {{ $summary['tunai_count'] }} Tunai
+                    {{ number_format((int) $summary['qris_count'], 0, ',', '.') }} QRIS &middot; {{ number_format((int) $summary['tunai_count'], 0, ',', '.') }} Tunai
                 </p>
             </div>
         </div>
@@ -121,7 +122,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 font-body text-xs">
-                    <template x-for="row in paginated" :key="row.code">
+                    <template x-for="row in paginated" :key="row.id ?? row.code">
                         <tr class="hover:bg-slate-50/70">
                             <td class="py-4 px-5">
                                 <p class="font-mono font-bold text-[#1B3800]" x-text="row.code"></p>
@@ -136,7 +137,7 @@
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(row.total)"></td>
                             <td class="py-4 px-5">
                                 <span
-                                    :class="row.status === 'Disiapkan' ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
+                                    :class="statusClass(row.status)"
                                     class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                                     x-text="row.status"
                                 ></span>
@@ -146,7 +147,7 @@
 
                     <tr x-cloak x-show="paginated.length === 0">
                         <td colspan="6" class="py-10 px-5 text-center text-slate-400">
-                            Tidak ada transaksi yang cocok dengan pencarian Anda.
+                            Belum ada transaksi yang cocok dengan pencarian Anda.
                         </td>
                     </tr>
                 </tbody>
@@ -165,31 +166,4 @@
             </div>
         </div>
     </div>
-
-    <script>
-        function kasirTransactions() {
-            return {
-                search: '',
-                page: 1,
-                perPage: 10,
-                transactions: @js($transactions),
-                formatRupiah(n) {
-                    return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
-                },
-                get filtered() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.transactions.filter((t) =>
-                        !q || `${t.code} ${t.customer} ${t.location} ${t.items} ${t.method}`.toLowerCase().includes(q)
-                    );
-                },
-                get totalPages() {
-                    return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
-                },
-                get paginated() {
-                    const start = (this.page - 1) * this.perPage;
-                    return this.filtered.slice(start, start + this.perPage);
-                },
-            };
-        }
-    </script>
 @endsection
