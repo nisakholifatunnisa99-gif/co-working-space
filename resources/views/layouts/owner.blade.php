@@ -43,7 +43,7 @@
     @php
         $ownerName = auth()->user()->nama ?? ($owner->name ?? 'Hendra Kusuma');
         $ownerMeta = $owner->role_label ?? 'Pemilik · Bogor';
-        $pendingApprovalsBadge = $pendingApprovalsBadge ?? 2;
+        $pendingApprovalsBadge = $pendingApprovalsBadge ?? 0;
 
         $ownerMenus = [
             ['label' => 'Beranda',               'href' => route('owner.dashboard'),   'active' => request()->routeIs('owner.dashboard'),   'icon' => 'lucide:home'],

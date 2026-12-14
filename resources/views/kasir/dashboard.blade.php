@@ -2,16 +2,16 @@
 
 @php
     $kasir = $kasir ?? (object) [
-        'name'  => 'Barista Nadia',
-        'shift' => 'SHIFT PAGI · 08:00 – 16:00 WIB',
-        'date'  => 'Selasa, 1 Desember 2026',
+        'name'  => auth()->user()?->nama ?? 'Kasir',
+        'shift' => 'SHIFT AKTIF · PANGRANGO SPACE',
+        'date'  => \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y'),
     ];
 
     $summary = $summary ?? [
-        'transactions_count' => 38,
-        'shift_revenue'      => 4280000,
-        'preparing_menus'    => 2,
-        'waiting_checkin'    => 3,
+        'transactions_count' => 0,
+        'shift_revenue'      => 0,
+        'preparing_menus'    => 0,
+        'waiting_checkin'    => 0,
     ];
 @endphp
 

@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Http\Controllers\Kasir;
+
+use App\Http\Controllers\Controller;
+use App\Models\DetailTransaksiMenu;
+use App\Models\Pembayaran;
+use App\Models\Transaksi;
+use Carbon\Carbon;
+use Illuminate\View\View;
+
+class DashboardController extends Controller
+{
+    public function index(): View
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
+
+        $startOfDay = $now->copy()->startOfDay();
+        $endOfDay = $now->copy()->endOfDay();
+
+        $isMorningShift = (int) $now->format('H') < 16;
+        $shiftBanner = $isMorningShift
+            ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
+            : 'SHIFT SORE · 16:00 – 22:00 WIB';
+        $shiftLabel = $isMorningShift
+            ? 'Shift Pagi · Bogor'
+            : 'Shift Sore · Bogor';
+
+        $transactionsCount = (int) Transaksi::query()
+            ->whereBetween('tanggal_dibuat', [$startOfDay, $endOfDay])
+            ->count();
+
+        $shiftRevenue = (int) Pembayaran::query()
+            ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
+            ->where(function ($q) use ($startOfDay, $endOfDay): void {
+                $q->whereBetween('waktu_bayar', [$startOfDay, $endOfDay])
+                    ->orWhere(function ($q2) use ($startOfDay, $endOfDay): void {
+                        $q2->whereNull('waktu_bayar')
+                            ->whereBetween('tanggal_dibuat', [$startOfDay, $endOfDay]);
+                    });
+            })
+            ->sum('jumlah_dibayar');
+
+        $preparingMenus = (int) DetailTransaksiMenu::query()
+            ->whereIn('status_penyajian', ['menunggu', 'diproses'])
+            ->whereHas('transaksi', fn ($q) => $q->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'no_show']))
+            ->distinct('id_transaksi')
+            ->count('id_transaksi');
+
+        $waitingCheckin = (int) Transaksi::query()
+            ->where('subtotal_ruangan', '>', 0)
+            ->where('status_transaksi', 'terkonfirmasi')
+            ->whereDoesntHave('checkInOut', fn ($q) => $q->whereNotNull('waktu_check_in'))
+            ->count();
+
+        $user = auth()->user();
+
+        return view('kasir.dashboard', [
+            'kasir' => (object) [
+                'name'        => $user?->nama ?? 'Kasir',
+                'shift'       => $shiftBanner,
+                'shift_label' => $shiftLabel,
+                'date'        => $now->translatedFormat('l, j F Y'),
+            ],
+            'pendingStatusBadge' => $preparingMenus + $waitingCheckin,
+            'summary'            => [
+                'transactions_count' => $transactionsCount,
+                'shift_revenue'      => $shiftRevenue,
+                'preparing_menus'    => $preparingMenus,
+                'waiting_checkin'    => $waitingCheckin,
+            ],
+        ]);
+    }
+}

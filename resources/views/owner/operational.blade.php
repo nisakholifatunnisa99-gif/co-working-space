@@ -1,24 +1,93 @@
 @extends('layouts.owner')
 
 @php
-    $roomReports = $roomReports ?? [
-        ['room' => 'Private Room — Saga',        'booking' => 64,  'checkin' => 61,  'checkout' => 60,  'no_show' => 3, 'date' => '2026-12-01'],
-        ['room' => 'Private Room — Gede',        'booking' => 48,  'checkin' => 46,  'checkout' => 46,  'no_show' => 2, 'date' => '2026-12-01'],
-        ['room' => 'Dedicated Corner (8 Kursi)', 'booking' => 182, 'checkin' => 176, 'checkout' => 174, 'no_show' => 6, 'date' => '2026-12-01'],
-        ['room' => 'Hot Desk — Loft Area',       'booking' => 230, 'checkin' => 221, 'checkout' => 220, 'no_show' => 9, 'date' => '2026-12-01'],
+    $rooms = $rooms ?? [];
+    $events = $events ?? [];
+    $operationalConfig = [
+        'rooms'  => $rooms,
+        'events' => $events,
     ];
 @endphp
 
 @section('title', 'Laporan Operasional Penggunaan Ruangan — Pangrango Space')
 
 @section('content')
-    <div x-data="ownerOperationalReport()" class="space-y-6">
+    <script type="application/json" id="owner-operational-config">@json($operationalConfig)</script>
+
+    <div
+        x-data="{
+            dateStart: '',
+            dateEnd: '',
+            search: '',
+            rooms: [],
+            events: [],
+            init() {
+                const el = document.getElementById('owner-operational-config');
+                if (el) {
+                    const cfg = JSON.parse(el.textContent || '{}');
+                    this.rooms = Array.isArray(cfg.rooms) ? cfg.rooms : [];
+                    this.events = Array.isArray(cfg.events) ? cfg.events : [];
+                }
+            },
+            get aggregatedRows() {
+                const map = new Map();
+                for (const r of this.rooms) {
+                    map.set(Number(r.id), {
+                        room_id: Number(r.id),
+                        room: r.name,
+                        booking: 0,
+                        checkin: 0,
+                        checkout: 0,
+                        no_show: 0
+                    });
+                }
+                for (const ev of this.events) {
+                    if (this.dateStart && ev.date && ev.date < this.dateStart) continue;
+                    if (this.dateEnd && ev.date && ev.date > this.dateEnd) continue;
+                    const key = Number(ev.room_id);
+                    if (!map.has(key)) {
+                        map.set(key, {
+                            room_id: key,
+                            room: ev.room,
+                            booking: 0,
+                            checkin: 0,
+                            checkout: 0,
+                            no_show: 0
+                        });
+                    }
+                    const row = map.get(key);
+                    row.booking++;
+                    if (ev.is_checkin) row.checkin++;
+                    if (ev.is_checkout) row.checkout++;
+                    if (ev.is_no_show) row.no_show++;
+                }
+                return Array.from(map.values());
+            },
+            get filtered() {
+                const q = this.search.trim().toLowerCase();
+                return this.aggregatedRows.filter((r) => !q || r.room.toLowerCase().includes(q));
+            },
+            exportCsv() {
+                const dq = String.fromCharCode(34);
+                const data = [
+                    ['Ruangan', 'Total Booking', 'Check-in', 'Check-out', 'No Show'],
+                    ...this.filtered.map((r) => [r.room, r.booking, r.checkin, r.checkout, r.no_show])
+                ];
+                const blob = new Blob([data.map((r) => r.map((c) => dq + String(c).split(dq).join(dq + dq) + dq).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'laporan-operasional-ruangan.csv';
+                a.click();
+            }
+        }"
+        class="space-y-6"
+    >
 
         {{-- Header & Tombol Ekspor --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Laporan Operasional Penggunaan Ruangan</h1>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Rekap total booking, check-in, check-out, dan no show per ruangan</p>
+                <p class="mt-0.5 font-body text-xs text-slate-500">Rekap total booking, check-in, check-out, dan no show per ruangan dari database</p>
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
@@ -75,7 +144,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 font-body text-xs">
-                    <template x-for="row in filtered" :key="row.room">
+                    <template x-for="row in filtered" :key="row.room_id">
                         <tr class="hover:bg-slate-50/70">
                             <td class="py-4 px-6 font-sans text-sm font-bold text-[#1B3800]" x-text="row.room"></td>
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="row.booking"></td>
@@ -86,40 +155,13 @@
                     </template>
 
                     <tr x-cloak x-show="filtered.length === 0">
-                        <td colspan="5" class="py-10 px-6 text-center text-slate-400">Tidak ada data ruangan yang cocok dengan filter.</td>
+                        <td colspan="5" class="py-10 px-6 text-center text-slate-400">
+                            <span x-show="rooms.length === 0">Belum ada data ruangan di database.</span>
+                            <span x-show="rooms.length > 0">Tidak ada data ruangan yang cocok dengan filter.</span>
+                        </td>
                     </tr>
                 </tbody>
             </table>
         </div>
     </div>
-
-    <script>
-        function ownerOperationalReport() {
-            return {
-                dateStart: '',
-                dateEnd: '',
-                search: '',
-                rows: @js($roomReports),
-                get filtered() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.rows.filter((r) =>
-                        (!q || r.room.toLowerCase().includes(q)) &&
-                        (!this.dateStart || r.date >= this.dateStart) &&
-                        (!this.dateEnd || r.date <= this.dateEnd)
-                    );
-                },
-                exportCsv() {
-                    const data = [
-                        ['Ruangan', 'Total Booking', 'Check-in', 'Check-out', 'No Show'],
-                        ...this.filtered.map((r) => [r.room, r.booking, r.checkin, r.checkout, r.no_show]),
-                    ];
-                    const blob = new Blob([data.map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = 'laporan-operasional-ruangan.csv';
-                    a.click();
-                },
-            };
-        }
-    </script>
 @endsection

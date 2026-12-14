@@ -18,6 +18,8 @@ use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
+use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
+use App\Http\Controllers\Owner\OwnerController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -159,7 +161,7 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
 
 // ================= ROUTE DASHBOARD KASIR =================
 Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
-    Route::get('/', fn () => view('kasir.dashboard'))->name('dashboard');
+    Route::get('/', [KasirDashboardController::class, 'index'])->name('dashboard');
     Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
     Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
     Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
@@ -180,9 +182,9 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
 
 // ================= ROUTE DASHBOARD OWNER =================
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'role:owner'])->group(function () {
-    Route::get('/', fn () => view('owner.dashboard'))->name('dashboard');
-    Route::get('/persetujuan', fn () => view('owner.approvals'))->name('approvals');
-    Route::get('/audit-log', fn () => view('owner.audit'))->name('audit');
-    Route::get('/laporan-operasional', fn () => view('owner.operational'))->name('operational');
-    Route::get('/laporan-keuangan', fn () => view('owner.financial'))->name('financial');
+    Route::get('/', [OwnerController::class, 'dashboard'])->name('dashboard');
+    Route::get('/persetujuan', [OwnerController::class, 'approvals'])->name('approvals');
+    Route::get('/audit-log', [OwnerController::class, 'audit'])->name('audit');
+    Route::get('/laporan-operasional', [OwnerController::class, 'operational'])->name('operational');
+    Route::get('/laporan-keuangan', [OwnerController::class, 'financial'])->name('financial');
 });

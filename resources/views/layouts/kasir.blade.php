@@ -43,7 +43,7 @@
     @php
         $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Barista Nadia');
         $kasirMeta = $kasir->shift_label ?? 'Shift Pagi · Bogor';
-        $pendingStatusBadge = $pendingStatusBadge ?? 3;
+        $pendingStatusBadge = $pendingStatusBadge ?? 0;
 
         $kasirMenus = [
             ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),    'icon' => 'lucide:home'],
