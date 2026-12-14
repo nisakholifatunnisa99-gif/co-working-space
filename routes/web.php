@@ -19,6 +19,7 @@ use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
+use App\Http\Controllers\Owner\FinancialReportController as OwnerFinancialReportController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
@@ -190,5 +191,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'r
     Route::get('/laporan-operasional', [OwnerOperationalReportController::class, 'index'])->name('operational');
     Route::get('/laporan-operasional/export/pdf', [OwnerOperationalReportController::class, 'exportPdf'])->name('operational.export.pdf');
     Route::get('/laporan-operasional/export/excel', [OwnerOperationalReportController::class, 'exportExcel'])->name('operational.export.excel');
-    Route::get('/laporan-keuangan', fn () => view('owner.financial'))->name('financial');
+    Route::get('/laporan-keuangan', [OwnerFinancialReportController::class, 'index'])->name('financial');
+    Route::get('/laporan-keuangan/export/pdf', [OwnerFinancialReportController::class, 'exportPdf'])->name('financial.export.pdf');
+    Route::get('/laporan-keuangan/export/excel', [OwnerFinancialReportController::class, 'exportExcel'])->name('financial.export.excel');
 });

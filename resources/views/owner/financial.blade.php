@@ -1,52 +1,158 @@
 @extends('layouts.owner')
 
 @php
-    $transactions = $transactions ?? [
-        ['code' => 'PGW-2056', 'room' => 'Dedicated Desk — Corner #3', 'method' => 'QRIS',                'paid_at' => '1 Des 2026 · 09:42',  'date' => '2026-12-01', 'amount' => 140000],
-        ['code' => 'PGW-2048', 'room' => 'Private Room — Saga',        'method' => 'Virtual Account BCA', 'paid_at' => '1 Des 2026 · 08:15',  'date' => '2026-12-01', 'amount' => 450000],
-        ['code' => 'PGW-2041', 'room' => 'Private Room — Gede',        'method' => 'QRIS',                'paid_at' => '30 Nov 2026 · 14:10', 'date' => '2026-11-30', 'amount' => 380000],
+    $periodLabel = $periodLabel ?? ('Periode '.\Carbon\Carbon::now()->locale('id')->translatedFormat('F Y'));
+    $summary = $summary ?? [
+        'total_income' => 0,
+        'approved_refund_total' => 0,
+        'all_refund_total' => 0,
+        'net_income' => 0,
+        'transaction_count' => 0,
+        'refund_count' => 0,
+        'pending_refund_count' => 0,
+    ];
+    $transactions = $transactions ?? [];
+    $refunds = $refunds ?? [];
+    $initialFilters = $initialFilters ?? [
+        'search' => '',
+        'date_start' => null,
+        'date_end' => null,
     ];
 
-    $refunds = $refunds ?? [
-        ['code' => 'PGW-2034', 'room' => 'Hot Desk — Loft #2',  'customer' => 'Dina Aulia', 'date' => '2026-12-01', 'amount' => 80000,  'status' => 'Disetujui'],
-        ['code' => 'PGW-2029', 'room' => 'Private Room — Saga', 'customer' => 'Bima Putra', 'date' => '2026-12-01', 'amount' => 430000, 'status' => 'Menunggu'],
+    $financialConfig = [
+        'transactions' => $transactions,
+        'refunds' => $refunds,
+        'initialFilters' => $initialFilters,
+        'exportPdfUrl' => $exportPdfUrl ?? route('owner.financial.export.pdf'),
+        'exportExcelUrl' => $exportExcelUrl ?? route('owner.financial.export.excel'),
     ];
 @endphp
 
 @section('title', 'Laporan Keuangan Owner — Pangrango Space')
 
 @section('content')
+    <script type="application/json" id="owner-financial-config">@json($financialConfig)</script>
+
     <div x-data="ownerFinancialReport()" class="space-y-6">
 
         {{-- Header & Toolbar Rentang Tanggal + Ekspor --}}
         <div class="pb-5 border-b border-slate-200/80 space-y-4">
-            <div>
-                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Laporan Keuangan Owner</h1>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Rincian transaksi pembayaran dan rincian refund berdasarkan rentang tanggal</p>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Laporan Keuangan Owner</h1>
+                    <p class="mt-0.5 font-body text-xs text-slate-500">Ringkasan pendapatan, rincian transaksi pembayaran, dan rincian refund dari database</p>
+                </div>
+                <span class="self-start sm:self-auto px-4 py-1.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold shrink-0">
+                    {{ $periodLabel }}
+                </span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-                <input x-model="dateStart" @change="page = 1" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <div class="relative flex-1 min-w-[200px] max-w-sm">
+                    <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                        <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
+                    </span>
+                    <input
+                        x-model="search"
+                        @input="page = 1"
+                        type="search"
+                        placeholder="Cari kode, ruangan, pembeli, metode..."
+                        class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                    >
+                </div>
+
+                <input
+                    x-model="dateStart"
+                    @change="page = 1; errorMsg = ''"
+                    type="date"
+                    aria-label="Tanggal Mulai"
+                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                >
                 <span class="font-body text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" @change="page = 1" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input
+                    x-model="dateEnd"
+                    @change="page = 1; errorMsg = ''"
+                    type="date"
+                    aria-label="Tanggal Akhir"
+                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                >
 
                 <button
-                    @click="exportCsv()"
+                    @click="resetFilters()"
                     type="button"
-                    class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    class="px-3.5 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-xs font-bold text-slate-600 transition-colors cursor-pointer"
                 >
-                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor Excel</span>
+                    Reset
                 </button>
 
-                <button
-                    @click="window.print()"
-                    type="button"
-                    class="px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E]/60 text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor PDF</span>
-                </button>
+                <div class="flex items-center gap-2 sm:ml-auto">
+                    <button
+                        @click="triggerExport('excel')"
+                        type="button"
+                        class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor Excel</span>
+                    </button>
+
+                    <button
+                        @click="triggerExport('pdf')"
+                        type="button"
+                        class="px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E]/60 text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor PDF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if ($errors->any())
+            <div class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {{ $errors->first() }}
+            </div>
+        @endif
+
+        <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
+
+        {{-- 4 Kartu Ringkasan Keuangan --}}
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                <span class="font-body text-xs text-slate-500">Pemasukan Kotor</span>
+                <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.total_income)">
+                    Rp {{ number_format((int) $summary['total_income'], 0, ',', '.') }}
+                </p>
+                <p class="mt-1 font-body text-[11px] text-slate-400" x-text="`${summary.transaction_count} transaksi lunas`">
+                    {{ (int) $summary['transaction_count'] }} transaksi lunas
+                </p>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                <span class="font-body text-xs text-slate-500">Refund Disetujui / Cair</span>
+                <p class="mt-2 font-sans text-xl font-extrabold text-red-600" x-text="formatRupiah(summary.approved_refund_total)">
+                    Rp {{ number_format((int) $summary['approved_refund_total'], 0, ',', '.') }}
+                </p>
+                <p class="mt-1 font-body text-[11px] text-slate-400" x-text="`${summary.pending_refund_count} menunggu keputusan`">
+                    {{ (int) $summary['pending_refund_count'] }} menunggu keputusan
+                </p>
+            </div>
+
+            <div class="rounded-2xl bg-[#1B3800] p-5 text-white">
+                <span class="font-body text-xs text-slate-200">Pendapatan Bersih (Net)</span>
+                <p class="mt-2 font-sans text-xl font-extrabold text-[#94DD22]" x-text="formatRupiah(summary.net_income)">
+                    Rp {{ number_format((int) $summary['net_income'], 0, ',', '.') }}
+                </p>
+                <p class="mt-1 font-body text-[11px] text-slate-200/90">Pemasukan dikurangi refund cair</p>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                <span class="font-body text-xs text-slate-500">Total Pengajuan Refund</span>
+                <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.all_refund_total)">
+                    Rp {{ number_format((int) $summary['all_refund_total'], 0, ',', '.') }}
+                </p>
+                <p class="mt-1 font-body text-[11px] text-slate-400" x-text="`${summary.refund_count} total pengajuan`">
+                    {{ (int) $summary['refund_count'] }} total pengajuan
+                </p>
             </div>
         </div>
 
@@ -55,78 +161,42 @@
             <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Rincian Transaksi</h2>
 
             <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-                <table class="w-full text-left border-collapse min-w-[680px]">
+                <table class="w-full text-left border-collapse min-w-[720px]">
                     <thead>
                         <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                             <th class="py-3.5 px-6">Kode Transaksi</th>
-                            <th class="py-3.5 px-4">Nama Ruangan</th>
+                            <th class="py-3.5 px-4">Nama Ruangan / Pesanan</th>
+                            <th class="py-3.5 px-4">Pembeli</th>
                             <th class="py-3.5 px-4">Metode Bayar</th>
                             <th class="py-3.5 px-4">Waktu Bayar</th>
-                            <th class="py-3.5 px-6">Nominal</th>
+                            <th class="py-3.5 px-6 text-right">Nominal</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
                         <template x-for="t in paginatedTransactions" :key="t.code">
                             <tr class="hover:bg-slate-50/70">
-                                <td class="py-4 px-6 font-mono font-bold text-[#1B3800]" x-text="t.code"></td>
+                                <td class="py-4 px-6 font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="t.code"></td>
                                 <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="t.room"></td>
-                                <td class="py-4 px-4 font-sans font-semibold text-slate-600" x-text="t.method"></td>
-                                <td class="py-4 px-4 font-mono text-[11px] text-slate-500" x-text="t.paid_at"></td>
-                                <td class="py-4 px-6 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(t.amount)"></td>
+                                <td class="py-4 px-4 text-slate-600" x-text="t.buyer"></td>
+                                <td class="py-4 px-4 font-sans font-semibold text-slate-600 whitespace-nowrap" x-text="t.method"></td>
+                                <td class="py-4 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap" x-text="t.paid_at"></td>
+                                <td class="py-4 px-6 text-right font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(t.amount)"></td>
                             </tr>
                         </template>
 
                         <tr x-cloak x-show="paginatedTransactions.length === 0">
-                            <td colspan="5" class="py-8 px-6 text-center text-slate-400">Tidak ada transaksi pada rentang tanggal ini.</td>
+                            <td colspan="6" class="py-8 px-6 text-center text-slate-400">
+                                <span x-text="transactions.length === 0 ? 'Belum ada transaksi pembayaran di database.' : 'Tidak ada transaksi pada rentang tanggal/pencarian ini.'"></span>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        {{-- Section 2: Rincian Refund --}}
-        <section class="space-y-3">
-            <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Rincian Refund</h2>
-
-            <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-                <table class="w-full text-left border-collapse min-w-[680px]">
-                    <thead>
-                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                            <th class="py-3.5 px-6">Kode Transaksi</th>
-                            <th class="py-3.5 px-4">Nama Ruangan</th>
-                            <th class="py-3.5 px-4">Nama Customer</th>
-                            <th class="py-3.5 px-4">Nominal</th>
-                            <th class="py-3.5 px-6">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200 font-body text-xs">
-                        <template x-for="r in filteredRefunds" :key="r.code">
-                            <tr class="hover:bg-slate-50/70">
-                                <td class="py-4 px-6 font-mono font-bold text-[#1B3800]" x-text="r.code"></td>
-                                <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="r.room"></td>
-                                <td class="py-4 px-4 text-slate-600" x-text="r.customer"></td>
-                                <td class="py-4 px-4 font-mono font-bold text-red-600" x-text="formatRupiah(r.amount)"></td>
-                                <td class="py-4 px-6">
-                                    <span
-                                        :class="r.status === 'Disetujui' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-orange-100 text-orange-700'"
-                                        class="px-3 py-1 rounded-full text-[11px] font-bold"
-                                        x-text="r.status"
-                                    ></span>
-                                </td>
-                            </tr>
-                        </template>
-
-                        <tr x-cloak x-show="filteredRefunds.length === 0">
-                            <td colspan="5" class="py-8 px-6 text-center text-slate-400">Tidak ada data refund pada rentang tanggal ini.</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        {{-- Pagination --}}
-        <div class="flex items-center justify-between text-xs text-slate-500">
-            <span x-text="`Menampilkan halaman ${page} dari ${totalPages}`"></span>
+        {{-- Pagination Transaksi --}}
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filteredTransactions.length} transaksi)`"></span>
             <div class="flex items-center gap-1.5">
                 <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
@@ -135,31 +205,130 @@
                 <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
+
+        {{-- Section 2: Rincian Refund --}}
+        <section class="space-y-3">
+            <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Rincian Refund</h2>
+
+            <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[720px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                            <th class="py-3.5 px-6">Kode Refund / Transaksi</th>
+                            <th class="py-3.5 px-4">Nama Ruangan / Pesanan</th>
+                            <th class="py-3.5 px-4">Nama Customer</th>
+                            <th class="py-3.5 px-4">Tanggal</th>
+                            <th class="py-3.5 px-4 text-right">Nominal</th>
+                            <th class="py-3.5 px-6">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 font-body text-xs">
+                        <template x-for="r in filteredRefunds" :key="r.id || r.refund_code || r.code">
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="py-4 px-6 font-mono font-bold text-[#1B3800] whitespace-nowrap">
+                                    <span x-text="r.refund_code || r.code"></span>
+                                    <span x-show="r.refund_code && r.code && r.refund_code !== r.code" class="block text-[10px] font-normal text-slate-400" x-text="r.code"></span>
+                                </td>
+                                <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="r.room"></td>
+                                <td class="py-4 px-4 text-slate-600" x-text="r.customer"></td>
+                                <td class="py-4 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap" x-text="r.date_label"></td>
+                                <td class="py-4 px-4 text-right font-mono font-bold text-red-600 whitespace-nowrap" x-text="formatRupiah(r.amount)"></td>
+                                <td class="py-4 px-6 whitespace-nowrap">
+                                    <span
+                                        :class="{
+                                            'bg-[#D7F59E] text-[#1B3800]': r.status_key === 'disetujui' || r.status_key === 'berhasil',
+                                            'bg-red-100 text-red-700': r.status_key === 'ditolak' || r.status_key === 'gagal',
+                                            'bg-orange-100 text-orange-700': r.status_key !== 'disetujui' && r.status_key !== 'berhasil' && r.status_key !== 'ditolak' && r.status_key !== 'gagal'
+                                        }"
+                                        class="px-3 py-1 rounded-full text-[11px] font-bold"
+                                        x-text="r.status"
+                                    ></span>
+                                </td>
+                            </tr>
+                        </template>
+
+                        <tr x-cloak x-show="filteredRefunds.length === 0">
+                            <td colspan="6" class="py-8 px-6 text-center text-slate-400">
+                                <span x-text="refunds.length === 0 ? 'Belum ada data refund di database.' : 'Tidak ada data refund pada rentang tanggal/pencarian ini.'"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <script>
         function ownerFinancialReport() {
             return {
+                search: '',
                 dateStart: '',
                 dateEnd: '',
+                errorMsg: '',
                 page: 1,
                 perPage: 10,
-                transactions: @js($transactions),
-                refunds: @js($refunds),
+                transactions: [],
+                refunds: [],
+                exportPdfUrl: '',
+                exportExcelUrl: '',
+                init() {
+                    const el = document.getElementById('owner-financial-config');
+                    if (el) {
+                        const cfg = JSON.parse(el.textContent || '{}');
+                        this.transactions = Array.isArray(cfg.transactions) ? cfg.transactions : [];
+                        this.refunds = Array.isArray(cfg.refunds) ? cfg.refunds : [];
+                        this.exportPdfUrl = cfg.exportPdfUrl || '';
+                        this.exportExcelUrl = cfg.exportExcelUrl || '';
+                        if (cfg.initialFilters) {
+                            this.search = cfg.initialFilters.search || '';
+                            this.dateStart = cfg.initialFilters.date_start || '';
+                            this.dateEnd = cfg.initialFilters.date_end || '';
+                        }
+                    }
+                },
                 formatRupiah(n) {
-                    return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+                    const num = Number(n) || 0;
+                    const prefix = num < 0 ? '-Rp ' : 'Rp ';
+                    return prefix + new Intl.NumberFormat('id-ID').format(Math.abs(num));
+                },
+                resetFilters() {
+                    this.search = '';
+                    this.dateStart = '';
+                    this.dateEnd = '';
+                    this.errorMsg = '';
+                    this.page = 1;
                 },
                 get filteredTransactions() {
+                    const q = this.search.trim().toLowerCase();
                     return this.transactions.filter((t) =>
-                        (!this.dateStart || t.date >= this.dateStart) &&
-                        (!this.dateEnd || t.date <= this.dateEnd)
+                        (!q || `${t.code} ${t.room} ${t.buyer} ${t.method}`.toLowerCase().includes(q)) &&
+                        (!this.dateStart || (t.date && t.date >= this.dateStart)) &&
+                        (!this.dateEnd || (t.date && t.date <= this.dateEnd))
                     );
                 },
                 get filteredRefunds() {
+                    const q = this.search.trim().toLowerCase();
                     return this.refunds.filter((r) =>
-                        (!this.dateStart || r.date >= this.dateStart) &&
-                        (!this.dateEnd || r.date <= this.dateEnd)
+                        (!q || `${r.refund_code} ${r.code} ${r.room} ${r.customer} ${r.status}`.toLowerCase().includes(q)) &&
+                        (!this.dateStart || (r.date && r.date >= this.dateStart)) &&
+                        (!this.dateEnd || (r.date && r.date <= this.dateEnd))
                     );
+                },
+                get summary() {
+                    const totalIncome = this.filteredTransactions.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+                    const allRefundTotal = this.filteredRefunds.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+                    const approvedRefundTotal = this.filteredRefunds.reduce((sum, r) => sum + (r.is_approved ? (Number(r.amount) || 0) : 0), 0);
+                    const pendingRefundCount = this.filteredRefunds.filter((r) => r.status_key === 'diajukan').length;
+
+                    return {
+                        total_income: totalIncome,
+                        approved_refund_total: approvedRefundTotal,
+                        all_refund_total: allRefundTotal,
+                        net_income: totalIncome - approvedRefundTotal,
+                        transaction_count: this.filteredTransactions.length,
+                        refund_count: this.filteredRefunds.length,
+                        pending_refund_count: pendingRefundCount,
+                    };
                 },
                 get totalPages() {
                     return Math.max(1, Math.ceil(this.filteredTransactions.length / this.perPage));
@@ -168,17 +337,23 @@
                     const start = (this.page - 1) * this.perPage;
                     return this.filteredTransactions.slice(start, start + this.perPage);
                 },
-                exportCsv() {
-                    const rows = [
-                        ['Jenis', 'Kode Transaksi', 'Nama Ruangan', 'Keterangan / Metode', 'Nominal', 'Status / Waktu'],
-                        ...this.filteredTransactions.map((t) => ['Transaksi', t.code, t.room, t.method, t.amount, t.paid_at]),
-                        ...this.filteredRefunds.map((r) => ['Refund', r.code, r.room, r.customer, r.amount, r.status]),
-                    ];
-                    const blob = new Blob([rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = 'laporan-keuangan-owner.csv';
-                    a.click();
+                buildExportUrl(baseUrl) {
+                    const params = new URLSearchParams();
+                    if (this.search.trim()) params.set('search', this.search.trim());
+                    if (this.dateStart) params.set('date_start', this.dateStart);
+                    if (this.dateEnd) params.set('date_end', this.dateEnd);
+                    const qs = params.toString();
+                    return qs ? `${baseUrl}?${qs}` : baseUrl;
+                },
+                triggerExport(type) {
+                    this.errorMsg = '';
+                    if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                        this.errorMsg = 'Tanggal akhir harus sama atau setelah tanggal mulai.';
+                        return;
+                    }
+                    const baseUrl = type === 'pdf' ? this.exportPdfUrl : this.exportExcelUrl;
+                    if (!baseUrl) return;
+                    window.location.href = this.buildExportUrl(baseUrl);
                 },
             };
         }
