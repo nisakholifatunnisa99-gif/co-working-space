@@ -309,7 +309,7 @@
     main article.rounded-2xl:has(img):hover,
     main .grid > div.rounded-3xl.border:has(img):hover,
     main .grid > div.rounded-2xl.border:has(img):hover {
-        box-shadow: 0 26px 48px -14px rgba(27, 56, 0, 0.26),
+        box-shadow: 0 30px 58px -12px rgba(27, 56, 0, 0.3),
                     0 0 0 1.5px rgba(148, 221, 34, 0.85);
         border-color: #94DD22 !important;
     }
@@ -829,8 +829,8 @@
                         img,
                         isImageCard: Boolean(img),
                         hovered: false,
-                        rx: 0, ry: 0, lift: 0,
-                        tRx: 0, tRy: 0, tLift: 0,
+                        rx: 0, ry: 0, lift: 0, scale: 1,
+                        tRx: 0, tRy: 0, tLift: 0, tScale: 1,
                         ix: 0, iy: 0, iscale: 1,
                         tIx: 0, tIy: 0, tIscale: 1,
                         mx: 50, my: 50,
@@ -853,6 +853,7 @@
                     s.rx += (s.tRx - s.rx) * ease;
                     s.ry += (s.tRy - s.ry) * ease;
                     s.lift += (s.tLift - s.lift) * ease;
+                    s.scale += (s.tScale - s.scale) * ease;
                     s.ix += (s.tIx - s.ix) * ease;
                     s.iy += (s.tIy - s.iy) * ease;
                     s.iscale += (s.tIscale - s.iscale) * ease;
@@ -864,6 +865,7 @@
                         Math.abs(s.rx) < 0.02 &&
                         Math.abs(s.ry) < 0.02 &&
                         Math.abs(s.lift) < 0.04 &&
+                        Math.abs(s.scale - 1) < 0.0008 &&
                         Math.abs(s.ix) < 0.04 &&
                         Math.abs(s.iy) < 0.04 &&
                         Math.abs(s.iscale - 1) < 0.001;
@@ -881,7 +883,7 @@
                     s.el.style.setProperty('--mx', `${s.mx.toFixed(1)}px`);
                     s.el.style.setProperty('--my', `${s.my.toFixed(1)}px`);
                     s.el.style.transform =
-                        `perspective(1050px) translate3d(0, ${s.lift.toFixed(2)}px, 0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
+                        `perspective(1100px) translate3d(0, ${s.lift.toFixed(2)}px, 0) scale(${s.scale.toFixed(4)}) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg)`;
 
                     if (s.img) {
                         s.img.style.transform =
@@ -911,7 +913,7 @@
                     const prev = tiltStates.get(currentHoverEl);
                     if (prev) {
                         prev.hovered = false;
-                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
+                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0; prev.tScale = 1;
                         prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
                         startTiltLoop();
                     }
@@ -939,16 +941,17 @@
                 s.tMx = x;
                 s.tMy = y;
                 const isWideCard = rect.width > 720;
-                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 7.5 : 2.5);
-                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 5 : 1.6);
+                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 2.8 : 1.2);
+                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 2.0 : 0.8);
                 s.tRy = nx * (maxRotY * 2);
                 s.tRx = -ny * (maxRotX * 2);
-                s.tLift = isWideCard ? -2.5 : (s.isImageCard ? -10 : -3.5);
+                s.tLift = isWideCard ? -3 : (s.isImageCard ? -11 : -4.5);
+                s.tScale = isWideCard ? 1.006 : (s.isImageCard ? 1.028 : 1.014);
 
                 if (s.img) {
-                    s.tIx = -nx * 14;
-                    s.tIy = -ny * 10;
-                    s.tIscale = 1.1;
+                    s.tIx = -nx * 10;
+                    s.tIy = -ny * 7;
+                    s.tIscale = 1.09;
                 }
 
                 startTiltLoop();
@@ -960,7 +963,7 @@
                     const prev = tiltStates.get(currentHoverEl);
                     if (prev) {
                         prev.hovered = false;
-                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0;
+                        prev.tRx = 0; prev.tRy = 0; prev.tLift = 0; prev.tScale = 1;
                         prev.tIx = 0; prev.tIy = 0; prev.tIscale = 1;
                         startTiltLoop();
                     }

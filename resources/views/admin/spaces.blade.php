@@ -85,57 +85,120 @@
         </div>
 
         {{-- Grid 3 Kartu --}}
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             <template x-for="space in paginated" :key="space.id">
-                <div class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col justify-between hover:border-[#94DD22] transition-colors">
+                <div
+                    :class="space.status_aktif && space.status_persetujuan === 'disetujui'
+                        ? 'border-slate-200/90 bg-white'
+                        : 'border-slate-200/80 bg-white'"
+                    class="rounded-3xl border overflow-hidden shadow-xs flex flex-col justify-between transition-colors"
+                >
                     <div>
-                        <div class="aspect-[16/10] bg-slate-100 overflow-hidden relative">
-                            <img :src="space.image" :alt="space.name" class="w-full h-full object-cover">
+                        {{-- Foto Ruangan --}}
+                        <div class="aspect-[16/10] bg-[#EFEFE9] overflow-hidden relative">
+                            <img
+                                :src="space.image"
+                                :alt="space.name"
+                                :class="(!space.status_aktif || space.status_persetujuan !== 'disetujui') && 'grayscale opacity-75'"
+                                class="w-full h-full object-cover transition-all duration-300"
+                            >
                             <span
-                                :class="statusClass(space)"
-                                class="absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shadow-2xs"
+                                x-show="!space.status_aktif || space.status_persetujuan !== 'disetujui'"
+                                :class="space.status_persetujuan === 'menunggu'
+                                    ? 'bg-amber-50/95 text-amber-800 border-amber-200'
+                                    : (space.status_persetujuan === 'ditolak'
+                                        ? 'bg-red-50/95 text-red-700 border-red-200'
+                                        : 'bg-white/95 text-[#3F453D] border-slate-200/80')"
+                                class="absolute top-3 left-3 px-3 py-1 rounded-full border font-sans text-[11px] font-bold shadow-2xs"
                                 x-text="statusLabel(space)"
                             ></span>
                         </div>
-                        <div class="p-5 pb-3">
-                            <div class="flex items-center justify-between text-[11px]">
+
+                        {{-- Konten Kartu --}}
+                        <div class="p-5 pb-4">
+                            {{-- Baris Kategori & Toggle Aktif/Nonaktif --}}
+                            <div class="flex items-center justify-between gap-2">
                                 <span
-                                    :class="space.category === 'Private' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-[#94DD22] text-[#1B3800]'"
-                                    class="px-2.5 py-0.5 rounded-full font-bold"
+                                    :class="space.status_aktif && space.status_persetujuan === 'disetujui'
+                                        ? (space.category === 'Private' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-[#94DD22]/45 text-[#1B3800]')
+                                        : 'bg-[#EFEFE9] text-[#5C615A]'"
+                                    class="px-3 py-0.5 rounded-full font-sans text-[11px] font-bold transition-colors"
                                     x-text="space.category"
                                 ></span>
-                                <span class="text-slate-500 font-medium" x-text="space.capacity_label"></span>
+
+                                <template x-if="space.status_persetujuan === 'disetujui'">
+                                    <form :action="space.status_aktif ? space.deactivate_url : space.activate_url" method="POST" class="inline-flex items-center">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button
+                                            type="submit"
+                                            :aria-label="space.status_aktif ? 'Nonaktifkan ruangan' : 'Aktifkan ruangan'"
+                                            class="inline-flex items-center gap-2 cursor-pointer group/toggle"
+                                        >
+                                            <span
+                                                :class="space.status_aktif ? 'text-[#1B3800]' : 'text-[#5C615A]'"
+                                                class="font-sans text-[11px] font-bold transition-colors"
+                                                x-text="space.status_aktif ? 'Aktif' : 'Nonaktif'"
+                                            ></span>
+                                            <span
+                                                :class="space.status_aktif ? 'bg-[#1B3800]' : 'bg-[#DFDFD9]'"
+                                                class="w-11 h-6 rounded-full p-0.5 inline-flex items-center transition-colors duration-250"
+                                            >
+                                                <span
+                                                    :class="space.status_aktif ? 'translate-x-5 bg-[#94DD22]' : 'translate-x-0 bg-white'"
+                                                    class="w-5 h-5 rounded-full shadow-xs transition-all duration-250"
+                                                ></span>
+                                            </span>
+                                        </button>
+                                    </form>
+                                </template>
+
+                                <template x-if="space.status_persetujuan !== 'disetujui'">
+                                    <span
+                                        :class="statusClass(space)"
+                                        class="px-2.5 py-0.5 rounded-full font-sans text-[10px] font-bold"
+                                        x-text="statusLabel(space)"
+                                    ></span>
+                                </template>
                             </div>
-                            <h2 x-text="space.name" class="mt-3 font-sans text-base font-extrabold text-[#1B3800]"></h2>
-                            <p x-text="space.desc" class="mt-1 font-body text-[11px] text-slate-500 leading-relaxed line-clamp-2"></p>
-                            <p class="mt-3 font-sans text-lg font-extrabold text-[#1B3800]" x-text="`${formatRupiah(space.price)}/jam`"></p>
+
+                            {{-- Judul, Deskripsi & Harga --}}
+                            <h2
+                                x-text="space.name"
+                                :class="space.status_aktif && space.status_persetujuan === 'disetujui' ? 'text-[#1B3800]' : 'text-[#4A4E48]'"
+                                class="mt-3.5 font-sans text-lg font-extrabold tracking-tight transition-colors"
+                            ></h2>
+                            <p x-text="space.desc" class="mt-1 font-body text-xs text-slate-500 leading-relaxed line-clamp-2"></p>
+                            <p
+                                :class="space.status_aktif && space.status_persetujuan === 'disetujui' ? 'text-[#1B3800]' : 'text-[#4A4E48]'"
+                                class="mt-4 font-sans text-xl font-extrabold tracking-tight transition-colors"
+                                x-text="`${formatRupiah(space.price)}/jam`"
+                            ></p>
                         </div>
                     </div>
 
-                    <div class="px-5 pb-5 space-y-2">
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <a :href="space.edit_url" class="py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-center font-sans text-xs font-bold text-[#1B3800]">
-                                Edit
+                    {{-- Footer Aksi: Edit Ruangan + Ikon Hapus --}}
+                    <div class="px-5 pb-5">
+                        <div class="pt-4 border-t border-slate-200/80 flex items-center gap-2.5">
+                            <a
+                                :href="space.edit_url"
+                                :class="space.status_aktif && space.status_persetujuan === 'disetujui'
+                                    ? 'border-[#1B3800]/25 hover:border-[#1B3800] hover:bg-[#F4F6EE] text-[#1B3800]'
+                                    : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-[#4A4E48]'"
+                                class="flex-1 py-2.5 px-4 rounded-full border inline-flex items-center justify-center gap-1.5 font-sans text-xs font-bold transition-colors"
+                            >
+                                <iconify-icon icon="lucide:pencil" width="14" height="14" class="shrink-0"></iconify-icon>
+                                <span>Edit Ruangan</span>
                             </a>
-                            <button @click="deleteItem = space" type="button" class="py-2 rounded-full border border-red-200 hover:bg-red-50 text-center font-sans text-xs font-bold text-red-600 cursor-pointer">
-                                Hapus
+                            <button
+                                @click="deleteItem = space"
+                                type="button"
+                                aria-label="Hapus ruangan"
+                                class="w-10 h-10 rounded-full border border-slate-200 hover:border-red-300 hover:bg-red-50 text-slate-600 hover:text-red-600 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                            >
+                                <iconify-icon icon="lucide:trash-2" width="15" height="15" class="block"></iconify-icon>
                             </button>
                         </div>
-
-                        <template x-if="space.status_persetujuan === 'disetujui'">
-                            <form :action="space.status_aktif ? space.deactivate_url : space.activate_url" method="POST">
-                                @csrf
-                                @method('PATCH')
-                                <button
-                                    type="submit"
-                                    :class="space.status_aktif
-                                        ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
-                                        : 'border-[#C3E69A] bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800]'"
-                                    class="w-full py-1.5 rounded-full border text-center font-sans text-[11px] font-bold transition-colors cursor-pointer"
-                                    x-text="space.status_aktif ? 'Nonaktifkan Ruangan' : 'Aktifkan Ruangan'"
-                                ></button>
-                            </form>
-                        </template>
                     </div>
                 </div>
             </template>
