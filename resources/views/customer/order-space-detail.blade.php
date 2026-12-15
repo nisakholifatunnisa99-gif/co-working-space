@@ -139,9 +139,6 @@
                                     @endif
                                 </div>
                             @endif
-                            <p class="mt-1.5 font-body text-[11px] text-slate-500">
-                                Fasilitas: {{ implode(' · ', $space->facilities) }}
-                            </p>
                         </div>
 
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-xs font-bold shrink-0">
@@ -149,6 +146,24 @@
                             {{ $space->pax_badge }}
                         </span>
                     </div>
+
+                    {{-- Fasilitas Ruangan dalam Container Rounded --}}
+                    @if (!empty($space->facilities))
+                        <div class="rounded-2xl border border-[#C3E69A]/80 bg-[#F8FAF4] p-4 space-y-2.5">
+                            <div class="flex items-center gap-2 text-[#1B3800]">
+                                <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#6da813] shrink-0"></iconify-icon>
+                                <span class="font-sans text-xs font-extrabold tracking-wide uppercase">Fasilitas Ruangan</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($space->facilities as $fac)
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#C3E69A]/80 font-body text-xs font-semibold text-[#1B3800] shadow-2xs">
+                                        <iconify-icon icon="lucide:check" width="13" height="13" class="text-[#6da813] shrink-0"></iconify-icon>
+                                        <span>{{ $fac }}</span>
+                                    </span>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
 
                     {{-- 1. TANGGAL --}}
                     <div>
@@ -166,77 +181,102 @@
                         >
                     </div>
 
-                    {{-- 2. PILIH JAM (CUSTOM DROPDOWN REAL-TIME) & DURASI (1-8 JAM) --}}
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="relative" @click.outside="timeOpen = false">
-                            <label class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
-                                PILIH JAM MULAI / RENTANG
-                            </label>
-
-                            <button
-                                @click="timeOpen = !timeOpen"
-                                :aria-expanded="timeOpen"
-                                type="button"
-                                class="w-full px-4 py-2.5 rounded-full border border-slate-300 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-[#1B3800] font-medium hover:border-[#94DD22] transition-colors cursor-pointer"
-                            >
-                                <span class="flex items-center gap-2 truncate">
-                                    <iconify-icon icon="lucide:clock" width="16" height="16" class="shrink-0 text-slate-500"></iconify-icon>
-                                    <span x-text="selectedHours.length ? `${timeRangeText} WIB` : 'Pilih jam tersedia'"></span>
-                                </span>
-                                <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="timeOpen && 'rotate-180'" class="shrink-0 text-slate-500 transition-transform duration-200"></iconify-icon>
-                            </button>
-
-                            <span class="block mt-1 text-[10px] text-slate-500">
-                                *Pilih 1–8 jam secara berurutan (slot terisi otomatis dinonaktifkan)
+                    {{-- 2. PILIH JAM (MULAI S/D SELESAI) & DURASI (OTOMATIS) --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+                        <div class="sm:col-span-7">
+                            <span class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
+                                PILIH JAM (WIB)
                             </span>
 
-                            {{-- Panel Dropdown Jam (Dinamis dari Server) --}}
-                            <div
-                                x-cloak
-                                x-show="timeOpen"
-                                x-transition
-                                class="absolute left-0 right-0 top-[68px] z-30 rounded-xl border border-[#1B3800]/60 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
-                            >
-                                <template x-for="slot in timeSlots" :key="slot.value">
-                                    <div>
-                                        <template x-if="slot.reserved">
-                                            <div class="flex items-center justify-between px-3.5 py-2 bg-[#E2E8F0] border-b border-slate-300 text-xs text-slate-500 cursor-not-allowed select-none">
-                                                <span class="font-medium" x-text="slot.hour"></span>
-                                                <span class="flex items-center gap-2 text-[10px] font-medium" x-text="slotReasonLabel(slot.reason)"></span>
+                            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                {{-- Custom Dropdown Jam Mulai (Slot Reserved Abu-abu Jelas) --}}
+                                <div class="relative" @click.outside="timeOpen = false">
+                                    <button
+                                        id="booking-start-hour"
+                                        type="button"
+                                        @click="timeOpen = !timeOpen"
+                                        :aria-expanded="timeOpen"
+                                        class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white hover:border-[#94DD22] flex items-center justify-between gap-1.5 font-body text-xs sm:text-sm font-medium text-[#1B3800] transition-colors cursor-pointer"
+                                    >
+                                        <span class="truncate" :class="!startHour && 'text-slate-400 font-normal'" x-text="startHour ? `${String(startHour).padStart(2, '0')}:00 WIB` : 'Jam mulai'"></span>
+                                        <iconify-icon icon="lucide:chevron-down" width="15" height="15" :class="timeOpen && 'rotate-180'" class="shrink-0 text-slate-500 transition-transform duration-200"></iconify-icon>
+                                    </button>
+
+                                    <div
+                                        x-cloak
+                                        x-show="timeOpen"
+                                        x-transition
+                                        class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
+                                    >
+                                        <template x-for="slot in timeSlots" :key="slot.value">
+                                            <div>
+                                                <template x-if="slot.reserved">
+                                                    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">
+                                                        <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
+                                                        <span class="px-2 py-0.5 rounded-full bg-slate-300/80 font-sans text-[10px] font-bold text-slate-600" x-text="slotReasonLabel(slot.reason)"></span>
+                                                    </div>
+                                                </template>
+                                                <template x-if="!slot.reserved">
+                                                    <button
+                                                        type="button"
+                                                        @click="selectStartHour(slot.value)"
+                                                        :class="String(startHour) === String(slot.value) ? 'bg-[#D7F59E]/60 font-bold' : 'bg-white hover:bg-[#F4F6EE]'"
+                                                        class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors text-left"
+                                                    >
+                                                        <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
+                                                        <iconify-icon x-show="String(startHour) === String(slot.value)" icon="lucide:check" width="14" height="14" class="text-[#1B3800] shrink-0"></iconify-icon>
+                                                    </button>
+                                                </template>
                                             </div>
                                         </template>
-                                        <template x-if="!slot.reserved">
-                                            <label class="flex items-center justify-between px-3.5 py-2 bg-white hover:bg-lime-50 border-b border-slate-200 text-xs text-[#1B3800] cursor-pointer transition-colors">
-                                                <span class="font-semibold" x-text="slot.hour"></span>
-                                                <input
-                                                    type="checkbox"
-                                                    :checked="selectedHours.includes(slot.value)"
-                                                    @change="toggleHour(slot.value, $event.target)"
-                                                    class="w-3.5 h-3.5 accent-[#1B3800] rounded cursor-pointer"
-                                                >
-                                            </label>
-                                        </template>
                                     </div>
-                                </template>
+                                </div>
+
+                                <span class="font-body text-xs font-semibold text-slate-400">s/d</span>
+
+                                <select
+                                    id="booking-end-hour"
+                                    x-model="endHour"
+                                    @change="onEndHourChange()"
+                                    :disabled="!startHour || availableEndHours.length === 0"
+                                    aria-label="Jam Selesai"
+                                    class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm font-medium text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer"
+                                >
+                                    <option value="">Jam selesai</option>
+                                    <template x-for="h in availableEndHours" :key="h">
+                                        <option
+                                            :value="String(h)"
+                                            x-text="`${String(h).padStart(2, '0')}:00 WIB`"
+                                        ></option>
+                                    </template>
+                                </select>
                             </div>
+
+                            <span class="block mt-1 text-[10px] text-slate-500">
+                                *Pilih jam mulai s/d jam selesai (maksimal 8 jam)
+                            </span>
+                            <p x-cloak x-show="timeWarning" class="mt-1 text-[11px] font-medium text-red-600" x-text="timeWarning"></p>
                         </div>
 
-                        <div>
-                            <label for="booking-duration" class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
-                                DURASI (1–8 JAM)
-                            </label>
-                            <select
+                        <div class="sm:col-span-5">
+                            <span class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
+                                DURASI (OTOMATIS)
+                            </span>
+                            <div
                                 id="booking-duration"
-                                x-model.number="duration"
-                                @change="onDurationChanged()"
-                                class="w-full px-4 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                                class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-[#F4F6EE]/80 font-body text-xs sm:text-sm font-bold text-[#1B3800] flex items-center justify-between gap-2 select-none"
                             >
-                                @for ($d = 1; $d <= 8; $d++)
-                                    <option value="{{ $d }}">
-                                        {{ $d }} Jam{{ $d === 4 && !empty($space->rates['sesi_4_jam']) ? ' — Paket Sesi 4 Jam (Hemat)' : ($d === 8 && !empty($space->rates['seharian_8_jam']) ? ' — Paket Seharian 8 Jam (Hemat)' : '') }}
-                                    </option>
-                                @endfor
-                            </select>
+                                <span :class="duration === 0 && 'text-slate-400 font-normal'" x-text="duration > 0 ? `${duration} Jam` : '-'"></span>
+                                <span
+                                    x-cloak
+                                    x-show="(duration === 4 && @js(!empty($space->rates['sesi_4_jam']))) || (duration === 8 && @js(!empty($space->rates['seharian_8_jam'])))"
+                                    class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] text-[10px] font-extrabold"
+                                    x-text="duration === 4 ? 'Paket Sesi 4 Jam' : 'Paket Seharian 8 Jam'"
+                                ></span>
+                            </div>
+                            <span class="block mt-1 text-[10px] text-slate-500">
+                                Terisi otomatis sesuai jam yang dipilih
+                            </span>
                         </div>
                     </div>
 
@@ -341,23 +381,8 @@
                                 </template>
                             </div>
                         </div>
-                    @else
-                        <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE]/70 p-4 space-y-2">
-                            <div class="flex items-center gap-2 text-xs font-extrabold text-[#1B3800]">
-                                <iconify-icon icon="lucide:lock" width="16" height="16"></iconify-icon>
-                                <span>Mode Ruang Private (Sewa 1 Ruangan Penuh)</span>
-                            </div>
-                            <p class="font-body text-xs text-slate-600 leading-relaxed">
-                                Ruangan ini disewa penuh untuk tim Anda hingga <strong>{{ $space->max_participants }} orang</strong> (tanpa pilih kursi per orang, harga berlaku per ruangan).
-                            </p>
-                            <div class="flex flex-wrap gap-1.5 pt-1">
-                                @foreach ($space->facilities as $fas)
-                                    <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-[#1B3800]">
-                                        {{ $fas }}
-                                    </span>
-                                @endforeach
-                            </div>
-                        </div>
+                
+                        
                     @endif
 
                     {{-- 5. PAKET F&B & BONUS RUANGAN --}}
@@ -413,39 +438,6 @@
                         </button>
                     </div>
 
-                    {{-- 7. TUKAR POIN LOYALITAS --}}
-                    @if ($availablePoints >= $minRedeemPoints)
-                        <div class="pt-4 border-t border-slate-200 space-y-2.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <p class="font-sans text-xs sm:text-sm font-bold text-[#1B3800]">
-                                        Tukar Poin Loyalitas (Opsional)
-                                    </p>
-                                    <p class="font-body text-[11px] text-slate-500">
-                                        Saldo tersedia: <strong class="text-[#1B3800]">{{ $availablePoints }} poin</strong>
-                                        (1 poin = Rp{{ number_format($pointValueRp, 0, ',', '.') }}, min {{ $minRedeemPoints }} poin, maks potongan {{ $maxPointPct }}% subtotal)
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    @click="useMaxPoints()"
-                                    class="px-3 py-1.5 rounded-full bg-[#F4F6EE] hover:bg-[#94DD22]/40 border border-[#C3E69A] text-[11px] font-bold text-[#1B3800] cursor-pointer shrink-0"
-                                >
-                                    Pakai Maksimal
-                                </button>
-                            </div>
-
-                            <input
-                                x-model.number="pointsToUse"
-                                type="number"
-                                min="0"
-                                :max="maxAllowedPoints"
-                                placeholder="0 (tidak menukar poin)"
-                                class="w-full px-4 py-2 rounded-full border border-slate-300 font-body text-xs sm:text-sm text-[#333333] focus:outline-none focus:border-[#94DD22]"
-                            >
-                        </div>
-                    @endif
-
                 </div>
             </div>
 
@@ -487,6 +479,62 @@
                             <span class="text-slate-500">Paket F&amp;B / Add-on</span>
                             <span x-text="fnbSummaryName" class="font-bold text-[#1B3800] text-right"></span>
                         </div>
+                    </div>
+
+                    {{-- Gunakan Poin (Ditampilkan Menonjol di Ringkasan Pembelian) --}}
+                    <div class="rounded-2xl border-2 border-[#94DD22]/75 bg-gradient-to-br from-[#F4F6EE] to-[#E9F9CE]/65 p-3.5 space-y-2.5 shadow-2xs">
+                        <div class="flex items-center justify-between gap-2.5">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-9 h-9 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 shadow-xs">
+                                    <iconify-icon icon="lucide:coins" width="18" height="18"></iconify-icon>
+                                </span>
+                                <div class="min-w-0">
+                                    <span class="block font-sans text-xs font-extrabold text-[#1B3800]">Gunakan Poin?</span>
+                                    <span class="block font-body text-[11px] text-slate-600">
+                                        Saldo: <strong class="text-[#1B3800]">{{ $availablePoints }} poin</strong>
+                                        &middot; 1 poin = Rp{{ number_format($pointValueRp, 0, ',', '.') }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                @click="toggleUsePoints()"
+                                :disabled="maxAllowedPoints === 0"
+                                :class="usePoints ? 'bg-[#1B3800] text-[#94DD22] border-[#1B3800]' : 'bg-white text-[#1B3800] border-[#1B3800]/25 hover:border-[#1B3800]'"
+                                class="px-3.5 py-1.5 rounded-full border font-sans text-[11px] font-extrabold transition-all disabled:opacity-40 cursor-pointer shrink-0 shadow-2xs"
+                                x-text="usePoints ? 'Aktif ✓' : 'Pakai Poin'"
+                            ></button>
+                        </div>
+
+                        <div x-cloak x-show="usePoints && maxAllowedPoints > 0" x-transition class="rounded-xl bg-white/95 border border-[#C3E69A] p-3 space-y-2">
+                            <div class="flex items-center gap-2">
+                                <input
+                                    x-model.number="pointsToUse"
+                                    type="number"
+                                    min="{{ $minRedeemPoints }}"
+                                    :max="maxAllowedPoints"
+                                    class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                                >
+                                <button
+                                    type="button"
+                                    @click="useMaxPoints()"
+                                    class="px-3 py-1.5 rounded-lg bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-extrabold shrink-0 cursor-pointer transition-colors"
+                                >
+                                    Pakai Maks
+                                </button>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[10px] font-body">
+                                <span class="text-slate-500" x-text="`Min {{ $minRedeemPoints }} · Maks ${maxAllowedPoints} poin ({{ $maxPointPct }}%)`"></span>
+                                <span x-show="pointDiscount > 0" class="font-bold text-[#1B3800]" x-text="`Hemat ${formatRupiah(pointDiscount)}`"></span>
+                            </div>
+                        </div>
+
+                        @if ($availablePoints < $minRedeemPoints)
+                            <p class="font-body text-[10px] text-slate-500">
+                                Minimal {{ $minRedeemPoints }} poin untuk mulai menukarkan potongan harga.
+                            </p>
+                        @endif
                     </div>
 
                     <div class="pt-3 border-t border-slate-200 space-y-2 font-body text-xs">
@@ -669,7 +717,15 @@
             selectedHours: Array.isArray(savedDraft?.selected_hours) && savedDraft.selected_hours.length
                 ? savedDraft.selected_hours
                 : (hasInitialHour ? [initialHour] : []),
-            duration: Number(savedDraft?.duration || 1),
+            startHour: Array.isArray(savedDraft?.selected_hours) && savedDraft.selected_hours.length
+                ? String(savedDraft.selected_hours[0])
+                : (hasInitialHour ? String(initialHour) : ''),
+            endHour: Array.isArray(savedDraft?.selected_hours) && savedDraft.selected_hours.length
+                ? String(savedDraft.selected_hours[0] + Number(savedDraft?.duration || savedDraft.selected_hours.length || 1))
+                : (hasInitialHour ? String(initialHour + 1) : ''),
+            duration: Array.isArray(savedDraft?.selected_hours) && savedDraft.selected_hours.length
+                ? Number(savedDraft?.duration || savedDraft.selected_hours.length)
+                : (hasInitialHour ? 1 : 0),
             participants: Number(savedDraft?.participants || 1),
             selectedSeatIds: Array.isArray(savedDraft?.selected_seat_ids)
                 ? savedDraft.selected_seat_ids
@@ -681,6 +737,7 @@
             fnbId: savedDraft?.fnb_id ?? '',
             bonusId: savedDraft?.bonus_id ?? (bonusOptions[0]?.id ? String(bonusOptions[0].id) : ''),
             pointsToUse: Number(savedDraft?.points_to_use || 0),
+            usePoints: Number(savedDraft?.points_to_use || 0) > 0,
             agreeSnk: false,
             savedAddons,
             submitting: false,
@@ -698,10 +755,16 @@
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
 
             slotReasonLabel(reason) {
-                if (reason === 'lewat') return 'sudah lewat';
-                if (reason === 'maintenance') return 'maintenance';
-                if (reason === 'tutup') return 'tutup';
-                return 'terpesan';
+                if (reason === 'lewat') return 'Sudah Lewat';
+                if (reason === 'maintenance') return 'Maintenance';
+                if (reason === 'tutup') return 'Tutup';
+                return 'Reserved';
+            },
+
+            selectStartHour(val) {
+                this.startHour = String(val);
+                this.timeOpen = false;
+                this.onStartHourChange();
             },
 
             get formattedDate() {
@@ -711,6 +774,62 @@
 
             get effectiveParticipants() {
                 return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, Number(this.participants || 1));
+            },
+
+            get availableEndHours() {
+                if (!this.startHour) return [];
+                const start = Number(this.startHour);
+                const availableSet = new Set(this.timeSlots.filter((s) => !s.reserved).map((s) => s.value));
+                const ends = [];
+                for (let step = 0; step < 8; step++) {
+                    const h = start + step;
+                    if (!availableSet.has(h)) break;
+                    ends.push(h + 1);
+                }
+                return ends;
+            },
+
+            onStartHourChange() {
+                this.timeWarning = '';
+                if (!this.startHour) {
+                    this.endHour = '';
+                    this.selectedHours = [];
+                    this.duration = 0;
+                    return;
+                }
+                const start = Number(this.startHour);
+                const ends = this.availableEndHours;
+                if (!ends.length) {
+                    this.endHour = '';
+                    this.selectedHours = [];
+                    this.duration = 0;
+                    return;
+                }
+                const currentEnd = Number(this.endHour);
+                const chosenEnd = ends.includes(currentEnd) ? currentEnd : ends[0];
+                this.endHour = String(chosenEnd);
+                this.duration = chosenEnd - start;
+                this.selectedHours = Array.from({ length: this.duration }, (_, i) => start + i);
+                this.refreshAvailability();
+            },
+
+            onEndHourChange() {
+                this.timeWarning = '';
+                if (!this.startHour || !this.endHour) {
+                    this.selectedHours = [];
+                    this.duration = 0;
+                    return;
+                }
+                const start = Number(this.startHour);
+                const end = Number(this.endHour);
+                if (end <= start) {
+                    this.selectedHours = [];
+                    this.duration = 0;
+                    return;
+                }
+                this.duration = end - start;
+                this.selectedHours = Array.from({ length: this.duration }, (_, i) => start + i);
+                this.refreshAvailability();
             },
 
             get timeRangeText() {
@@ -804,7 +923,14 @@
                 return `${count} item add-on dipilih (${this.savedAddons.map((a) => `${a.name} × ${a.qty || 1}`).join(', ')})`;
             },
 
+            toggleUsePoints() {
+                if (this.maxAllowedPoints === 0) return;
+                this.usePoints = !this.usePoints;
+                this.pointsToUse = this.usePoints ? this.maxAllowedPoints : 0;
+            },
+
             useMaxPoints() {
+                this.usePoints = this.maxAllowedPoints > 0;
                 this.pointsToUse = this.maxAllowedPoints;
             },
 
@@ -836,8 +962,17 @@
                     const stillValid = this.selectedHours.length > 0 && this.selectedHours.every((h) => availableHourValues.has(h));
                     if (!stillValid) {
                         const firstOpen = this.timeSlots.find((s) => !s.reserved);
-                        this.selectedHours = firstOpen ? [firstOpen.value] : [];
-                        this.duration = 1;
+                        if (firstOpen) {
+                            this.startHour = String(firstOpen.value);
+                            this.endHour = String(firstOpen.value + 1);
+                            this.selectedHours = [firstOpen.value];
+                            this.duration = 1;
+                        } else {
+                            this.startHour = '';
+                            this.endHour = '';
+                            this.selectedHours = [];
+                            this.duration = 0;
+                        }
                     }
 
                     // Hapus kursi terpilih yang kini statusnya booked/rusak

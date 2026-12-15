@@ -183,8 +183,8 @@
         @endif
 
         {{-- Filter Bar --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-            <div class="lg:col-span-2">
+        <div class="grid grid-cols-2 lg:grid-cols-12 gap-2.5 sm:gap-3 items-end">
+            <div class="col-span-2 sm:col-span-1 lg:col-span-2">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
                 <select x-model="status" @change="page = 1" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
                     <option value="all">Semua Status</option>
@@ -204,7 +204,7 @@
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Akhir</label>
                 <input x-model="dateEnd" @change="page = 1" type="date" class="w-full px-3 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
-            <div class="lg:col-span-6">
+            <div class="col-span-2 lg:col-span-6">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Refund</label>
                 <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode refund, kode transaksi, atau kustomer..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>

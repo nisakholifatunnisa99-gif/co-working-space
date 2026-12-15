@@ -75,27 +75,27 @@
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola kategori menu, daftar menu F&amp;B beserta gambar, dan paket menu coworking</p>
             </div>
 
-            <div class="inline-flex items-center gap-2 shrink-0">
-                <button @click="tab = 'menus'; category = 'all'; page = 1" :class="tab === 'menus' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">
+            <div class="grid grid-cols-2 sm:inline-flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <button @click="tab = 'menus'; category = 'all'; page = 1" :class="tab === 'menus' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="w-full sm:w-auto text-center px-4 py-2 rounded-full text-xs font-bold cursor-pointer">
                     Daftar Menu (<span x-text="menus.length"></span>)
                 </button>
-                <button @click="tab = 'packages'; category = 'all'; page = 1" :class="tab === 'packages' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer">
+                <button @click="tab = 'packages'; category = 'all'; page = 1" :class="tab === 'packages' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="w-full sm:w-auto text-center px-4 py-2 rounded-full text-xs font-bold cursor-pointer">
                     Paket Menu (<span x-text="packages.length"></span>)
                 </button>
             </div>
         </div>
 
         {{-- Toolbar Filter & Tombol Tambah --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex flex-wrap items-center gap-2 flex-1">
-                <input x-model="search" @input="page = 1" type="search" :placeholder="tab === 'menus' ? 'Cari nama menu...' : 'Cari nama paket atau isi menu...'" class="px-4 py-2 rounded-full bg-[#F4F6EE] text-xs min-w-[180px] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:flex-1">
+                <input x-model="search" @input="page = 1" type="search" :placeholder="tab === 'menus' ? 'Cari nama menu...' : 'Cari nama paket atau isi menu...'" class="col-span-2 sm:col-span-1 w-full sm:w-auto sm:flex-1 px-4 py-2 rounded-full bg-[#F4F6EE] text-xs sm:min-w-[180px] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
 
-                <select x-model="category" @change="page = 1" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
+                <select x-model="category" @change="page = 1" class="w-full sm:w-auto px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
                     <option value="all">Semua Kategori</option>
                     <template x-for="c in categories" :key="c"><option :value="c" x-text="c"></option></template>
                 </select>
 
-                <select x-model="status" @change="page = 1" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
+                <select x-model="status" @change="page = 1" class="w-full sm:w-auto px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer">
                     <option value="all">Semua Status</option>
                     <option value="Tersedia">Tersedia</option>
                     <option value="Habis">Habis</option>
@@ -104,14 +104,14 @@
                 </select>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <button @click="catModal = true" type="button" class="px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+                <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
                     + Tambah Kategori
                 </button>
-                <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
+                <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
                     + Tambah Menu
                 </a>
-                <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold">
+                <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold">
                     + Tambah Paket
                 </a>
             </div>

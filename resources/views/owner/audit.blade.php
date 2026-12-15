@@ -98,8 +98,8 @@
         </div>
 
         {{-- Filter Card --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-            <div class="lg:col-span-4">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-2 lg:grid-cols-12 gap-2.5 sm:gap-3">
+            <div class="col-span-2 lg:col-span-4">
                 <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1.5">Cari Aktivitas</label>
                 <div class="relative">
                     <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">

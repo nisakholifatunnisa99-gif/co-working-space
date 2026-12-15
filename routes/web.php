@@ -165,6 +165,9 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
 Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
     Route::get('/', [KasirDashboardController::class, 'index'])->name('dashboard');
     Route::get('/transaksi-menu', fn () => view('kasir.menu'))->name('menu');
+    Route::get('/transaksi-ruangan', fn () => view('kasir.spaces'))->name('spaces');
+    Route::get('/transaksi-ruangan/{id}', fn (int $id) => view('kasir.spaces-detail', ['spaceId' => $id]))->name('spaces.detail');
+    Route::get('/transaksi-ruangan/{id}/add-on', fn (int $id) => view('kasir.spaces-addon', ['spaceId' => $id]))->name('spaces.addon');
     Route::get('/riwayat-transaksi', fn () => view('kasir.transactions'))->name('transactions');
     Route::get('/perubahan-status', fn () => view('kasir.status'))->name('status');
 });

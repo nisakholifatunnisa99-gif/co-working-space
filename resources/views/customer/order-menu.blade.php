@@ -592,24 +592,29 @@
                     Keranjang masih kosong.<br>Klik <span class="font-semibold text-[#1B3800]">+ Tambah</span> untuk memilih menu.
                 </div>
 
-                {{-- Gunakan Poin Loyalitas --}}
-                <div class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <div>
-                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Gunakan Poin?</span>
-                            <span class="block font-body text-[10px] text-slate-500" x-text="`Saldo: ${pointConfig.available} poin (1 poin = ${formatRupiah(pointConfig.rupiah_per_point)})`"></span>
+                {{-- Gunakan Poin Loyalitas (Menonjol & Mudah Dijangkau) --}}
+                <div class="mt-4 rounded-2xl border-2 border-[#94DD22]/75 bg-gradient-to-br from-[#F4F6EE] to-[#E9F9CE]/65 p-3.5 space-y-2.5 shadow-2xs">
+                    <div class="flex items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-9 h-9 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 shadow-xs">
+                                <iconify-icon icon="lucide:coins" width="18" height="18"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <span class="block font-sans text-xs font-extrabold text-[#1B3800]">Gunakan Poin?</span>
+                                <span class="block font-body text-[11px] text-slate-600" x-text="`Saldo: ${pointConfig.available} poin · 1 poin = ${formatRupiah(pointConfig.rupiah_per_point)}`"></span>
+                            </div>
                         </div>
                         <button
                             type="button"
                             @click="toggleUsePoints()"
                             :disabled="maxRedeemablePoints === 0"
-                            :class="usePoints ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-[#F4F6EE] text-[#1B3800]'"
-                            class="px-3 py-1 rounded-full text-[11px] font-bold transition-colors disabled:opacity-40 cursor-pointer"
-                            x-text="usePoints ? 'Dipakai' : 'Pakai Poin'"
+                            :class="usePoints ? 'bg-[#1B3800] text-[#94DD22] border-[#1B3800]' : 'bg-white text-[#1B3800] border-[#1B3800]/25 hover:border-[#1B3800]'"
+                            class="px-3.5 py-1.5 rounded-full border font-sans text-[11px] font-extrabold transition-all disabled:opacity-40 cursor-pointer shrink-0 shadow-2xs"
+                            x-text="usePoints ? 'Aktif ✓' : 'Pakai Poin'"
                         ></button>
                     </div>
 
-                    <div x-cloak x-show="usePoints && maxRedeemablePoints > 0" class="rounded-xl bg-[#F7FAF1] border border-[#C3E69A] p-3 space-y-2">
+                    <div x-cloak x-show="usePoints && maxRedeemablePoints > 0" x-transition class="rounded-xl bg-white/95 border border-[#C3E69A] p-3 space-y-2">
                         <div class="flex items-center gap-2">
                             <input
                                 x-model.number="pointsInput"
@@ -621,12 +626,15 @@
                             <button
                                 type="button"
                                 @click="applyMaxPoints()"
-                                class="px-2.5 py-1.5 rounded-lg bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold shrink-0 cursor-pointer"
+                                class="px-3 py-1.5 rounded-lg bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-extrabold shrink-0 cursor-pointer transition-colors"
                             >
-                                Maks
+                                Pakai Maks
                             </button>
                         </div>
-                        <p class="font-body text-[10px] text-slate-600" x-text="`Min ${pointConfig.min_redeem} poin · Maks ${maxRedeemablePoints} poin (${pointConfig.max_discount_pct}% subtotal)`"></p>
+                        <div class="flex items-center justify-between gap-2 text-[10px] font-body">
+                            <span class="text-slate-500" x-text="`Min ${pointConfig.min_redeem} · Maks ${maxRedeemablePoints} poin (${pointConfig.max_discount_pct}%)`"></span>
+                            <span x-show="pointDiscount > 0" class="font-bold text-[#1B3800]" x-text="`Hemat ${formatRupiah(pointDiscount)}`"></span>
+                        </div>
                     </div>
                 </div>
 

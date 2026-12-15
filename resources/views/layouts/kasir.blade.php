@@ -48,6 +48,7 @@
         $kasirMenus = [
             ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),    'icon' => 'lucide:home'],
             ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),        'icon' => 'lucide:utensils'],
+            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.spaces'),       'active' => request()->routeIs('kasir.spaces*'),      'icon' => 'lucide:building-2'],
             ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*'),'icon' => 'lucide:receipt-text'],
             ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge],
             ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round'],

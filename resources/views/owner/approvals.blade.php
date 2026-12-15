@@ -44,8 +44,8 @@
         </div>
 
         {{-- Filter Bar --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-            <div class="relative lg:col-span-4">
+        <div class="grid grid-cols-2 lg:grid-cols-12 gap-2.5 sm:gap-3">
+            <div class="relative col-span-2 lg:col-span-4">
                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
                 </span>
@@ -161,18 +161,18 @@
                     </div>
 
                     {{-- Tombol Aksi --}}
-                    <div x-show="item.status === 'Pending'" class="flex flex-wrap items-center gap-2.5 pt-1">
+                    <div x-show="item.status === 'Pending'" class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 pt-1">
                         <button
                             @click="openApprove(item)"
                             type="button"
-                            class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
                         >
                             Setujui &amp; Terapkan Data
                         </button>
                         <button
                             @click="openReject(item)"
                             type="button"
-                            class="px-5 py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold transition-colors cursor-pointer"
                         >
                             Tolak Perubahan
                         </button>

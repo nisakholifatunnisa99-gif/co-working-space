@@ -34,9 +34,9 @@
 
     $navLinks = [
         ['label' => 'Home', 'href' => $isHomeRoute ? '#home' : route('home'), 'active' => $isHomeRoute],
+        ['label' => 'About', 'href' => route('about'), 'active' => $isAboutRoute],
         ['label' => 'Coworking', 'href' => route('coworking'), 'active' => $isCoworkingRoute],
         ['label' => 'Menu', 'href' => route('menu'), 'active' => $isMenuRoute],
-        ['label' => 'About', 'href' => route('about'), 'active' => $isAboutRoute],
         ['label' => 'FAQ', 'href' => route('faq'), 'active' => $isFaqRoute],
     ];
 @endphp
@@ -58,7 +58,6 @@
             @auth
                 <a
                     href="{{ route(auth()->user()->dashboardRouteName()) }}"
-                    wire:navigate
                     title="Buka Dashboard"
                     class="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
@@ -110,9 +109,9 @@
     <div x-cloak x-show="mobileOpen" x-transition @click="if ($event.target.closest('a')) mobileOpen = false" class="md:hidden bg-white border-t border-slate-100">
         <div class="px-4 py-4 flex flex-col gap-2">
             <a href="{{ $isHomeRoute ? '#home' : route('home') }}" @if (!$isHomeRoute) wire:navigate @endif class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isHomeRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Home</a>
+             <a href="{{ route('about') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isAboutRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">About</a>
             <a href="{{ route('coworking') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isCoworkingRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Coworking</a>
             <a href="{{ route('menu') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isMenuRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">Menu</a>
-            <a href="{{ route('about') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isAboutRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">About</a>
             <a href="{{ route('faq') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isFaqRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">FAQ</a>
 
             @auth

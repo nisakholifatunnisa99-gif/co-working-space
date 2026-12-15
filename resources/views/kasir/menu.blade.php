@@ -113,6 +113,63 @@
     ];
 
     $initialCategory = request('kategori', 'semua');
+
+    $serviceData = $serviceData ?? [
+        'cafe' => [
+            'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor', 'Meja Loft'],
+            'tables' => [
+                ['code' => 'C-01', 'booked' => false],
+                ['code' => 'C-02', 'booked' => false],
+                ['code' => 'C-03', 'booked' => true],
+                ['code' => 'C-04', 'booked' => false],
+                ['code' => 'C-05', 'booked' => false],
+                ['code' => 'C-06', 'booked' => false],
+                ['code' => 'C-07', 'booked' => true],
+                ['code' => 'C-08', 'booked' => false],
+            ],
+        ],
+        'cowork' => [
+            'enabled' => true,
+            'rooms' => [
+                [
+                    'id'            => 1,
+                    'name'          => 'Shared Desk A',
+                    'jenis_ruangan' => 'shared',
+                    'seats'         => [
+                        ['code' => 'A-01', 'booked' => false],
+                        ['code' => 'A-02', 'booked' => false],
+                        ['code' => 'A-03', 'booked' => true],
+                        ['code' => 'A-04', 'booked' => false],
+                        ['code' => 'A-05', 'booked' => false],
+                        ['code' => 'A-06', 'booked' => false],
+                    ],
+                ],
+                [
+                    'id'            => 2,
+                    'name'          => 'Shared Desk B',
+                    'jenis_ruangan' => 'shared',
+                    'seats'         => [
+                        ['code' => 'B-01', 'booked' => false],
+                        ['code' => 'B-02', 'booked' => true],
+                        ['code' => 'B-03', 'booked' => false],
+                        ['code' => 'B-04', 'booked' => false],
+                    ],
+                ],
+                [
+                    'id'            => 3,
+                    'name'          => 'Ruang Merapi (Private)',
+                    'jenis_ruangan' => 'private',
+                    'seats'         => [],
+                ],
+                [
+                    'id'            => 4,
+                    'name'          => 'Ruang Rinjani (Private)',
+                    'jenis_ruangan' => 'private',
+                    'seats'         => [],
+                ],
+            ],
+        ],
+    ];
 @endphp
 
 @section('title', 'Transaksi Menu Kasir — Pangrango Space')
@@ -145,27 +202,169 @@
             </div>
         </div>
 
-        {{-- Filter Kategori --}}
-        <div class="flex flex-wrap items-center gap-2">
-            @foreach ($categories as $cat)
-                <button
-                    @click="activeCategory = '{{ $cat['slug'] }}'"
-                    :class="activeCategory === '{{ $cat['slug'] }}'
-                        ? 'bg-[#1B3800] text-white border-[#1B3800]'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-[#1B3800] hover:text-[#1B3800]'"
-                    type="button"
-                    class="px-3.5 py-1.5 rounded-full border font-sans text-xs font-semibold transition-colors cursor-pointer"
-                >
-                    {{ $cat['label'] }}
-                </button>
-            @endforeach
-        </div>
-
         {{-- Grid Katalog & Panel Pesanan Aktif --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
             {{-- Katalog Menu (Kiri) --}}
-            <div class="lg:col-span-8">
+            <div class="lg:col-span-8 space-y-5">
+
+                {{-- ================= DETAIL LAYANAN & PENGANTARAN (SEPERTI DASHBOARD PENGGUNA) ================= --}}
+                <div class="rounded-2xl border border-[#C3E69A]/70 bg-[#F4F6EE]/70 p-4 sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5">
+                        <div>
+                            <h2 class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]">
+                                Detail Layanan &amp; Pengantaran
+                            </h2>
+                            <p class="font-body text-[11px] text-slate-600 mt-0.5">
+                                Pilih area layanan agar pesanan diantar ke meja kafe atau ruangan coworking yang tepat.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E2F4C7] text-[#1B3800] font-body text-[11px] font-semibold shrink-0">
+                                <iconify-icon icon="lucide:map-pin" width="14" height="14" class="shrink-0"></iconify-icon>
+                                <span x-text="deliveryBadgeText"></span>
+                            </span>
+
+                            <a
+                                href="{{ route('kasir.spaces') }}"
+                                wire:navigate
+                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-[11px] font-bold transition-colors shrink-0"
+                            >
+                                <iconify-icon icon="lucide:building-2" width="13" height="13" class="text-[#94DD22]"></iconify-icon>
+                                <span>Transaksi Ruangan</span>
+                                <iconify-icon icon="lucide:arrow-right" width="13" height="13"></iconify-icon>
+                            </a>
+                        </div>
+                    </div>
+
+                    {{-- Jenis Layanan: Cafe vs Coworking Space --}}
+                    <div class="mt-4">
+                        <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
+                            Jenis Layanan
+                        </span>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                @click="setServiceType('cafe')"
+                                :class="serviceType === 'cafe' ? 'border-2 border-[#1B3800]' : 'border border-slate-200 hover:border-[#94DD22]'"
+                                class="flex items-center gap-3 p-3.5 rounded-xl bg-white text-left transition-all cursor-pointer"
+                            >
+                                <span
+                                    :class="serviceType === 'cafe' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
+                                    class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
+                                >
+                                    <iconify-icon icon="lucide:coffee" width="16" height="16"></iconify-icon>
+                                </span>
+                                <div>
+                                    <span class="block font-sans text-xs font-bold text-[#1B3800]">Cafe</span>
+                                    <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; pilih nomor meja</span>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="setServiceType('cowork')"
+                                :class="serviceType === 'cowork' ? 'border-2 border-[#1B3800]' : 'border border-slate-200 hover:border-[#94DD22]'"
+                                class="flex items-center gap-3 p-3.5 rounded-xl bg-white text-left transition-all cursor-pointer"
+                            >
+                                <span
+                                    :class="serviceType === 'cowork' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
+                                    class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors"
+                                >
+                                    <iconify-icon icon="lucide:layout-grid" width="16" height="16"></iconify-icon>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <span class="block font-sans text-xs font-bold text-[#1B3800]">Coworking Space</span>
+                                    <span class="block font-body text-[11px] text-slate-500">Antar ke ruangan Private / kursi Shared</span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Pilih Area Cafe --}}
+                    <div x-show="serviceType === 'cafe'" class="mt-4">
+                        <label for="kasir-cafe-location" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                            Area Cafe
+                        </label>
+                        <select
+                            id="kasir-cafe-location"
+                            x-model="cafeLocation"
+                            class="w-full sm:w-80 px-4 py-2 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                        >
+                            <template x-for="loc in (serviceData.cafe?.locations || [])" :key="loc">
+                                <option :value="loc" x-text="loc"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    {{-- Pilih Ruangan Coworking --}}
+                    <div x-cloak x-show="serviceType === 'cowork'" class="mt-4">
+                        <label for="kasir-cowork-room" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                            Pilih Ruangan Coworking
+                        </label>
+                        <select
+                            id="kasir-cowork-room"
+                            x-model="selectedRoomId"
+                            @change="onCoworkRoomChange()"
+                            class="w-full sm:w-80 px-4 py-2 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                        >
+                            <template x-for="room in coworkRooms" :key="room.id">
+                                <option :value="String(room.id)" x-text="`${room.name} (${room.jenis_ruangan === 'private' ? 'Private' : 'Shared'})`"></option>
+                            </template>
+                        </select>
+
+                        <p
+                            x-show="selectedCoworkRoom?.jenis_ruangan === 'private'"
+                            class="mt-2 font-body text-[11px] text-[#5b8e09] font-semibold"
+                        >
+                            Ruang Private dipilih — pesanan akan diantarkan langsung ke ruangan tanpa perlu memilih kursi.
+                        </p>
+                    </div>
+
+                    {{-- Pilih Nomor Meja (Cafe) / Pilih Kursi (Cowork Shared) --}}
+                    <div x-show="needsSeatPicker" class="mt-4">
+                        <div class="flex items-center gap-4 mb-2">
+                            <span class="font-sans text-xs font-bold text-[#1B3800]" x-text="serviceType === 'cafe' ? 'Pilih Nomor Meja Cafe' : 'Pilih Kursi Ruangan'"></span>
+                            <span x-text="`Tersedia: ${availableSeatsCount} ${serviceType === 'cafe' ? 'meja' : 'kursi'}`" class="font-body text-[11px] text-slate-500"></span>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <template x-for="s in activeSeats" :key="s.code">
+                                <button
+                                    type="button"
+                                    :disabled="s.booked"
+                                    @click="if (!s.booked) seat = s.code"
+                                    :class="s.booked
+                                        ? 'bg-slate-200/70 border-slate-200 text-slate-400 cursor-not-allowed'
+                                        : (seat === s.code ? 'bg-[#1B3800] border-[#1B3800] text-white shadow-xs cursor-pointer' : 'bg-white border-slate-300 text-[#1B3800] hover:border-[#94DD22] cursor-pointer')"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all"
+                                >
+                                    <iconify-icon icon="lucide:armchair" width="14" height="14" class="shrink-0"></iconify-icon>
+                                    <span x-text="s.code"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Filter Kategori --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    @foreach ($categories as $cat)
+                        <button
+                            @click="activeCategory = '{{ $cat['slug'] }}'"
+                            :class="activeCategory === '{{ $cat['slug'] }}'
+                                ? 'bg-[#1B3800] text-white border-[#1B3800]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-[#1B3800] hover:text-[#1B3800]'"
+                            type="button"
+                            class="px-3.5 py-1.5 rounded-full border font-sans text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            {{ $cat['label'] }}
+                        </button>
+                    @endforeach
+                </div>
+
+                {{-- Grid Kartu Menu --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <template x-for="item in filteredCatalog" :key="item.id">
                         <button
@@ -210,7 +409,7 @@
                 <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
                         <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Pesanan Aktif</h2>
-                        <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="`${orderCode} · ${tableName}`"></p>
+                        <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="`${orderCode} · ${deliveryBadgeText}`"></p>
                     </div>
                     <button @click="resetCart()" type="button" class="font-sans text-xs font-bold text-red-600 hover:underline cursor-pointer">
                         Reset
@@ -359,9 +558,9 @@
                         <span class="text-slate-500">Kode Transaksi</span>
                         <span class="font-mono font-bold text-[#1B3800]" x-text="orderCode"></span>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-500">Meja / Pelanggan</span>
-                        <span class="font-semibold text-[#1B3800]" x-text="`${memberName} · ${tableName}`"></span>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500 shrink-0">Layanan / Pelanggan</span>
+                        <span class="font-semibold text-[#1B3800] text-right" x-text="`${memberName} · ${deliveryBadgeText}`"></span>
                     </div>
                     <div class="flex justify-between pt-2 border-t border-slate-200/80">
                         <span class="font-bold text-[#1B3800]">Total Tagihan</span>
@@ -394,9 +593,18 @@
 
     <script>
         function kasirMenuPos() {
+            const serviceData = @js($serviceData);
+            const firstCafeSeat = (serviceData.cafe?.tables || []).find((t) => !t.booked)?.code || 'C-01';
+            const firstRoom = (serviceData.cowork?.rooms || [])[0] || null;
+
             return {
                 search: '',
                 activeCategory: @js($initialCategory),
+                serviceData,
+                serviceType: 'cafe',
+                cafeLocation: serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor',
+                selectedRoomId: firstRoom ? String(firstRoom.id) : '',
+                seat: firstCafeSeat,
                 orderCode: '#TRX-1042',
                 tableName: 'Meja Loft #4',
                 memberName: 'Dina Aulia',
@@ -411,6 +619,45 @@
                     { id: 1, name: 'Fresh Focus Combo', price: 50000, qty: 1 },
                     { id: 2, name: 'Butterscotch Sea Salt Latte', price: 30000, qty: 1 },
                 ],
+                get coworkRooms() {
+                    return this.serviceData.cowork?.rooms || [];
+                },
+                get selectedCoworkRoom() {
+                    return this.coworkRooms.find((r) => String(r.id) === String(this.selectedRoomId)) || this.coworkRooms[0] || null;
+                },
+                get activeSeats() {
+                    if (this.serviceType === 'cafe') {
+                        return this.serviceData.cafe?.tables || [];
+                    }
+                    return this.selectedCoworkRoom?.seats || [];
+                },
+                get needsSeatPicker() {
+                    if (this.serviceType === 'cafe') return true;
+                    return this.selectedCoworkRoom?.jenis_ruangan !== 'private';
+                },
+                get availableSeatsCount() {
+                    return this.activeSeats.filter((s) => !s.booked).length;
+                },
+                get deliveryBadgeText() {
+                    if (this.serviceType === 'cafe') {
+                        return `Cafe · ${this.cafeLocation}${this.seat ? ' · Meja ' + this.seat : ''}`;
+                    }
+                    const room = this.selectedCoworkRoom;
+                    if (!room) return 'Coworking Space';
+                    if (room.jenis_ruangan === 'private') {
+                        return `Coworking · ${room.name}`;
+                    }
+                    return `Coworking · ${room.name}${this.seat ? ' · Kursi ' + this.seat : ''}`;
+                },
+                setServiceType(type) {
+                    this.serviceType = type;
+                    const firstAvail = this.activeSeats.find((s) => !s.booked);
+                    this.seat = firstAvail ? firstAvail.code : '';
+                },
+                onCoworkRoomChange() {
+                    const firstAvail = this.activeSeats.find((s) => !s.booked);
+                    this.seat = firstAvail ? firstAvail.code : '';
+                },
                 get filteredCatalog() {
                     const q = this.search.trim().toLowerCase();
                     return this.catalog.filter((item) => {

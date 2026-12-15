@@ -34,12 +34,21 @@
                 </p>
             </div>
 
-            <a
-                href="{{ route('kasir.menu') }}"
-                class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shadow-xs shrink-0"
-            >
-                + Transaksi Menu Baru
-            </a>
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+                <a
+                    href="{{ route('home') }}"
+                    class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-[#C3E69A] hover:bg-[#F4F6EE] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold transition-all shadow-2xs"
+                >
+                    <iconify-icon icon="lucide:globe" width="14" height="14" class="shrink-0"></iconify-icon>
+                    <span>Jelajahi Website</span>
+                </a>
+                <a
+                    href="{{ route('kasir.menu') }}"
+                    class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shadow-xs"
+                >
+                    + Transaksi Menu Baru
+                </a>
+            </div>
         </div>
 
         {{-- Banner Sambutan Kasir --}}

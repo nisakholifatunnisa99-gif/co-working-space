@@ -15,6 +15,7 @@
     $menus = $menus ?? [
         (object) [
             'id' => 1,
+            'slug' => 'fresh-focus-combo',
             'name' => 'Fresh Focus Combo',
             'description' => 'Paket hemat berisi Crispy Cheese Potato Ball renyah + Blue Citrus Sparkle dingin menyegarkan.',
             'price' => 42000,
@@ -24,6 +25,7 @@
         ],
         (object) [
             'id' => 2,
+            'slug' => 'lunch-break-fuel',
             'name' => 'Lunch Break Fuel',
             'description' => 'Paket makan siang lengkap berisi Crispy Chicken Katsu Bowl hangat + Lychee Mint Iced Tea dingin.',
             'price' => 48000,
@@ -33,6 +35,7 @@
         ],
         (object) [
             'id' => 3,
+            'slug' => 'butterscotch-sea-salt-latte',
             'name' => 'Butterscotch Sea Salt Latte',
             'description' => 'Espresso, Susu Creamy, Sirup Butterscotch, Sea Salt Foam',
             'price' => 34000,
@@ -42,35 +45,68 @@
         ],
     ];
 
-    $spaces = $spaces ?? [
-        (object) [
-            'id' => 1,
-            'name' => 'Chill Corner',
-            'description' => 'Area duduk santai (sofa atau bean bag) untuk kerja ringan, membaca, atau mengobrol santai sambil ngopi.',
-            'price' => 35000,
-            'unit' => 'jam',
-            'capacity' => '1–4 Orang',
-            'image' => asset('images/chill.jpg'),
-        ],
-        (object) [
-            'id' => 2,
-            'name' => 'Shared Spot',
-            'description' => 'Meja individu di ruang terbuka (hot desking) untuk pengunjung yang bekerja sendiri dengan sistem sewa per kursi.',
-            'price' => 25000,
-            'unit' => 'jam',
-            'capacity' => '1 Kursi (Hot Desk)',
-            'image' => asset('images/share.jpg'),
-        ],
-        (object) [
-            'id' => 3,
-            'name' => 'Private Space',
-            'description' => 'Ruangan tertutup dan kedap suara untuk rapat tim, kelas kecil, atau acara privat tanpa terganggu suasana kafe.',
-            'price' => 150000,
-            'unit' => 'jam',
-            'capacity' => '6–10 Orang',
-            'image' => asset('images/private.jpg'),
-        ],
-    ];
+    if (!isset($spaces)) {
+        $dbSpaces = \App\Models\Ruangan::query()
+            ->where('status_aktif', true)
+            ->where('status_persetujuan', 'disetujui')
+            ->with(['tarif' => fn ($q) => $q->whereNull('berlaku_sampai')])
+            ->orderBy('id_ruangan')
+            ->take(3)
+            ->get();
+
+        if ($dbSpaces->isNotEmpty()) {
+            $spaces = $dbSpaces->map(function (\App\Models\Ruangan $r): object {
+                $perJam = $r->tarif->firstWhere('nama_paket', 'per_jam') ?? $r->tarif->first();
+                $img = filled($r->foto_ruangan)
+                    ? (\Illuminate\Support\Str::startsWith($r->foto_ruangan, ['http://', 'https://', '/']) ? $r->foto_ruangan : asset($r->foto_ruangan))
+                    : asset($r->jenis_ruangan === 'private' ? 'images/private.jpg' : 'images/share.jpg');
+
+                return (object) [
+                    'id' => $r->id_ruangan,
+                    'slug' => $r->slug,
+                    'name' => $r->nama_ruangan,
+                    'description' => $r->deskripsi ?? '',
+                    'price' => $perJam ? (int) $perJam->harga_tarif : 0,
+                    'unit' => 'jam',
+                    'capacity' => "1–{$r->kapasitas} Orang",
+                    'image' => $img,
+                ];
+            })->all();
+        } else {
+            $spaces = [
+                (object) [
+                    'id' => 1,
+                    'slug' => 'chill-corner',
+                    'name' => 'Chill Corner',
+                    'description' => 'Area duduk santai (sofa atau bean bag) untuk kerja ringan, membaca, atau mengobrol santai sambil ngopi.',
+                    'price' => 35000,
+                    'unit' => 'jam',
+                    'capacity' => '1–4 Orang',
+                    'image' => asset('images/chill.jpg'),
+                ],
+                (object) [
+                    'id' => 2,
+                    'slug' => 'shared-spot',
+                    'name' => 'Shared Spot',
+                    'description' => 'Meja individu di ruang terbuka (hot desking) untuk pengunjung yang bekerja sendiri dengan sistem sewa per kursi.',
+                    'price' => 25000,
+                    'unit' => 'jam',
+                    'capacity' => '1 Kursi (Hot Desk)',
+                    'image' => asset('images/share.jpg'),
+                ],
+                (object) [
+                    'id' => 3,
+                    'slug' => 'private-space',
+                    'name' => 'Private Space',
+                    'description' => 'Ruangan tertutup dan kedap suara untuk rapat tim, kelas kecil, atau acara privat tanpa terganggu suasana kafe.',
+                    'price' => 150000,
+                    'unit' => 'jam',
+                    'capacity' => '6–10 Orang',
+                    'image' => asset('images/private.jpg'),
+                ],
+            ];
+        }
+    }
 
     $testimonials = $testimonials ?? [
         (object) [
@@ -289,18 +325,14 @@
                         </div>
 
                         <div class="px-5 pb-5 pt-2 flex justify-end">
-                            <button
-                                type="button"
-                                class="btn-lihat-harga inline-flex items-center gap-1.5 text-sm font-bold text-[#1A3C0E] hover:text-[#5b8e09] transition-colors cursor-pointer group/btn"
-                                data-name="{{ $item->name }}"
-                                data-desc="{{ $item->description }}"
-                                data-price="{{ $item->price }}"
-                                data-category="{{ $item->category ?? 'Menu Pilihan' }}"
-                                data-image="{{ $item->image }}"
+                            <a
+                                href="{{ route('menu.show', $item->slug ?? $item->id) }}"
+                                wire:navigate
+                                class="inline-flex items-center gap-1.5 text-sm font-bold text-[#1A3C0E] hover:text-[#5b8e09] transition-colors group/btn"
                             >
                                 Lihat Harga
                                 <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover/btn:translate-x-1 transition-transform"></iconify-icon>
-                            </button>
+                            </a>
                         </div>
                     </article>
                 @endforeach
@@ -356,7 +388,8 @@
 
                         <div class="px-5 pb-5 pt-2 flex justify-end">
                             <a
-                                href="{{ route('coworking.show', $space->id) }}"
+                                href="{{ route('coworking.show', $space->slug ?? $space->id) }}"
+                                wire:navigate
                                 class="inline-flex items-center gap-1.5 text-sm font-bold text-[#1B3800] hover:text-[#4d7c0f] transition-colors group/btn"
                             >
                                 Lihat Harga

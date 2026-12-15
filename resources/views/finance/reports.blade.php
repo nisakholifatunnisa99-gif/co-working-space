@@ -104,7 +104,7 @@
         {{-- Rekap Pemasukan (4 Kartu) --}}
         <div class="space-y-3">
             <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Rekap Pemasukan</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5">
                     <span class="font-body text-xs text-slate-500">Booking Ruangan</span>
                     <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(summary.booking)">
@@ -136,25 +136,25 @@
         </div>
 
         {{-- Filter & Ekspor Toolbar --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-wrap lg:flex-nowrap items-center gap-2.5">
-            <div class="relative flex-1 min-w-[200px]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div class="relative w-full lg:flex-1 lg:min-w-[200px]">
                 <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
                 </span>
                 <input x-model="search" type="search" placeholder="Cari kode transaksi, ruangan, atau pembeli..." class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
 
-            <div class="flex items-center gap-2">
-                <input x-model="dateStart" @change="errorMsg = ''" type="date" aria-label="Tanggal Mulai" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+            <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2 w-full lg:w-auto">
+                <input x-model="dateStart" @change="errorMsg = ''" type="date" aria-label="Tanggal Mulai" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
                 <span class="text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" @change="errorMsg = ''" type="date" aria-label="Tanggal Akhir" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" @change="errorMsg = ''" type="date" aria-label="Tanggal Akhir" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto shrink-0">
                 <button
                     @click="triggerExport('excel')"
                     type="button"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
+                    class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
                 >
                     <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
                     <span>Ekspor Excel</span>
@@ -162,7 +162,7 @@
                 <button
                     @click="triggerExport('pdf')"
                     type="button"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-colors cursor-pointer"
+                    class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-colors cursor-pointer"
                 >
                     <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
                     <span>Ekspor PDF</span>

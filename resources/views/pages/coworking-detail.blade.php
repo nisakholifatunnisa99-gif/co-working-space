@@ -1,18 +1,15 @@
 @extends('layouts.app')
 
 @php
-    // =========================================================================
-    // DATA FALLBACK DUMMY PER RUANGAN (Nantinya ditimpa Controller Backend)
-    // Setiap ruang punya harga, kapasitas, deskripsi, dan fasilitas berbeda
-    // =========================================================================
     $allSpaces = [
         1 => (object) [
-            'id' => 1,
+            'id' => 'chill-corner',
+            'db_id' => 1,
             'name' => 'Chill Corner',
+            'type_label' => 'Shared Space',
             'price' => 40000,
             'unit' => 'jam',
-            'pax' => '1–4 Pax',
-            'max_participants' => 4,
+            'pax' => '1–4 Orang',
             'image' => asset('images/chill.jpg'),
             'description' => 'Ruang coworking bergaya lounge dengan sofa empuk, meja santai, dan pencahayaan hangat. Dilengkapi area duduk yang nyaman serta suasana tenang, cocok untuk bekerja, mengerjakan tugas, berdiskusi, maupun bersantai sambil menikmati kopi.',
             'facilities' => [
@@ -25,12 +22,13 @@
             ],
         ],
         2 => (object) [
-            'id' => 2,
+            'id' => 'shared-spot',
+            'db_id' => 2,
             'name' => 'Shared Spot',
+            'type_label' => 'Shared Space',
             'price' => 50000,
             'unit' => 'jam',
-            'pax' => '1 Pax',
-            'max_participants' => 1,
+            'pax' => '1 Orang',
             'image' => asset('images/share.jpg'),
             'description' => 'Area kerja terbuka (hot desking) dengan meja luas dan pencahayaan alami yang terang. Ideal bagi pekerja remote, freelancer, atau mahasiswa yang membutuhkan fokus tinggi dan suasana kerja yang produktif.',
             'facilities' => [
@@ -43,12 +41,13 @@
             ],
         ],
         3 => (object) [
-            'id' => 3,
+            'id' => 'private-space',
+            'db_id' => 3,
             'name' => 'Private Space',
+            'type_label' => 'Private Space',
             'price' => 200000,
             'unit' => 'jam',
-            'pax' => '6–10 Pax',
-            'max_participants' => 10,
+            'pax' => '6–10 Orang',
             'image' => asset('images/private.jpg'),
             'description' => 'Ruangan tertutup dan kedap suara yang dirancang khusus untuk rapat tim, presentasi klien, kelas kecil, atau acara privat tanpa terganggu keramaian area kafe.',
             'facilities' => [
@@ -64,91 +63,87 @@
 
     $spaceId = (int) ($id ?? 1);
     $space = $space ?? ($allSpaces[$spaceId] ?? $allSpaces[1]);
+    $spaceTypeLabel = $space->type_label
+        ?? (($space->type ?? '') === 'private' || str_contains(strtolower((string) ($space->name ?? '')), 'private')
+            ? 'Private Space'
+            : 'Shared Space');
 
-    // Contoh dummy slot jam (status 'reserved' tampil abu-abu & disabled)
-    $timeSlots = $timeSlots ?? [
-        ['hour' => '08.00', 'value' => 8,  'reserved' => true],
-        ['hour' => '09.00', 'value' => 9,  'reserved' => true],
-        ['hour' => '10.00', 'value' => 10, 'reserved' => true],
-        ['hour' => '11.00', 'value' => 11, 'reserved' => false],
-        ['hour' => '12.00', 'value' => 12, 'reserved' => false],
-        ['hour' => '13.00', 'value' => 13, 'reserved' => false],
-        ['hour' => '14.00', 'value' => 14, 'reserved' => false],
-        ['hour' => '15.00', 'value' => 15, 'reserved' => false],
-        ['hour' => '16.00', 'value' => 16, 'reserved' => false],
-        ['hour' => '17.00', 'value' => 17, 'reserved' => false],
-        ['hour' => '18.00', 'value' => 18, 'reserved' => false],
-        ['hour' => '19.00', 'value' => 19, 'reserved' => false],
-        ['hour' => '20.00', 'value' => 20, 'reserved' => false],
-    ];
+    $bookingUrl = route('booking');
+    if (auth()->check()) {
+        $dashboardRoute = auth()->user()->dashboardRouteName();
+        $bookingUrl = $dashboardRoute === 'dashboard'
+            ? route('customer.spaces.detail', $space->db_id ?? $space->id)
+            : route($dashboardRoute);
+    }
 
-    // Contoh dummy denah Zona A - D (kursi 'booked' tampil abu-abu & disabled)
-    $seatZones = $seatZones ?? [
-        [
-            'title' => 'MEJA ZONA A',
-            'desk'  => 'Meja kerja A',
-            'top'   => [
-                ['code' => 'A1', 'booked' => false],
-                ['code' => 'A2', 'booked' => false],
-                ['code' => 'A3', 'booked' => false],
-            ],
-            'bottom' => [
-                ['code' => 'A4', 'booked' => false],
-                ['code' => 'A5', 'booked' => false],
-                ['code' => 'A6', 'booked' => false],
-            ],
-        ],
-        [
-            'title' => 'MEJA ZONA B',
-            'desk'  => 'Meja kerja B',
-            'top'   => [
-                ['code' => 'B1', 'booked' => true],
-                ['code' => 'B2', 'booked' => true],
-                ['code' => 'B3', 'booked' => true],
-            ],
-            'bottom' => [
-                ['code' => 'B4', 'booked' => false],
-                ['code' => 'B5', 'booked' => false],
-                ['code' => 'B6', 'booked' => false],
-            ],
-        ],
-        [
-            'title' => 'MEJA ZONA C',
-            'desk'  => 'Meja kerja C',
-            'top'   => [
-                ['code' => 'C1', 'booked' => true],
-                ['code' => 'C2', 'booked' => true],
-                ['code' => 'C3', 'booked' => true],
-            ],
-            'bottom' => [
-                ['code' => 'C4', 'booked' => false],
-                ['code' => 'C5', 'booked' => false],
-                ['code' => 'C6', 'booked' => false],
-            ],
-        ],
-        [
-            'title' => 'MEJA ZONA D',
-            'desk'  => 'Meja kerja D',
-            'top'   => [
-                ['code' => 'D1', 'booked' => true],
-                ['code' => 'D2', 'booked' => true],
-                ['code' => 'D3', 'booked' => true],
-            ],
-            'bottom' => [
-                ['code' => 'D4', 'booked' => true],
-                ['code' => 'D5', 'booked' => true],
-                ['code' => 'D6', 'booked' => true],
-            ],
-        ],
-    ];
+    // Bonus Menu (ambil dari DB jika ada, fallback ke 2 menu default)
+    $bonusMenus = $bonusMenus ?? [];
+    if (empty($bonusMenus) && !empty($space->db_id)) {
+        try {
+            $dbBonuses = \App\Models\BonusRuangan::query()
+                ->with('menu')
+                ->where('id_ruangan', $space->db_id)
+                ->get();
 
-    // Pilihan Paket F&B Opsional
-    $fnbPackages = $fnbPackages ?? [
-        ['id' => '',  'label' => 'Tanpa paket', 'price' => 0],
-        ['id' => 1,   'label' => 'Fresh Focus Combo (+Rp 50.000)', 'price' => 50000],
-        ['id' => 2,   'label' => 'Lunch Break Fuel (+Rp 55.000)', 'price' => 55000],
-        ['id' => 3,   'label' => 'Butterscotch Sea Salt Latte (+Rp 35.000)', 'price' => 35000],
-    ];
+            if ($dbBonuses->isNotEmpty()) {
+                $bonusMenus = $dbBonuses->map(function ($b): array {
+                    $m = $b->menu;
+                    $img = $m && filled($m->foto_menu)
+                        ? (\Illuminate\Support\Str::startsWith($m->foto_menu, ['http://', 'https://', '/']) ? $m->foto_menu : asset($m->foto_menu))
+                        : asset('images/latte.jpg');
+
+                    return [
+                        'name'  => $m?->nama_menu ?? 'Minuman Kafe Pilihan',
+                        'qty'   => max(1, (int) ($b->jumlah ?? 1)) . 'x',
+                        'image' => $img,
+                    ];
+                })->all();
+            }
+        } catch (\Throwable $e) {
+            // fallback ke default di bawah
+        }
+    }
+
+    if (empty($bonusMenus)) {
+        $bonusMenus = [
+            ['name' => 'Es Kopi Susu Gula Aren', 'qty' => '1x', 'image' => asset('images/latte.jpg')],
+            ['name' => 'Butter Croissant',       'qty' => '1x', 'image' => asset('images/oricroissant.jpg')],
+        ];
+    }
+
+    // Rekomendasi Ruangan Lainnya (ambil dari DB, kecualikan ruangan yang sedang dibuka)
+    $otherSpaces = $otherSpaces ?? [];
+    if (empty($otherSpaces)) {
+        try {
+            $currentDbId = $space->db_id ?? null;
+            $dbOthers = \App\Models\Ruangan::query()
+                ->where('status_aktif', true)
+                ->where('status_persetujuan', 'disetujui')
+                ->when($currentDbId, fn ($q) => $q->where('id_ruangan', '!=', $currentDbId))
+                ->with(['tarif' => fn ($q) => $q->whereNull('berlaku_sampai')])
+                ->orderBy('id_ruangan')
+                ->take(3)
+                ->get();
+
+            $otherSpaces = $dbOthers->map(function (\App\Models\Ruangan $r): object {
+                $perJam = $r->tarif->firstWhere('nama_paket', 'per_jam') ?? $r->tarif->first();
+                $img = filled($r->foto_ruangan)
+                    ? (\Illuminate\Support\Str::startsWith($r->foto_ruangan, ['http://', 'https://', '/']) ? $r->foto_ruangan : asset($r->foto_ruangan))
+                    : asset($r->jenis_ruangan === 'private' ? 'images/private.jpg' : 'images/share.jpg');
+
+                return (object) [
+                    'slug'        => $r->slug,
+                    'name'        => $r->nama_ruangan,
+                    'type_badge'  => $r->jenis_ruangan === 'private' ? 'Private Room' : 'Shared Workspace',
+                    'description' => $r->deskripsi ?? '',
+                    'price'       => $perJam ? (int) $perJam->harga_tarif : 0,
+                    'image'       => $img,
+                ];
+            })->all();
+        } catch (\Throwable $e) {
+            $otherSpaces = [];
+        }
+    }
 @endphp
 
 @section('title', $space->name . ' — Coworking Pangrango Space')
@@ -158,15 +153,6 @@
     .font-body {
         font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
     }
-
-    @keyframes dropdownIn {
-        from { opacity: 0; transform: translateY(-6px) scale(0.98); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    .dropdown-open {
-        animation: dropdownIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
 </style>
 @endpush
 
@@ -174,13 +160,22 @@
     <section class="bg-white pt-8 pb-20 sm:pt-10 sm:pb-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+            {{-- Breadcrumb --}}
+            <nav aria-label="Breadcrumb" class="mb-6 flex items-center gap-2 font-body text-xs text-slate-500">
+                <a href="{{ route('home') }}" wire:navigate class="hover:text-[#1B3800] transition-colors">Beranda</a>
+                <span>/</span>
+                <a href="{{ route('coworking') }}" wire:navigate class="hover:text-[#1B3800] transition-colors">Space</a>
+                <span>/</span>
+                <span class="font-semibold text-[#1B3800]">Detail Space</span>
+            </nav>
 
-                {{-- ================= KOLOM KIRI: FOTO, DESKRIPSI & FASILITAS ================= --}}
-                <div class="lg:col-span-7 animate-fade-up">
-                    {{-- Foto Ruangan --}}
+            {{-- ================= HERO: FOTO RUANGAN + TENTANG RUANG & KAPASITAS + PESAN SEKARANG ================= --}}
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+
+                {{-- Kiri: Foto Ruangan --}}
+                <div class="lg:col-span-6 pg-hero-item" style="animation-delay: 0ms;">
                     <div class="rounded-3xl border border-[#C3E69A] bg-white p-2.5 sm:p-3 shadow-xs">
-                        <div class="relative overflow-hidden rounded-2xl bg-slate-100 aspect-[4/3] group">
+                        <div class="relative overflow-hidden rounded-2xl bg-slate-100 aspect-[16/10] group">
                             <img
                                 src="{{ $space->image }}"
                                 alt="{{ $space->name }}"
@@ -188,383 +183,180 @@
                             >
                         </div>
                     </div>
-
-                    {{-- Tentang Ruang Ini --}}
-                    <div class="mt-7">
-                        <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
-                            Tentang Ruang ini
-                        </h1>
-                        <p class="mt-3 font-body text-sm sm:text-[15px] text-[#333333] leading-[1.6]">
-                            {{ $space->description }}
-                        </p>
-                    </div>
-
-                    {{-- Fasilitas Ruang (Berbeda per ruangan) --}}
-                    <div class="mt-8">
-                        <h2 class="font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
-                            Fasilitas ruang
-                        </h2>
-
-                        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            @foreach ($space->facilities as $facility)
-                                <div class="rounded-2xl border border-slate-300 bg-white px-4 py-3 flex items-center gap-3 hover:border-[#94DD22] hover:bg-lime-50/40 transition-all duration-200">
-                                    <span class="w-8 h-8 rounded-xl bg-[#94DD22]/15 text-[#75b812] flex items-center justify-center shrink-0">
-                                        <iconify-icon icon="{{ $facility['icon'] }}" width="20" height="20"></iconify-icon>
-                                    </span>
-                                    <span class="font-body text-xs font-medium text-[#333333] leading-snug">
-                                        {{ $facility['label'] }}
-                                    </span>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
                 </div>
 
-                {{-- ================= KOLOM KANAN: FORM BOOKING & DENAH KURSI ================= --}}
-                <div class="lg:col-span-5 animate-fade-up">
-                    <form
-                        x-data="coworkingBooking({{ (int) $space->price }})"
-                        @click.outside="timeOpen = false"
-                        action="{{ Route::has('booking') ? route('booking') : url('/booking') }}"
-                        method="GET"
-                        class="rounded-3xl border border-[#1B3800]/35 bg-white p-5 sm:p-6 shadow-sm"
-                    >
-                        <input type="hidden" name="space_id" value="{{ $space->id }}">
-                        <input type="hidden" name="selected_hours" :value="selectedHours.join(',')">
-                        <input type="hidden" name="selected_seats" :value="seatList">
+                {{-- Kanan: Tipe, Judul, Deskripsi, Kapasitas, Harga & CTA Pesan Sekarang --}}
+                <div class="lg:col-span-6 space-y-5 pg-hero-item" style="animation-delay: 80ms;">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
+                            <iconify-icon icon="lucide:shapes" width="13" height="13"></iconify-icon>
+                            <span>Tipe: {{ $spaceTypeLabel }}</span>
+                        </span>
 
-                        {{-- Header Harga & Kapasitas --}}
-                        <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
-                            <div>
-                                <span class="block font-body text-[11px] font-semibold text-[#6da813]">
-                                    Mulai dari
-                                </span>
-                                <p class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] leading-tight">
-                                    Rp {{ number_format((int) $space->price, 0, ',', '.') }}
-                                    <span class="font-body text-xs font-medium text-slate-600">/{{ $space->unit }}</span>
-                                </p>
-                            </div>
+                        <h1 class="mt-3 font-sans text-3xl sm:text-4xl font-extrabold text-[#1B3800] tracking-tight">
+                            {{ $space->name }}
+                        </h1>
 
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22]/30 text-[#1B3800] text-[11px] font-bold">
-                                <iconify-icon icon="lucide:users" width="14" height="14"></iconify-icon>
-                                {{ $space->pax }}
+                        <div class="mt-3.5">
+                            <h2 class="font-sans text-xs font-extrabold text-[#1B3800]">Tentang Ruang</h2>
+                            <p class="mt-1.5 font-body text-sm text-slate-600 leading-[1.7]">
+                                {{ $space->description }}
+                            </p>
+                        </div>
+                    </div>
+
+                    {{-- Kapasitas & Harga Sewa --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div class="rounded-2xl border border-slate-200/90 bg-[#F8FAF4] px-4 py-3.5 flex items-center gap-3.5">
+                            <span class="w-10 h-10 rounded-xl bg-[#D7F59E]/80 text-[#1B3800] flex items-center justify-center shrink-0">
+                                <iconify-icon icon="lucide:users" width="19" height="19"></iconify-icon>
                             </span>
+                            <div>
+                                <span class="block font-body text-[11px] text-slate-500">Kapasitas</span>
+                                <span class="font-sans text-base font-extrabold text-[#1B3800]">{{ $space->pax }}</span>
+                            </div>
                         </div>
 
-                        <div class="mt-4 space-y-3.5">
-                            {{-- 1. TANGGAL --}}
+                        <div class="rounded-2xl border border-slate-200/90 bg-[#F8FAF4] px-4 py-3.5 flex items-center gap-3.5">
+                            <span class="w-10 h-10 rounded-xl bg-[#D7F59E]/80 text-[#1B3800] flex items-center justify-center shrink-0">
+                                <iconify-icon icon="lucide:banknote" width="19" height="19"></iconify-icon>
+                            </span>
                             <div>
-                                <label for="booking-date" class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800] mb-1">
-                                    TANGGAL
-                                </label>
-                                <input
-                                    id="booking-date"
-                                    name="date"
-                                    type="date"
-                                    value="{{ date('Y-m-d') }}"
-                                    min="{{ date('Y-m-d') }}"
-                                    class="w-full px-4 py-2 rounded-full border border-slate-400 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25"
-                                >
+                                <span class="block font-body text-[11px] text-slate-500">Harga Sewa</span>
+                                <span class="font-sans text-base font-extrabold text-[#1B3800]">
+                                    Rp{{ number_format((int) $space->price, 0, ',', '.') }} / {{ $space->unit ?? 'jam' }}
+                                </span>
                             </div>
+                        </div>
+                    </div>
 
-                            {{-- 2. PILIH JAM (CUSTOM DROPDOWN) & DURASI --}}
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {{-- Pilih Jam --}}
-                                <div class="relative" @click.outside="timeOpen = false">
-                                    <label class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800]">
-                                        PILIH JAM
-                                    </label>
-                                    <span class="block text-[9px] text-red-500 mb-1">
-                                        *pilihlah jam dengan berurutan
-                                    </span>
+                    {{-- Tombol Pesan Sekarang --}}
+                    <div class="pt-1">
+                        <a
+                            href="{{ $bookingUrl }}"
+                            class="group w-full py-3.5 px-8 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-extrabold text-sm inline-flex items-center justify-center gap-2.5 shadow-sm hover:shadow-md transition-all hover:scale-[1.01] active:scale-95"
+                        >
+                            <span>Pesan Sekarang</span>
+                            <iconify-icon icon="lucide:arrow-right" width="17" height="17" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
+                        </a>
+                    </div>
+                </div>
+            </div>
 
-                                    <button
-                                        @click="timeOpen = !timeOpen"
-                                        :aria-expanded="timeOpen"
-                                        type="button"
-                                        class="w-full px-3.5 py-2 rounded-full border border-[#1B3800]/60 bg-white flex items-center justify-between gap-2 text-xs text-[#1B3800] font-medium hover:border-[#94DD22] transition-colors cursor-pointer"
-                                    >
-                                        <span class="flex items-center gap-2 truncate">
-                                            <iconify-icon icon="lucide:clock" width="16" height="16" class="shrink-0"></iconify-icon>
-                                            <span x-text="timeRangeLabel">--:-- --</span>
+            {{-- ================= SECTION: BONUS MENU ================= --}}
+            <div class="mt-12 reveal">
+                <h2 class="font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800] tracking-tight">
+                    Bonus Menu
+                </h2>
+
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    @foreach ($bonusMenus as $bonus)
+                        <div class="pg-compact-card rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex items-center justify-between gap-4 hover:border-[#C3E69A] hover:shadow-xs transition-all">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <img
+                                    src="{{ $bonus['image'] }}"
+                                    alt="{{ $bonus['name'] }}"
+                                    class="w-11 h-11 rounded-xl object-cover bg-[#F4F6EE] shrink-0"
+                                >
+                                <span class="font-sans text-sm sm:text-base font-bold text-[#1B3800] truncate">
+                                    {{ $bonus['name'] }}
+                                </span>
+                            </div>
+                            <span class="px-3 py-1 rounded-lg bg-[#E2F4C7] text-[#1B3800] font-sans text-xs font-extrabold shrink-0">
+                                {{ $bonus['qty'] }}
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- ================= SECTION: FASILITAS RUANG ================= --}}
+            <div class="mt-12 reveal" data-delay="60">
+                <h2 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                    Fasilitas ruang
+                </h2>
+
+                <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    @foreach ($space->facilities as $facility)
+                        <div class="group rounded-2xl border border-slate-300/90 bg-white px-5 py-4 flex items-center gap-3.5 hover:border-[#94DD22] hover:bg-[#F8FAF4] transition-all duration-200">
+                            <span class="pg-icon-pop w-10 h-10 rounded-xl bg-[#94DD22]/15 text-[#75b812] group-hover:bg-[#1B3800] group-hover:text-[#94DD22] flex items-center justify-center shrink-0 transition-colors">
+                                <iconify-icon icon="{{ $facility['icon'] }}" width="22" height="22"></iconify-icon>
+                            </span>
+                            <span class="font-body text-sm font-medium text-[#333333] leading-snug">
+                                {{ $facility['label'] }}
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- ================= SECTION: REKOMENDASI RUANGAN LAINNYA ================= --}}
+            @if (count($otherSpaces) > 0)
+                <div class="mt-14 pt-10 border-t border-slate-200 reveal" data-delay="100">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                        <div>
+                            <h2 class="font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800] tracking-tight">
+                                Rekomendasi Ruangan Lainnya
+                            </h2>
+                            <p class="mt-1 font-body text-xs sm:text-sm text-slate-500">
+                                Pilihan ruang kerja nyaman lain yang sesuai dengan kebutuhan fokus atau kolaborasi tim Anda.
+                            </p>
+                        </div>
+
+                        <a
+                            href="{{ route('coworking') }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 font-sans text-xs sm:text-sm font-bold text-[#1B3800] hover:text-[#5b8e09] transition-colors group shrink-0"
+                        >
+                            <span>Lihat Semua Ruangan</span>
+                            <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
+                        </a>
+                    </div>
+
+                    <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                        @foreach ($otherSpaces as $rec)
+                            <a
+                                href="{{ route('coworking.show', $rec->slug) }}"
+                                wire:navigate
+                                class="group rounded-3xl border border-slate-200 hover:border-[#94DD22] bg-white overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
+                            >
+                                <div>
+                                    <div class="relative h-48 overflow-hidden bg-slate-100">
+                                        <img
+                                            src="{{ $rec->image }}"
+                                            alt="{{ $rec->name }}"
+                                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                        >
+                                        <span class="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-white/95 text-[#1B3800] font-sans text-[11px] font-bold shadow-xs">
+                                            {{ $rec->type_badge }}
                                         </span>
-                                        <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="timeOpen && 'rotate-180'" class="shrink-0 transition-transform duration-200"></iconify-icon>
-                                    </button>
+                                    </div>
 
-                                    {{-- Panel Opsi Jam --}}
-                                    <div
-                                        x-cloak
-                                        x-show="timeOpen"
-                                        x-transition
-                                        class="absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-[#1B3800]/60 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
-                                    >
-                                        @foreach ($timeSlots as $slot)
-                                            @if ($slot['reserved'])
-                                                <div class="flex items-center justify-between px-3.5 py-2 bg-[#B5B5B5] border-b border-slate-500/40 text-xs text-slate-800 cursor-not-allowed select-none">
-                                                    <span class="font-medium">{{ $slot['hour'] }}</span>
-                                                    <span class="flex items-center gap-2 text-[10px] font-medium">
-                                                        reserved
-                                                        <input type="checkbox" checked disabled class="w-3.5 h-3.5 accent-slate-700 rounded cursor-not-allowed">
-                                                    </span>
-                                                </div>
-                                            @else
-                                                <label class="flex items-center justify-between px-3.5 py-2 bg-white hover:bg-lime-50 border-b border-slate-200 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors">
-                                                    <span class="font-semibold">{{ $slot['hour'] }}</span>
-                                                    <input
-                                                        type="checkbox"
-                                                        :checked="selectedHours.includes({{ $slot['value'] }})"
-                                                        @change="toggleHour({{ $slot['value'] }}, $event.target)"
-                                                        class="w-3.5 h-3.5 accent-[#1B3800] rounded cursor-pointer"
-                                                    >
-                                                </label>
-                                            @endif
-                                        @endforeach
+                                    <div class="p-5 pb-2">
+                                        <h3 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                                            {{ $rec->name }}
+                                        </h3>
+                                        <p class="mt-1.5 font-body text-xs text-slate-600 leading-relaxed line-clamp-2">
+                                            {{ $rec->description }}
+                                        </p>
                                     </div>
                                 </div>
 
-                                {{-- Durasi --}}
-                                <div>
-                                    <label for="booking-duration" class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800] mb-1 sm:mt-[15px]">
-                                        DURASI
-                                    </label>
-                                    <select
-                                        id="booking-duration"
-                                        name="duration"
-                                        x-model.number="duration"
-                                        class="w-full px-3.5 py-2 rounded-full border border-slate-400 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
-                                    >
-                                        @for ($d = 1; $d <= 6; $d++)
-                                            <option value="{{ $d }}">{{ $d }} Jam</option>
-                                        @endfor
-                                    </select>
-                                </div>
-                            </div>
-
-                            {{-- Pesan Peringatan Jika Pilih Jam Tidak Berurutan --}}
-                            <p x-cloak x-show="timeWarning" class="text-[11px] font-medium text-red-600">
-                                Harap pilih jam secara berurutan (misal 11.00 dan 12.00).
-                            </p>
-
-                            {{-- 3. JUMLAH PESERTA --}}
-                            <div>
-                                <label for="booking-participants" class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800] mb-1">
-                                    JUMLAH PESERTA
-                                </label>
-                                <input
-                                    id="booking-participants"
-                                    name="participants"
-                                    type="number"
-                                    min="1"
-                                    max="{{ $space->max_participants }}"
-                                    value="1"
-                                    class="w-full px-4 py-2 rounded-full border border-slate-400 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]"
-                                >
-                            </div>
-
-                            {{-- 4. PILIH TEMPAT DUDUK & DENAH ZONA A - D --}}
-                            <div>
-                                <label class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800]">
-                                    PILIH TEMPAT DUDUK
-                                </label>
-                                <span class="block text-[9px] text-red-500 mb-1">
-                                    *silahkan pilih tempat duduk yang tersedia
-                                </span>
-
-                                {{-- Kotak Preview Kursi yang Dipilih --}}
-                                <input
-                                    :value="seatList"
-                                    type="text"
-                                    readonly
-                                    placeholder="Klik kursi hijau pada denah..."
-                                    class="w-full px-4 py-2 rounded-full border border-slate-400 bg-slate-50 font-body text-xs font-semibold text-[#1B3800] focus:outline-none"
-                                >
-
-                                {{-- Legenda Denah --}}
-                                <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[9px] sm:text-[10px] text-slate-600">
-                                    <span class="inline-flex items-center gap-1">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-[#94DD22] inline-block"></span>
-                                        Tersedia (Hijau Muda)
+                                <div class="px-5 pb-5 pt-2 flex items-center justify-between">
+                                    <span class="font-sans text-base font-extrabold text-[#1B3800]">
+                                        Rp{{ number_format((int) $rec->price, 0, ',', '.') }}<span class="font-body text-[11px] font-normal text-slate-500">/jam</span>
                                     </span>
-                                    <span class="inline-flex items-center gap-1">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-[#1B3800] inline-block"></span>
-                                        Dipilih (Hijau Tua)
-                                    </span>
-                                    <span class="inline-flex items-center gap-1">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span>
-                                        Terisi (Abu-abu)
+                                    <span class="inline-flex items-center gap-1 font-sans text-xs font-bold text-[#1B3800] group-hover:text-[#5b8e09]">
+                                        <span>Detail</span>
+                                        <iconify-icon icon="lucide:arrow-right" width="14" height="14" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
                                     </span>
                                 </div>
-
-                                {{-- Denah 4 Zona (Meja Zona A, B, C, D) --}}
-                                <div class="mt-2.5 grid grid-cols-2 gap-2.5">
-                                    @foreach ($seatZones as $zone)
-                                        <div class="rounded-2xl border border-slate-300 bg-white p-2.5 text-center">
-                                            <p class="text-[9px] font-extrabold tracking-wider uppercase text-[#1B3800]">
-                                                {{ $zone['title'] }}
-                                            </p>
-
-                                            {{-- Kursi Baris Atas --}}
-                                            <div class="mt-1.5 grid grid-cols-3 gap-1">
-                                                @foreach ($zone['top'] as $seat)
-                                                    @if ($seat['booked'])
-                                                        <button
-                                                            type="button"
-                                                            disabled
-                                                            class="py-1 rounded-md bg-slate-200 text-slate-400 text-[9px] font-bold cursor-not-allowed"
-                                                        >
-                                                            {{ $seat['code'] }}
-                                                        </button>
-                                                    @else
-                                                        <button
-                                                            type="button"
-                                                            @click="toggleSeat(@js($seat['code']))"
-                                                            :class="selectedSeats.includes(@js($seat['code']))
-                                                                ? 'bg-[#1B3800] text-white ring-2 ring-[#94DD22]'
-                                                                : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800]'"
-                                                            class="py-1 rounded-md text-[9px] font-bold transition-all cursor-pointer active:scale-95"
-                                                        >
-                                                            {{ $seat['code'] }}
-                                                        </button>
-                                                    @endif
-                                                @endforeach
-                                            </div>
-
-                                            {{-- Label Meja Kerja --}}
-                                            <div class="my-1.5 py-0.5 rounded bg-lime-100/70 text-[8px] font-semibold text-[#1B3800]">
-                                                {{ $zone['desk'] }}
-                                            </div>
-
-                                            {{-- Kursi Baris Bawah --}}
-                                            <div class="grid grid-cols-3 gap-1">
-                                                @foreach ($zone['bottom'] as $seat)
-                                                    @if ($seat['booked'])
-                                                        <button
-                                                            type="button"
-                                                            disabled
-                                                            class="py-1 rounded-md bg-slate-200 text-slate-400 text-[9px] font-bold cursor-not-allowed"
-                                                        >
-                                                            {{ $seat['code'] }}
-                                                        </button>
-                                                    @else
-                                                        <button
-                                                            type="button"
-                                                            @click="toggleSeat(@js($seat['code']))"
-                                                            :class="selectedSeats.includes(@js($seat['code']))
-                                                                ? 'bg-[#1B3800] text-white ring-2 ring-[#94DD22]'
-                                                                : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800]'"
-                                                            class="py-1 rounded-md text-[9px] font-bold transition-all cursor-pointer active:scale-95"
-                                                        >
-                                                            {{ $seat['code'] }}
-                                                        </button>
-                                                    @endif
-                                                @endforeach
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-
-                            {{-- 5. PAKET F&B (OPSIONAL) --}}
-                            <div>
-                                <label for="booking-fnb" class="block text-[10px] font-bold tracking-wider uppercase text-[#1B3800] mb-1">
-                                    PAKET F&amp;B (OPSIONAL)
-                                </label>
-                                <select
-                                    id="booking-fnb"
-                                    name="fnb_package"
-                                    @change="fnbPrice = Number($event.target.selectedOptions[0]?.dataset.price || 0)"
-                                    class="w-full px-4 py-2 rounded-full border border-slate-400 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
-                                >
-                                    @foreach ($fnbPackages as $pkg)
-                                        <option value="{{ $pkg['id'] }}" data-price="{{ $pkg['price'] }}">
-                                            {{ $pkg['label'] }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-
-                        {{-- Ringkasan Biaya --}}
-                        <div class="mt-4 pt-3 border-t border-slate-200 space-y-1.5 text-xs">
-                            <div class="flex items-center justify-between text-slate-600">
-                                <span x-text="`Sewa Ruang (${duration} Jam)`">Sewa Ruang (1 Jam)</span>
-                                <span x-text="formatRupiah(basePrice * duration)" class="font-semibold text-[#1B3800]">
-                                    Rp {{ number_format((int) $space->price, 0, ',', '.') }}
-                                </span>
-                            </div>
-
-                            <div x-cloak x-show="fnbPrice > 0" class="flex items-center justify-between text-slate-600">
-                                <span>Paket F&amp;B</span>
-                                <span x-text="formatRupiah(fnbPrice)" class="font-semibold text-[#1B3800]">Rp 0</span>
-                            </div>
-
-                            <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
-                                <span class="font-sans text-sm font-extrabold text-[#1B3800]">Total</span>
-                                <span x-text="formatRupiah((basePrice * duration) + fnbPrice)" class="font-sans text-lg font-extrabold text-[#1B3800]">
-                                    Rp {{ number_format((int) $space->price, 0, ',', '.') }}
-                                </span>
-                            </div>
-                        </div>
-
-                        {{-- Tombol Pesan Sekarang --}}
-                        <button
-                            type="submit"
-                            class="mt-4 w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
-                        >
-                            <span>Pesan Sekarang</span>
-                            <iconify-icon icon="lucide:arrow-right" width="16" height="16"></iconify-icon>
-                        </button>
-
-                        <p class="mt-2.5 text-center font-body text-[10px] text-slate-500">
-                            Slot ditahan 15 menit sebelum dibayar
-                        </p>
-                    </form>
+                            </a>
+                        @endforeach
+                    </div>
                 </div>
+            @endif
 
-            </div>
         </div>
     </section>
 @endsection
-
-@push('scripts')
-<script>
-    function coworkingBooking(basePrice) {
-        return {
-            basePrice,
-            timeOpen: false,
-            timeWarning: false,
-            selectedHours: [],
-            duration: 1,
-            selectedSeats: [],
-            fnbPrice: 0,
-            formatRupiah(n) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
-            get timeRangeLabel() {
-                if (!this.selectedHours.length) return '--:-- --';
-                const start = String(this.selectedHours[0]).padStart(2, '0') + '.00';
-                const end = String(this.selectedHours[this.selectedHours.length - 1] + 1).padStart(2, '0') + '.00';
-                return `${start} - ${end}`;
-            },
-            get seatList() { return [...this.selectedSeats].sort().join(', '); },
-            toggleHour(hour, checkbox) {
-                const next = checkbox.checked
-                    ? [...this.selectedHours, hour].sort((a, b) => a - b)
-                    : this.selectedHours.filter((h) => h !== hour);
-                const consecutive = next.every((v, i) => i === 0 || v - next[i - 1] === 1);
-                if (!consecutive) {
-                    checkbox.checked = false;
-                    this.timeWarning = true;
-                    return;
-                }
-                this.timeWarning = false;
-                this.selectedHours = next;
-                if (next.length && next.length <= 6) this.duration = next.length;
-            },
-            toggleSeat(code) {
-                this.selectedSeats = this.selectedSeats.includes(code)
-                    ? this.selectedSeats.filter((s) => s !== code)
-                    : [...this.selectedSeats, code];
-            }
-        };
-    }
-</script>
-@endpush

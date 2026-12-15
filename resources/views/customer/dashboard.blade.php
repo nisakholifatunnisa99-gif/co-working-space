@@ -37,10 +37,18 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
+            <a
+                href="{{ route('home') }}"
+                class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-white border border-[#C3E69A] hover:bg-[#F4F6EE] hover:border-[#94DD22] text-[#1B3800] font-sans font-bold text-xs shadow-2xs transition-all active:scale-95"
+            >
+                <iconify-icon icon="lucide:globe" width="14" height="14" class="shrink-0"></iconify-icon>
+                <span>Jelajahi Website</span>
+            </a>
+
             <a
                 href="{{ route('customer.spaces') }}"
-                class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95"
+                class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95 text-center"
             >
                 <span>+ Booking Ruang Baru</span>
             </a>
@@ -48,7 +56,7 @@
     </div>
 
     {{-- ================= 4 KARTU STATISTIK ================= --}}
-    <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-up">
+    <div class="mt-6 grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 animate-fade-up">
         {{-- 1. Booking Menunggu --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 hover:border-[#94DD22] hover:shadow-md transition-all">
             <div class="flex items-center justify-between gap-2">

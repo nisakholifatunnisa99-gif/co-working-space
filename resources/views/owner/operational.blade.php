@@ -41,26 +41,28 @@
                 <p class="mt-0.5 font-body text-xs text-slate-500">Rekap total booking, check-in, check-out, dan no show per ruangan dari database</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <span class="px-3.5 py-1.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
+                <span class="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold">
                     {{ $periodLabel }}
                 </span>
-                <button
-                    @click="triggerExport('excel')"
-                    type="button"
-                    class="px-4 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor Excel</span>
-                </button>
-                <button
-                    @click="triggerExport('pdf')"
-                    type="button"
-                    class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor PDF</span>
-                </button>
+                <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                        @click="triggerExport('excel')"
+                        type="button"
+                        class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor Excel</span>
+                    </button>
+                    <button
+                        @click="triggerExport('pdf')"
+                        type="button"
+                        class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor PDF</span>
+                    </button>
+                </div>
             </div>
         </div>
 

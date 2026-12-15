@@ -18,9 +18,9 @@
         </div>
 
         {{-- Filter Bar --}}
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5">
             {{-- Pencarian --}}
-            <div class="relative flex-1 min-w-[210px]">
+            <div class="relative col-span-2 lg:flex-1 lg:min-w-[210px]">
                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
                 </span>
@@ -34,24 +34,24 @@
             </div>
 
             {{-- Tanggal Mulai --}}
-            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-500">
-                <span class="whitespace-nowrap">Tanggal Mulai</span>
+            <label class="flex flex-col lg:flex-row lg:items-center gap-1 lg:gap-2 text-[11px] font-medium text-slate-500">
+                <span class="whitespace-nowrap pl-1 lg:pl-0">Tanggal Mulai</span>
                 <input
                     x-model="startDate"
                     @change="page = 1"
                     type="date"
-                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                    class="w-full lg:w-auto px-3 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
                 >
             </label>
 
             {{-- Tanggal Akhir --}}
-            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-500">
-                <span class="whitespace-nowrap">Tanggal Akhir</span>
+            <label class="flex flex-col lg:flex-row lg:items-center gap-1 lg:gap-2 text-[11px] font-medium text-slate-500">
+                <span class="whitespace-nowrap pl-1 lg:pl-0">Tanggal Akhir</span>
                 <input
                     x-model="endDate"
                     @change="page = 1"
                     type="date"
-                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                    class="w-full lg:w-auto px-3 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
                 >
             </label>
 
@@ -59,7 +59,7 @@
             <select
                 x-model="statusFilter"
                 @change="page = 1"
-                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+                class="w-full lg:w-auto px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
             >
                 <option value="all">Semua Status</option>
                 <option value="Pending">Pending</option>
@@ -71,7 +71,7 @@
             <select
                 x-model="typeFilter"
                 @change="page = 1"
-                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+                class="w-full lg:w-auto px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
             >
                 <option value="all">Semua Jenis Data</option>
                 <option value="Ruangan">Ruangan</option>
@@ -84,7 +84,7 @@
             <select
                 x-model.number="perPage"
                 @change="page = 1"
-                class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
+                class="col-span-2 sm:col-span-1 lg:w-auto w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:border-[#94DD22]"
             >
                 <option :value="10">10 / halaman</option>
                 <option :value="5">5 / halaman</option>

@@ -39,19 +39,19 @@
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                     <a
                         href="{{ route('customer.bookings.pay', $activeHold) }}"
                         wire:navigate
-                        class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-colors"
+                        class="text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold transition-colors"
                     >
                         Bayar Sekarang &rarr;
                     </a>
-                    <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST">
+                    <form action="{{ route('customer.spaces.cancel-hold', $activeHold) }}" method="POST" class="w-full sm:w-auto">
                         @csrf
                         <button
                             type="submit"
-                            class="px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto text-center px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 font-sans text-xs font-bold transition-colors cursor-pointer"
                         >
                             Batalkan Hold
                         </button>
@@ -103,7 +103,7 @@
             </div>
 
             {{-- Tab Filter: Semua / Shared / Private --}}
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                 @foreach (['all' => 'Semua', 'shared' => 'Shared', 'private' => 'Private'] as $key => $label)
                     <button
                         type="button"
@@ -111,7 +111,7 @@
                         :class="filter === @js($key)
                             ? 'bg-[#1B3800] text-white border-[#1B3800]'
                             : 'bg-white text-[#1B3800] border-slate-200 hover:border-[#94DD22]'"
-                        class="px-4 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer"
+                        class="px-4 py-2 sm:py-1.5 rounded-full text-xs font-semibold border text-center transition-all cursor-pointer"
                     >
                         {{ $label }}
                     </button>

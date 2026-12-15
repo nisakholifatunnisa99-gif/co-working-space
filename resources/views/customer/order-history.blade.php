@@ -116,11 +116,11 @@
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                 <a
                     href="{{ route('customer.spaces') }}"
                     wire:navigate
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all"
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all"
                 >
                     <iconify-icon icon="lucide:calendar-plus" width="14" height="14"></iconify-icon>
                     <span>Pesan Ruangan</span>
@@ -128,7 +128,7 @@
                 <a
                     href="{{ route('customer.menu') }}"
                     wire:navigate
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-all"
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-all"
                 >
                     <iconify-icon icon="lucide:utensils" width="14" height="14"></iconify-icon>
                     <span>Pesan Menu</span>
@@ -176,14 +176,14 @@
         </div>
 
         {{-- ================= SEGMENTED TABS ================= --}}
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl border border-slate-200 bg-white">
-                @foreach (['all' => "Semua Pesanan ($allCount)", 'ruangan' => "Pesanan Ruangan ($roomCount)", 'menu' => "Pesanan Menu ($menuCount)"] as $type => $label)
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+            <div class="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-2xl border border-slate-200 bg-white w-full sm:w-auto">
+                @foreach (['all' => "Semua ($allCount)", 'ruangan' => "Ruangan ($roomCount)", 'menu' => "Menu ($menuCount)"] as $type => $label)
                     <button
                         type="button"
                         @click="activeType = @js($type)"
                         :class="activeType === @js($type) ? 'bg-[#1B3800] text-white' : 'text-[#1B3800] hover:bg-[#F4F6EE]'"
-                        class="px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                        class="px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold text-center transition-all cursor-pointer"
                     >
                         {{ $label }}
                     </button>

@@ -77,12 +77,12 @@
 
         {{-- Toolbar Filter & Tab --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col lg:flex-row lg:items-center gap-3">
-            <div class="inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70 self-start">
+            <div class="grid grid-cols-2 lg:inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70 w-full lg:w-auto">
                 <button
                     @click="activeTab = 'menu'"
                     :class="activeTab === 'menu' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800] hover:bg-white/70'"
                     type="button"
-                    class="px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                    class="w-full lg:w-auto text-center px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
                 >
                     Transaksi Menu
                 </button>
@@ -90,13 +90,13 @@
                     @click="activeTab = 'ruangan'"
                     :class="activeTab === 'ruangan' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800] hover:bg-white/70'"
                     type="button"
-                    class="px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                    class="w-full lg:w-auto text-center px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
                 >
                     Transaksi Ruangan
                 </button>
             </div>
 
-            <div class="relative flex-1">
+            <div class="relative w-full lg:flex-1">
                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
                 </span>
@@ -108,10 +108,10 @@
                 >
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <input x-model="dateStart" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+            <div class="grid grid-cols-[1fr_auto_1fr] lg:flex items-center gap-2 w-full lg:w-auto shrink-0">
+                <input x-model="dateStart" type="date" aria-label="Tanggal Mulai" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
                 <span class="font-body text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" type="date" aria-label="Tanggal Akhir" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
         </div>
 

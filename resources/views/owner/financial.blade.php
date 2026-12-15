@@ -81,28 +81,32 @@
                 <p class="mt-0.5 font-body text-xs text-slate-500">Rincian transaksi pembayaran dan rincian refund dari database berdasarkan rentang tanggal</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
-                <input x-model="dateStart" @change="page = 1" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
-                <span class="font-body text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" @change="page = 1" type="date" class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
+                <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2 w-full sm:w-auto">
+                    <input x-model="dateStart" @change="page = 1" type="date" aria-label="Tanggal Mulai" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                    <span class="font-body text-xs text-slate-400">s/d</span>
+                    <input x-model="dateEnd" @change="page = 1" type="date" aria-label="Tanggal Akhir" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                </div>
 
-                <button
-                    @click="exportCsv()"
-                    type="button"
-                    class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor Excel</span>
-                </button>
+                <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
+                    <button
+                        @click="exportCsv()"
+                        type="button"
+                        class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor Excel</span>
+                    </button>
 
-                <button
-                    @click="window.print()"
-                    type="button"
-                    class="px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E]/60 text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor PDF</span>
-                </button>
+                    <button
+                        @click="window.print()"
+                        type="button"
+                        class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E]/60 text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
+                        <span>Ekspor PDF</span>
+                    </button>
+                </div>
             </div>
         </div>
 

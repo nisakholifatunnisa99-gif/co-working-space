@@ -63,7 +63,7 @@
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Manajemen Ruangan</h1>
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola daftar ruangan coworking, foto ruangan, kapasitas, dan tarif per jam</p>
             </div>
-            <a href="{{ route('admin.spaces.create') }}" class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0">
+            <a href="{{ route('admin.spaces.create') }}" class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0">
                 + Tambah Ruangan
             </a>
         </div>
@@ -116,7 +116,7 @@
 
                         {{-- Konten Kartu --}}
                         <div class="p-5 pb-4">
-                            {{-- Baris Kategori & Toggle Aktif/Nonaktif --}}
+                            {{-- Baris Kategori & Badge Status --}}
                             <div class="flex items-center justify-between gap-2">
                                 <span
                                     :class="space.status_aktif && space.status_persetujuan === 'disetujui'
@@ -126,40 +126,11 @@
                                     x-text="space.category"
                                 ></span>
 
-                                <template x-if="space.status_persetujuan === 'disetujui'">
-                                    <form :action="space.status_aktif ? space.deactivate_url : space.activate_url" method="POST" class="inline-flex items-center">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button
-                                            type="submit"
-                                            :aria-label="space.status_aktif ? 'Nonaktifkan ruangan' : 'Aktifkan ruangan'"
-                                            class="inline-flex items-center gap-2 cursor-pointer group/toggle"
-                                        >
-                                            <span
-                                                :class="space.status_aktif ? 'text-[#1B3800]' : 'text-[#5C615A]'"
-                                                class="font-sans text-[11px] font-bold transition-colors"
-                                                x-text="space.status_aktif ? 'Aktif' : 'Nonaktif'"
-                                            ></span>
-                                            <span
-                                                :class="space.status_aktif ? 'bg-[#1B3800]' : 'bg-[#DFDFD9]'"
-                                                class="w-11 h-6 rounded-full p-0.5 inline-flex items-center transition-colors duration-250"
-                                            >
-                                                <span
-                                                    :class="space.status_aktif ? 'translate-x-5 bg-[#94DD22]' : 'translate-x-0 bg-white'"
-                                                    class="w-5 h-5 rounded-full shadow-xs transition-all duration-250"
-                                                ></span>
-                                            </span>
-                                        </button>
-                                    </form>
-                                </template>
-
-                                <template x-if="space.status_persetujuan !== 'disetujui'">
-                                    <span
-                                        :class="statusClass(space)"
-                                        class="px-2.5 py-0.5 rounded-full font-sans text-[10px] font-bold"
-                                        x-text="statusLabel(space)"
-                                    ></span>
-                                </template>
+                                <span
+                                    :class="statusClass(space)"
+                                    class="px-2.5 py-0.5 rounded-full font-sans text-[10px] font-bold"
+                                    x-text="statusLabel(space)"
+                                ></span>
                             </div>
 
                             {{-- Judul, Deskripsi & Harga --}}

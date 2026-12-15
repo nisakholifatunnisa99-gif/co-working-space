@@ -50,7 +50,7 @@
         </div>
 
         {{-- ================= 4 KARTU RINGKASAN POIN ================= --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
                 <div class="flex items-center justify-between gap-2">
                     <p class="font-body text-xs text-slate-500">Saldo Poin Saat Ini</p>
@@ -69,24 +69,6 @@
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="font-body text-xs text-slate-500">Poin Siap Pakai</p>
-                    <span class="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                        <iconify-icon icon="lucide:sparkles" width="14" height="14"></iconify-icon>
-                    </span>
-                </div>
-                <p class="mt-2 font-sans text-2xl font-extrabold text-[#1B3800]">
-                    {{ number_format($pointSummary->available_balance) }} Poin
-                </p>
-                <p class="mt-1 font-body text-[11px] text-slate-500">
-                    @if ($pointSummary->held_points > 0)
-                        <span class="text-amber-700 font-semibold">{{ number_format($pointSummary->held_points) }} poin sedang ditahan</span>
-                    @else
-                        Dapat ditukar Rp{{ number_format($pointSummary->available_value, 0, ',', '.') }}
-                    @endif
-                </p>
-            </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
                 <div class="flex items-center justify-between gap-2">

@@ -34,9 +34,18 @@
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Beranda Owner</h1>
                 <p class="mt-0.5 font-body text-xs text-slate-500">{{ $periodText }}</p>
             </div>
-            <span class="self-start sm:self-auto px-4 py-1.5 rounded-full border border-slate-200 bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                6 Bulan Terakhir
-            </span>
+            <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
+                <a
+                    href="{{ route('home') }}"
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-full bg-white border border-[#C3E69A] hover:bg-[#F4F6EE] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold transition-all shadow-2xs"
+                >
+                    <iconify-icon icon="lucide:globe" width="14" height="14" class="shrink-0"></iconify-icon>
+                    <span>Jelajahi Website</span>
+                </a>
+                <span class="inline-flex items-center justify-center px-4 py-2 sm:py-1.5 rounded-full border border-slate-200 bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold text-center">
+                    6 Bulan Terakhir
+                </span>
+            </div>
         </div>
 
         {{-- Banner Panel Eksekutif --}}
@@ -56,14 +65,14 @@
             <a
                 href="{{ route('owner.approvals') }}"
                 wire:navigate
-                class="self-start lg:self-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0"
+                class="w-full sm:w-auto text-center lg:self-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0"
             >
                 Lihat Persetujuan ({{ $summary['pending_approvals'] }})
             </a>
         </div>
 
         {{-- 4 Kartu Ringkasan --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-5">
                 <div class="flex items-center justify-between">
                     <span class="font-body text-xs text-slate-500">Total Ruangan</span>

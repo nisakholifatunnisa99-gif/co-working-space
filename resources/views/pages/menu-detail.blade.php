@@ -334,6 +334,22 @@
     $servings = $menu->servings ?? [];
     $sizes = $menu->sizes ?? [['label' => 'Reguler', 'price' => $menu->price]];
     $initialPrice = $sizes[0]['price'] ?? $menu->price;
+
+    $orderMenuUrl = route('booking');
+    if (auth()->check()) {
+        $dashboardRoute = auth()->user()->dashboardRouteName();
+        $orderMenuUrl = $dashboardRoute === 'dashboard'
+            ? route('customer.menu')
+            : route($dashboardRoute);
+    }
+
+    $catLower = strtolower((string) ($menu->category ?? ''));
+    $pairingText = match (true) {
+        str_contains($catLower, 'non-coffee') || str_contains($catLower, 'non coffee') => 'Cinnamon Churros atau Crispy Cheese Potato Ball — pas untuk bersantai di Chill Corner.',
+        str_contains($catLower, 'coffee') || str_contains($catLower, 'kopi')          => 'Classic Butter Croissant atau Sea Salt Butter Bread — pas menemani fokus di Shared Spot.',
+        str_contains($catLower, 'pastry') || str_contains($catLower, 'snack')          => 'Butterscotch Sea Salt Latte atau Iced Pangrango Americano untuk rasa yang seimbang.',
+        default                                                                         => 'Lychee Mint Iced Tea atau Iced Pangrango Americano — cocok dinikmati di area kafe maupun ruang kerja.',
+    };
 @endphp
 
 @section('title', $menu->name . ' — Pangrango Space')
@@ -342,15 +358,6 @@
 <style>
     .font-body {
         font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-    }
-
-    @keyframes pricePop {
-        0% { transform: scale(0.95); opacity: 0.6; }
-        100% { transform: scale(1); opacity: 1; }
-    }
-
-    .price-animate {
-        animation: pricePop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
     }
 </style>
 @endpush
@@ -361,18 +368,18 @@
 
             {{-- ================= BREADCRUMB ================= --}}
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs font-body text-slate-500 animate-fade-up">
-                <a href="{{ route('home') }}" class="hover:text-[#1B3800] transition-colors">Beranda</a>
+                <a href="{{ route('home') }}" wire:navigate class="hover:text-[#1B3800] transition-colors">Beranda</a>
                 <span>/</span>
-                <a href="{{ route('menu') }}" class="hover:text-[#1B3800] transition-colors">Menu</a>
+                <a href="{{ route('menu') }}" wire:navigate class="hover:text-[#1B3800] transition-colors">Menu</a>
                 <span>/</span>
                 <span class="font-semibold text-[#1B3800]">Detail Menu</span>
             </nav>
 
-            {{-- ================= DETAIL UTAMA (2 KOLOM) ================= --}}
-            <div class="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {{-- ================= DETAIL UTAMA (2 KOLOM BERSIH SESUAI MOCKUP) ================= --}}
+            <div class="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
 
                 {{-- Kolom Kiri: Foto Menu --}}
-                <div class="lg:col-span-6 animate-fade-up">
+                <div class="lg:col-span-6 pg-hero-item" style="animation-delay: 0ms;">
                     <div class="rounded-3xl border border-[#C3E69A] bg-white p-3 sm:p-4 shadow-xs">
                         <div class="relative overflow-hidden rounded-2xl bg-slate-100 aspect-[4/3] sm:aspect-[5/4] group">
                             <img
@@ -384,34 +391,21 @@
                     </div>
                 </div>
 
-                {{-- Kolom Kanan: Info & Pilihan Varian --}}
-                <div
-                    x-data="{
-                        serving: @js($servings[0]['label'] ?? ''),
-                        size: @js($sizes[0]['label'] ?? 'Reguler'),
-                        price: @js((int) $initialPrice),
-                        orderedText: '',
-                        formatRupiah(n) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
-                        orderNow() {
-                            const varian = [this.serving, this.size].filter(Boolean).join(' • ');
-                            this.orderedText = `${@js($menu->name)} (${varian}) — ${this.formatRupiah(this.price)} siap dipesan.`;
-                        }
-                    }"
-                    class="lg:col-span-6 animate-fade-up"
-                >
+                {{-- Kolom Kanan: Kategori, Nama, Harga, Deskripsi & Tombol Pesan Sekarang --}}
+                <div class="lg:col-span-6 pg-hero-item space-y-4" style="animation-delay: 80ms;">
                     {{-- Badge Kategori --}}
                     <span class="inline-block px-4 py-1.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans font-bold text-xs tracking-wider uppercase">
                         {{ $menu->category }}
                     </span>
 
                     {{-- Nama Menu --}}
-                    <h1 class="mt-4 font-sans text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#1B3800] leading-[1.15] tracking-tight">
+                    <h1 class="font-sans text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#1B3800] leading-[1.15] tracking-tight">
                         {{ $menu->name }}
                     </h1>
 
-                    {{-- Harga Dinamis + Keterangan Pajak --}}
-                    <div class="mt-3 flex flex-wrap items-baseline gap-3">
-                        <p x-text="formatRupiah(price)" class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
+                    {{-- Harga + Keterangan Pajak --}}
+                    <div class="flex flex-wrap items-baseline gap-3">
+                        <p class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
                             Rp {{ number_format((int) $initialPrice, 0, ',', '.') }}
                         </p>
                         <span class="font-body text-xs text-slate-500">
@@ -420,103 +414,36 @@
                     </div>
 
                     {{-- Deskripsi Menu --}}
-                    <p class="mt-4 font-body text-sm text-[#333333] leading-[1.5]">
+                    <p class="font-body text-sm sm:text-[15px] text-[#333333] leading-[1.7] max-w-xl">
                         {{ $menu->description }}
                     </p>
 
-                    {{-- Box Spesifikasi & Pilihan Varian --}}
-                    <div class="mt-6 rounded-2xl border border-[#C3E69A] bg-white p-5 sm:p-6 shadow-xs">
-                        {{-- Kategori & Profil Rasa --}}
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-200">
-                            <div>
-                                <span class="block text-[10px] font-bold tracking-wider uppercase text-slate-400">
-                                    KATEGORI
-                                </span>
-                                <span class="mt-1 block font-body text-xs sm:text-sm font-semibold text-[#1B3800]">
-                                    {{ $menu->sub_category ?? $menu->category }}
-                                </span>
-                            </div>
-
-                            <div>
-                                <span class="block text-[10px] font-bold tracking-wider uppercase text-slate-400">
-                                    PROFIL RASA
-                                </span>
-                                <span class="mt-1 block font-body text-xs sm:text-sm font-medium text-[#333333] leading-snug">
-                                    {{ $menu->flavor_profile ?? 'Cita rasa khas buatan dapur Pangrango Space.' }}
-                                </span>
-                            </div>
-                        </div>
-
-                        {{-- Pilihan Penyajian (Muncul jika menu memiliki opsi penyajian) --}}
-                        @if (count($servings) > 0)
-                            <div class="mt-4">
-                                <label class="block text-xs font-bold text-[#1B3800] mb-2.5">
-                                    Pilihan Penyajian
-                                </label>
-                                <div class="grid grid-cols-2 gap-3">
-                                    @foreach ($servings as $serving)
-                                        <button
-                                            type="button"
-                                            @click="serving = @js($serving['label'])"
-                                            :class="serving === @js($serving['label'])
-                                                ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold'
-                                                : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]'"
-                                            class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border text-xs sm:text-sm transition-all duration-200 cursor-pointer active:scale-95"
-                                        >
-                                            @if ($serving['key'] === 'iced')
-                                                <iconify-icon icon="lucide:snowflake" width="16" height="16" class="shrink-0"></iconify-icon>
-                                            @else
-                                                <iconify-icon icon="lucide:coffee" width="16" height="16" class="shrink-0"></iconify-icon>
-                                            @endif
-                                            <span>{{ $serving['label'] }}</span>
-                                        </button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endif
-
-                        {{-- Ukuran Tersedia --}}
-                        <div class="mt-4">
-                            <label class="block text-xs font-bold text-[#1B3800] mb-2.5">
-                                Ukuran Tersedia
-                            </label>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                @foreach ($sizes as $size)
-                                    <button
-                                        type="button"
-                                        @click="size = @js($size['label']); price = {{ (int) $size['price'] }}"
-                                        :class="size === @js($size['label'])
-                                            ? 'bg-[#94DD22]/45 border-[#94DD22] text-[#1B3800] font-bold'
-                                            : 'bg-white border-slate-300 text-[#333333] font-medium hover:border-[#94DD22]'"
-                                        class="flex items-center justify-between gap-2 py-2.5 px-4 rounded-full border text-xs transition-all duration-200 cursor-pointer active:scale-95"
-                                    >
-                                        <span>{{ $size['label'] }}</span>
-                                        <span class="font-bold">Rp {{ number_format((int) $size['price'], 0, ',', '.') }}</span>
-                                    </button>
-                                @endforeach
-                            </div>
+                    {{-- Cocok Dipadukan Dengan --}}
+                    <div class="rounded-2xl bg-[#F4F6EE]/85 border border-[#C3E69A]/80 px-4 py-3.5 flex items-start gap-3 max-w-xl">
+                        <span class="w-8 h-8 rounded-xl bg-white border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center shrink-0 mt-0.5">
+                            <iconify-icon icon="lucide:sparkles" width="16" height="16"></iconify-icon>
+                        </span>
+                        <div>
+                            <span class="block font-sans text-xs font-extrabold text-[#1B3800]">Cocok Dipadukan Dengan</span>
+                            <p class="mt-0.5 font-body text-xs text-slate-600 leading-relaxed">{{ $pairingText }}</p>
                         </div>
                     </div>
 
-                    @auth
-                        <button
-                            @click="orderNow()"
-                            type="button"
-                            class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95 cursor-pointer"
+                    {{-- Tombol Pesan Sekarang --}}
+                    <div class="pt-2">
+                        <a
+                            href="{{ $orderMenuUrl }}"
+                            class="group w-full py-3.5 px-6 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm hover:shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95"
                         >
-                            <iconify-icon icon="lucide:shopping-bag" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
                             <span>Pesan Sekarang</span>
-                        </button>
-                        <div x-cloak x-show="orderedText" x-transition class="mt-3 p-3 rounded-xl border border-[#C3E69A] bg-lime-50 text-xs font-body text-[#1B3800]" x-text="orderedText"></div>
-                    @else
-    <a
-        href="{{ route('register') }}"
-        class="mt-5 w-full py-3.5 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all duration-200 hover:scale-[1.01] active:scale-95"
-    >
-        <iconify-icon icon="lucide:shopping-bag" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
-        <span>Daftar / Masuk untuk Memesan</span>
-    </a>
-@endauth
+                            <iconify-icon icon="lucide:arrow-right" width="17" height="17" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
+                        </a>
+                        @guest
+                            <p class="mt-2 font-body text-[11px] text-slate-500">
+                                Anda akan diarahkan untuk masuk akun pelanggan sebelum melakukan pemesanan menu.
+                            </p>
+                        @endguest
+                    </div>
                 </div>
             </div>
 

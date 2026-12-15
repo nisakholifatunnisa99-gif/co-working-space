@@ -65,11 +65,13 @@
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Daftar seluruh transaksi pembayaran ruangan &amp; menu pelanggan dari database</p>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <button @click="exportCsv()" type="button" class="px-4 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <button @click="exportCsv()" type="button" class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
                     <span>Ekspor Excel</span>
                 </button>
-                <button @click="window.print()" type="button" class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                <button @click="window.print()" type="button" class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
                     <span>Ekspor PDF</span>
                 </button>
             </div>

@@ -314,6 +314,26 @@
         border-color: #94DD22 !important;
     }
 
+    /* Compact Horizontal Cards (e.g. Bonus Menu): Gentle, Crisp Pop-Up */
+    .pg-compact-card,
+    .pg-compact-card img {
+        animation: none !important;
+    }
+
+    .pg-compact-card:hover {
+        box-shadow: 0 12px 24px -10px rgba(27, 56, 0, 0.16),
+                    0 0 0 1px rgba(148, 221, 34, 0.65) !important;
+        border-color: #94DD22 !important;
+    }
+
+    .pg-compact-card::before {
+        background: radial-gradient(
+            240px circle at var(--mx, 50%) var(--my, 50%),
+            rgba(148, 221, 34, 0.13),
+            transparent 62%
+        ) !important;
+    }
+
     /* Harmonious Dark-Forest Surface Cards (e.g. Home #coworking section on #1B3800) */
     .pg-dark-surface-card:hover {
         box-shadow: 0 30px 56px -14px rgba(5, 14, 1, 0.85),
@@ -682,7 +702,7 @@
             }
         };
 
-        const CARD_SELECTOR = 'main article.rounded-3xl, main article.rounded-2xl, main .grid > div.rounded-3xl.border, main .grid > div.rounded-2xl.border, main .grid > button.rounded-2xl.border, main .grid > a.rounded-2xl.border';
+        const CARD_SELECTOR = 'main article.rounded-3xl, main article.rounded-2xl, main .grid > div.rounded-3xl.border, main .grid > div.rounded-2xl.border, main .grid > button.rounded-2xl.border, main .grid > a.rounded-3xl.border, main .grid > a.rounded-2xl.border';
 
         const registerTiltCards = () => {
             if (isTouch || reducedMotion) return;
@@ -940,18 +960,19 @@
                 s.hovered = true;
                 s.tMx = x;
                 s.tMy = y;
+                const isCompactCard = spot.classList.contains('pg-compact-card') || rect.height < 120;
                 const isWideCard = rect.width > 720;
-                const maxRotY = isWideCard ? 0 : (s.isImageCard ? 2.8 : 1.2);
-                const maxRotX = isWideCard ? 0 : (s.isImageCard ? 2.0 : 0.8);
+                const maxRotY = isCompactCard ? 1.0 : (isWideCard ? 0 : (s.isImageCard ? 2.8 : 1.2));
+                const maxRotX = isCompactCard ? 0.6 : (isWideCard ? 0 : (s.isImageCard ? 2.0 : 0.8));
                 s.tRy = nx * (maxRotY * 2);
                 s.tRx = -ny * (maxRotX * 2);
-                s.tLift = isWideCard ? -3 : (s.isImageCard ? -11 : -4.5);
-                s.tScale = isWideCard ? 1.006 : (s.isImageCard ? 1.028 : 1.014);
+                s.tLift = isCompactCard ? -3.5 : (isWideCard ? -3 : (s.isImageCard ? -11 : -4.5));
+                s.tScale = isCompactCard ? 1.012 : (isWideCard ? 1.006 : (s.isImageCard ? 1.028 : 1.014));
 
                 if (s.img) {
-                    s.tIx = -nx * 10;
-                    s.tIy = -ny * 7;
-                    s.tIscale = 1.09;
+                    s.tIx = isCompactCard ? 0 : -nx * 10;
+                    s.tIy = isCompactCard ? 0 : -ny * 7;
+                    s.tIscale = isCompactCard ? 1.04 : 1.09;
                 }
 
                 startTiltLoop();
