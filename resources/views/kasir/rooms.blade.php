@@ -29,6 +29,7 @@
 
     <div
         x-data="{
+            viewMode: 'list',
             rooms: [],
             roomFilter: 'semua',
             selectedRoomId: null,
@@ -37,8 +38,10 @@
 
             date: '',
             todayYmd: '',
+            startOpen: false,
             startHour: null,
-            duration: 1,
+            endHour: '',
+            duration: 0,
             participants: 1,
             selectedSeatIds: [],
 
@@ -97,13 +100,8 @@
                 if (data.pointConfig) this.pointConfig = data.pointConfig;
                 this.storeUrl = data.storeUrl || '';
                 this.memberSearchUrl = data.memberSearchUrl || '';
-
                 this.date = this.availability?.date || this.todayYmd;
                 this.syncDefaultRoomOptions();
-                this.pickFirstAvailableSlotAndSeat();
-                if (this.selectedRoom) {
-                    this.refreshAvailability();
-                }
             },
             get filteredRooms() {
                 if (this.roomFilter === 'semua') return this.rooms;
@@ -119,7 +117,7 @@
                 return this.date === this.todayYmd;
             },
             get effectiveParticipants() {
-                return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, this.participants);
+                return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, Number(this.participants) || 1);
             },
             get selectedSeatCodes() {
                 if (!this.availability || !Array.isArray(this.availability.seat_zones)) return [];
@@ -137,13 +135,36 @@
                     .map(([id, qty]) => ({ id_menu: Number(id), qty: Number(qty) || 0 }))
                     .filter((row) => row.qty > 0);
             },
+            get activeAddonsCount() {
+                return this.activeAddonsList.reduce((sum, r) => sum + r.qty, 0);
+            },
+            get availableEndHours() {
+                if (this.startHour === null || this.startHour === '') return [];
+                const start = Number(this.startHour);
+                const slots = this.availability?.time_slots || [];
+                const availableSet = new Set(slots.filter((s) => !s.reserved).map((s) => Number(s.value)));
+                const ends = [];
+                for (let step = 0; step < 8; step++) {
+                    const h = start + step;
+                    if (!availableSet.has(h)) break;
+                    ends.push(h + 1);
+                }
+                return ends;
+            },
+            get formattedDate() {
+                if (!this.date) return '-';
+                const d = new Date(this.date + 'T00:00:00');
+                if (Number.isNaN(d.getTime())) return this.date;
+                return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+            },
             get scheduleLabel() {
-                if (this.startHour === null || !this.date) return 'Pilih tanggal & jam';
+                if (this.startHour === null || this.duration <= 0) return '-';
                 const start = String(this.startHour).padStart(2, '0') + ':00';
-                const end = String(this.startHour + this.duration).padStart(2, '0') + ':00';
-                return `${this.date} · ${start} – ${end} WIB (${this.duration} jam)`;
+                const end = String(Number(this.startHour) + Number(this.duration)).padStart(2, '0') + ':00';
+                return `${start} - ${end} WIB · ${this.duration} Jam`;
             },
             get subtotalRuangan() {
+                if (this.duration <= 0) return 0;
                 if (this.quote) return Number(this.quote.subtotal_ruangan || 0);
                 if (!this.selectedRoom) return 0;
                 const rates = this.selectedRoom.rates || {};
@@ -192,13 +213,14 @@
                 return Math.round(base * (this.persenPajak / 100));
             },
             get totalPay() {
+                if (this.duration <= 0) return 0;
                 if (this.quote) return Number(this.quote.total_bayar || 0);
                 return Math.max(0, this.subtotalRuangan + this.subtotalMenu - this.pointDiscount + this.taxAmount);
             },
             get paketTarifLabel() {
                 const key = this.quote?.paket_tarif || '';
-                if (key === 'sesi_4_jam') return 'Tarif Sesi 4 Jam';
-                if (key === 'seharian_8_jam') return 'Tarif Seharian 8 Jam';
+                if (key === 'sesi_4_jam') return 'Paket Sesi 4 Jam';
+                if (key === 'seharian_8_jam') return 'Paket Seharian 8 Jam';
                 return 'Tarif Per Jam';
             },
             get cashReceivedNumeric() {
@@ -211,8 +233,14 @@
             get cashInsufficient() {
                 return this.paymentMethod === 'tunai' && this.totalPay > 0 && this.uangDiterimaText !== '' && this.cashReceivedNumeric < this.totalPay;
             },
+            slotReasonLabel(reason) {
+                if (reason === 'lewat') return 'Sudah Lewat';
+                if (reason === 'maintenance') return 'Maintenance';
+                if (reason === 'tutup') return 'Tutup';
+                return 'Reserved';
+            },
             formatRupiah(n) {
-                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+                return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             formatDigits(n) {
                 const v = Number(n) || 0;
@@ -227,41 +255,68 @@
                 this.participants = 1;
                 this.selectedSeatIds = [];
             },
-            pickFirstAvailableSlotAndSeat() {
-                const slots = this.availability?.time_slots || [];
-                const validCurrent = slots.find((s) => Number(s.value) === Number(this.startHour) && !s.reserved);
-                if (!validCurrent) {
-                    const first = slots.find((s) => !s.reserved);
-                    this.startHour = first ? Number(first.value) : null;
-                }
-                if (this.isShared) {
-                    const bookedSet = new Set((this.availability?.booked_seat_ids || []).map(Number));
-                    this.selectedSeatIds = this.selectedSeatIds.filter((id) => !bookedSet.has(Number(id)));
-                    if (this.selectedSeatIds.length === 0) {
-                        for (const zone of (this.availability?.seat_zones || [])) {
-                            const free = [...(zone.top || []), ...(zone.bottom || [])].find((s) => !s.booked);
-                            if (free) {
-                                this.selectedSeatIds = [Number(free.id)];
-                                break;
-                            }
+            async openRoomDetail(room) {
+                this.selectedRoomId = room.id;
+                this.viewMode = 'detail';
+                this.errorMessage = '';
+                this.quote = null;
+                this.quoteError = '';
+                this.startOpen = false;
+                this.startHour = null;
+                this.endHour = '';
+                this.duration = 0;
+                this.syncDefaultRoomOptions();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                await this.refreshAvailability(true);
+            },
+            backToRoomList() {
+                this.viewMode = 'list';
+                this.startOpen = false;
+                this.errorMessage = '';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+            syncSeatSelection() {
+                if (!this.isShared) return;
+                const bookedSet = new Set((this.availability?.booked_seat_ids || []).map(Number));
+                this.selectedSeatIds = this.selectedSeatIds.filter((id) => !bookedSet.has(Number(id)));
+                if (this.selectedSeatIds.length === 0) {
+                    for (const zone of (this.availability?.seat_zones || [])) {
+                        const free = [...(zone.top || []), ...(zone.bottom || [])].find((s) => !s.booked);
+                        if (free) {
+                            this.selectedSeatIds = [Number(free.id)];
+                            break;
                         }
                     }
                 }
             },
-            async selectRoom(room) {
-                this.selectedRoomId = room.id;
-                this.errorMessage = '';
-                this.syncDefaultRoomOptions();
-                this.startHour = null;
-                await this.refreshAvailability();
-            },
-            selectHour(slot) {
-                if (slot.reserved) return;
-                this.startHour = Number(slot.value);
+            selectStartHour(val) {
+                this.startHour = Number(val);
+                this.startOpen = false;
+                const ends = this.availableEndHours;
+                if (!ends.length) {
+                    this.endHour = '';
+                    this.duration = 0;
+                    return;
+                }
+                const currentEnd = Number(this.endHour);
+                const chosenEnd = ends.includes(currentEnd) ? currentEnd : ends[0];
+                this.endHour = String(chosenEnd);
+                this.duration = chosenEnd - this.startHour;
                 this.refreshAvailability();
             },
-            selectDuration(d) {
-                this.duration = d;
+            onEndHourChange() {
+                if (this.startHour === null || !this.endHour) {
+                    this.duration = 0;
+                    this.quote = null;
+                    return;
+                }
+                const end = Number(this.endHour);
+                if (end <= Number(this.startHour)) {
+                    this.duration = 0;
+                    this.quote = null;
+                    return;
+                }
+                this.duration = end - Number(this.startHour);
                 this.refreshAvailability();
             },
             toggleSeat(seat) {
@@ -279,7 +334,7 @@
                 else this.addonQtyMap[menuId] = next;
                 this.refreshAvailability();
             },
-            async refreshAvailability() {
+            async refreshAvailability(keepEmptyTime = false) {
                 const room = this.selectedRoom;
                 if (!room || !room.availability_url) return;
                 this.loadingAvailability = true;
@@ -287,8 +342,12 @@
                 try {
                     const params = new URLSearchParams();
                     if (this.date) params.set('date', this.date);
-                    if (this.startHour !== null) params.set('start_hour', String(this.startHour));
-                    params.set('duration', String(this.duration));
+                    if (this.startHour !== null && this.duration > 0) {
+                        params.set('start_hour', String(this.startHour));
+                        params.set('duration', String(this.duration));
+                    } else {
+                        params.set('duration', '1');
+                    }
                     params.set('participants', String(this.effectiveParticipants));
                     if (this.paketMenuId) params.set('paket_menu_id', String(this.paketMenuId));
                     if (this.bonusId) params.set('bonus_id', String(this.bonusId));
@@ -309,9 +368,25 @@
                     const payload = await res.json();
                     if (payload.ok) {
                         this.availability = payload.availability;
-                        this.quote = payload.quote;
-                        this.quoteError = payload.quote_error || '';
-                        this.pickFirstAvailableSlotAndSeat();
+                        this.quote = (this.startHour !== null && this.duration > 0) ? payload.quote : null;
+                        this.quoteError = (this.startHour !== null && this.duration > 0) ? (payload.quote_error || '') : '';
+
+                        if (!keepEmptyTime && this.startHour !== null) {
+                            const slots = this.availability?.time_slots || [];
+                            const stillValidStart = slots.some((s) => Number(s.value) === Number(this.startHour) && !s.reserved);
+                            if (!stillValidStart) {
+                                this.startHour = null;
+                                this.endHour = '';
+                                this.duration = 0;
+                                this.quote = null;
+                            } else if (this.endHour && !this.availableEndHours.includes(Number(this.endHour))) {
+                                const firstEnd = this.availableEndHours[0] || '';
+                                this.endHour = firstEnd ? String(firstEnd) : '';
+                                this.duration = firstEnd ? (firstEnd - Number(this.startHour)) : 0;
+                            }
+                        }
+
+                        this.syncSeatSelection();
                     }
                 } catch (_) {
                 } finally {
@@ -362,8 +437,9 @@
                 if (this.submitting || !this.selectedRoom) return;
                 this.errorMessage = '';
 
-                if (this.startHour === null) {
-                    this.errorMessage = 'Pilih jam mulai yang masih tersedia terlebih dahulu.';
+                if (this.startHour === null || this.duration <= 0) {
+                    this.errorMessage = 'Pilih jam mulai dan jam selesai yang tersedia terlebih dahulu.';
+                    this.startOpen = true;
                     return;
                 }
                 if (this.isShared && this.selectedSeatIds.length === 0) {
@@ -436,485 +512,699 @@
         }"
         class="space-y-6"
     >
-        {{-- Header --}}
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-            <div>
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
-                        Transaksi Ruangan
-                    </h1>
-                    <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
-                        POS Coworking Space
-                    </span>
-                </div>
-                <p class="mt-0.5 font-body text-xs text-slate-500">{{ $kasirDate }}</p>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <a
-                    href="{{ route('kasir.menu') }}"
-                    wire:navigate
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#1B3800]/20 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold transition-colors"
-                >
-                    <iconify-icon icon="lucide:utensils" width="14" height="14" class="block"></iconify-icon>
-                    <span>Transaksi Menu</span>
-                </a>
-                <a
-                    href="{{ route('kasir.status', ['tab' => 'ruangan']) }}"
-                    wire:navigate
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-colors"
-                >
-                    <iconify-icon icon="lucide:arrow-left-right" width="14" height="14" class="block"></iconify-icon>
-                    <span>Status Ruangan</span>
-                </a>
-            </div>
-        </div>
-
         @if (empty($rooms))
             <div class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/60 p-10 text-center">
                 <p class="font-sans text-sm font-bold text-[#1B3800]">Belum ada ruangan aktif yang disetujui</p>
                 <p class="mt-1 font-body text-xs text-slate-500">Hubungi Admin/Owner untuk mengaktifkan ruangan coworking terlebih dahulu.</p>
             </div>
         @else
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {{-- ================= VIEW 1: DAFTAR RUANGAN COWORKING SPACE ================= --}}
+            <div x-show="viewMode === 'list'" class="space-y-6">
+                <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                    <div class="max-w-xl">
+                        <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                            Daftar Ruangan Coworking Space
+                        </h1>
+                        <p class="mt-1 font-body text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Transaksi Ruangan &middot; Pilih salah satu ruangan di bawah ini lalu tekan tombol Pesan untuk membuka form pemesanan khusus ruangan tersebut.
+                        </p>
+                    </div>
 
-                {{-- Kolom Kiri (8 cols): Pilih Ruangan, Jadwal, Denah Kursi, Tamu --}}
-                <div class="lg:col-span-8 space-y-5">
+                    {{-- Tab Filter: Semua / Shared / Private --}}
+                    <div class="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+                        @foreach (['semua' => 'Semua', 'shared' => 'Shared', 'private' => 'Private'] as $key => $label)
+                            <button
+                                type="button"
+                                @click="roomFilter = @js($key)"
+                                :class="roomFilter === @js($key)
+                                    ? 'bg-[#1B3800] text-white border-[#1B3800]'
+                                    : 'bg-white text-[#1B3800] border-slate-200 hover:border-[#94DD22]'"
+                                class="px-4 py-2 sm:py-1.5 rounded-full text-xs font-semibold border text-center transition-all cursor-pointer"
+                            >
+                                {{ $label }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
 
-                    {{-- 1. Pilih Ruangan --}}
-                    <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <h2 class="font-sans text-base font-extrabold text-[#1B3800]">1. Pilih Ruangan Coworking</h2>
-                            <div class="inline-flex items-center gap-1.5">
-                                <button @click="roomFilter = 'semua'" :class="roomFilter === 'semua' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer">Semua</button>
-                                <button @click="roomFilter = 'shared'" :class="roomFilter === 'shared' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer">Shared</button>
-                                <button @click="roomFilter = 'private'" :class="roomFilter === 'private' ? 'bg-[#1B3800] text-white' : 'bg-[#F4F6EE] text-[#1B3800]'" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer">Private</button>
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <template x-for="room in filteredRooms" :key="room.id">
-                                <button
-                                    @click="selectRoom(room)"
-                                    type="button"
-                                    :class="Number(selectedRoomId) === Number(room.id)
-                                        ? 'border-[#94DD22] ring-2 ring-[#94DD22]/40 bg-[#F4F6EE]/60'
-                                        : 'border-slate-200 bg-white hover:border-[#1B3800]/40'"
-                                    class="text-left rounded-2xl border overflow-hidden transition-all flex flex-col cursor-pointer"
-                                >
-                                    <div class="relative h-32 w-full bg-[#F4F6EE] overflow-hidden">
-                                        <img :src="room.image" :alt="room.name" x-on:error="$el.src = room.fallback" class="w-full h-full object-cover">
-                                        <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#1B3800]/90 text-[#94DD22] font-sans text-[10px] font-bold" x-text="room.type_label"></span>
-                                        <span x-show="Number(selectedRoomId) === Number(room.id)" class="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#94DD22] text-[#1B3800] inline-flex items-center justify-center">
-                                            <iconify-icon icon="lucide:check" width="14" height="14" class="block"></iconify-icon>
-                                        </span>
-                                    </div>
-                                    <div class="p-3.5 space-y-1.5 flex-1">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="room.name"></h3>
-                                            <span class="font-sans text-xs font-extrabold text-[#1B3800] shrink-0" x-text="`${formatRupiah(room.rates.per_jam)}/jam`"></span>
-                                        </div>
-                                        <p class="font-body text-[11px] text-slate-500" x-text="room.capacity_label"></p>
-                                        <div class="flex flex-wrap gap-1 pt-1">
-                                            <template x-if="room.rates.sesi_4_jam">
-                                                <span class="px-2 py-0.5 rounded-full bg-[#D7F59E]/70 text-[#1B3800] text-[10px] font-bold" x-text="`4 Jam: ${formatRupiah(room.rates.sesi_4_jam)}`"></span>
-                                            </template>
-                                            <template x-if="room.rates.seharian_8_jam">
-                                                <span class="px-2 py-0.5 rounded-full bg-[#D7F59E]/70 text-[#1B3800] text-[10px] font-bold" x-text="`8 Jam: ${formatRupiah(room.rates.seharian_8_jam)}`"></span>
-                                            </template>
-                                        </div>
-                                    </div>
-                                </button>
-                            </template>
-                        </div>
-                    </section>
-
-                    {{-- 2. Tanggal, Jam Mulai, Durasi, & Kursi / Jumlah Tamu --}}
-                    <section x-show="selectedRoom" class="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
-                        <div class="flex items-center justify-between">
-                            <h2 class="font-sans text-base font-extrabold text-[#1B3800]">2. Jadwal &amp; Ketersediaan Real-time</h2>
-                            <span x-show="loadingAvailability" class="text-[11px] font-semibold text-slate-400">Memuat ketersediaan...</span>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {{-- Grid 2 Kolom Kartu Ruangan --}}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <template x-for="room in filteredRooms" :key="room.id">
+                        <article class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs hover:border-[#94DD22] hover:shadow-md transition-all duration-300 flex flex-col justify-between">
                             <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Tanggal Booking</label>
+                                <div class="aspect-[16/9] bg-slate-100 overflow-hidden">
+                                    <img
+                                        :src="room.image"
+                                        :alt="room.name"
+                                        x-on:error="$el.src = room.fallback"
+                                        class="w-full h-full object-cover"
+                                    >
+                                </div>
+
+                                <div class="p-5 sm:p-6">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p class="font-body text-[11px] font-medium text-slate-500" x-text="`${room.type_label} · ${room.capacity_label}`"></p>
+                                            <h2 class="mt-0.5 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]" x-text="room.name"></h2>
+                                        </div>
+
+                                        <div class="text-right shrink-0">
+                                            <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(room.rates.per_jam)"></p>
+                                            <p class="font-body text-[10px] text-slate-500">/jam</p>
+                                        </div>
+                                    </div>
+
+                                    <p x-show="room.description" class="mt-2.5 font-body text-xs text-slate-600 leading-relaxed line-clamp-2" x-text="room.description"></p>
+
+                                    <div class="mt-3 flex flex-wrap gap-1.5">
+                                        <template x-if="room.rates.sesi_4_jam">
+                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Sesi 4 Jam: ${formatRupiah(room.rates.sesi_4_jam)}`"></span>
+                                        </template>
+                                        <template x-if="room.rates.seharian_8_jam">
+                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Seharian 8 Jam: ${formatRupiah(room.rates.seharian_8_jam)}`"></span>
+                                        </template>
+                                    </div>
+
+                                    <template x-if="room.bonus_options && room.bonus_options.length > 0">
+                                        <p class="mt-3 pt-3 border-t border-slate-100 font-body text-[11px] text-slate-500">
+                                            <strong class="text-[#1B3800]">Bonus Gratis:</strong>
+                                            <span x-text="room.bonus_options.map((b) => b.name || b.label).join(', ')"></span>
+                                        </p>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="px-5 sm:px-6 pb-5 sm:pb-6">
+                                <button
+                                    type="button"
+                                    @click="openRoomDetail(room)"
+                                    class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                                >
+                                    <span x-text="`Pesan ${room.name}`"></span>
+                                    <iconify-icon icon="lucide:arrow-right" width="15" height="15"></iconify-icon>
+                                </button>
+                            </div>
+                        </article>
+                    </template>
+                </div>
+            </div>
+
+            {{-- ================= VIEW 2: DETAIL PESANAN RUANGAN ================= --}}
+            <div x-cloak x-show="viewMode === 'detail' && selectedRoom" class="space-y-6">
+
+                {{-- Header Detail --}}
+                <div>
+                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                        Detail Pesanan &middot; <span x-text="selectedRoom?.name"></span>
+                    </h1>
+                    <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
+                        Lengkapi data tamu, tanggal, jam mulai s/d selesai, pilihan kursi, dan paket F&amp;B opsional.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                    {{-- ================= KOLOM KIRI: FORM DETAIL PESANAN ================= --}}
+                    <div class="lg:col-span-8 space-y-5">
+
+                        {{-- Kartu Ruangan Dipilih --}}
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <img
+                                    :src="selectedRoom?.image"
+                                    :alt="selectedRoom?.name"
+                                    x-on:error="$el.src = selectedRoom?.fallback"
+                                    class="w-16 h-12 rounded-xl object-cover bg-slate-100 shrink-0"
+                                >
+                                <div class="min-w-0">
+                                    <span class="block font-body text-[11px] text-slate-500">Ruangan Dipilih</span>
+                                    <h2 class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800] truncate" x-text="selectedRoom?.name"></h2>
+                                    <p class="font-body text-[11px] text-slate-500">
+                                        <span x-text="`${selectedRoom?.type_label || ''} · ${selectedRoom?.capacity_label || ''} · `"></span>
+                                        <strong class="text-[#1B3800]" x-text="`${formatRupiah(selectedRoom?.rates?.per_jam)}/jam`"></strong>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                @click="backToRoomList()"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:border-[#1B3800] hover:bg-[#F4F6EE] font-sans text-xs font-bold text-[#1B3800] transition-colors shrink-0 cursor-pointer"
+                            >
+                                <iconify-icon icon="lucide:arrow-left" width="14" height="14"></iconify-icon>
+                                <span>Ganti Ruangan</span>
+                            </button>
+                        </div>
+
+                        {{-- Card Utama Form --}}
+                        <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5 shadow-2xs">
+
+                            {{-- Harga Mulai Dari & Badge Pax --}}
+                            <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
+                                <div>
+                                    <span class="block font-sans text-[11px] font-bold text-[#6da813]">Mulai dari</span>
+                                    <p class="font-sans text-2xl font-extrabold text-[#1B3800] tracking-tight">
+                                        <span x-text="formatRupiah(selectedRoom?.rates?.per_jam)"></span><span class="text-xs font-normal text-slate-500">/jam</span>
+                                    </p>
+                                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                        <template x-if="selectedRoom?.rates?.sesi_4_jam">
+                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Sesi 4 Jam: ${formatRupiah(selectedRoom.rates.sesi_4_jam)}`"></span>
+                                        </template>
+                                        <template x-if="selectedRoom?.rates?.seharian_8_jam">
+                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Seharian 8 Jam: ${formatRupiah(selectedRoom.rates.seharian_8_jam)}`"></span>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold shrink-0">
+                                    <iconify-icon icon="lucide:users" width="13" height="13"></iconify-icon>
+                                    <span x-text="`${effectiveParticipants} Pax`"></span>
+                                </span>
+                            </div>
+
+                            {{-- Data Tamu / Member --}}
+                            <div class="space-y-3.5">
+                                <div class="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70 w-full sm:w-auto">
+                                    <button @click="selectCustomerMode('walkin')" :class="customerMode === 'walkin' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'" type="button" class="px-4 py-1.5 rounded-full font-sans text-xs font-bold text-center cursor-pointer transition-colors">Tamu Walk-in</button>
+                                    <button @click="selectCustomerMode('member')" :class="customerMode === 'member' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'" type="button" class="px-4 py-1.5 rounded-full font-sans text-xs font-bold text-center cursor-pointer transition-colors">Member (Poin)</button>
+                                </div>
+
+                                <div x-show="customerMode === 'walkin'" class="space-y-3.5">
+                                    <div>
+                                        <label for="guest-name" class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                            Nama Tamu
+                                        </label>
+                                        <input
+                                            id="guest-name"
+                                            x-model="namaTamu"
+                                            type="text"
+                                            placeholder="Default: Tamu Walk-in"
+                                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/20"
+                                        >
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div>
+                                            <label for="guest-phone" class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                                No HP Tamu (Opsional)
+                                            </label>
+                                            <input
+                                                id="guest-phone"
+                                                x-model="noHpTamu"
+                                                type="tel"
+                                                placeholder="08xxxxxxxxxx"
+                                                class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/20"
+                                            >
+                                        </div>
+                                        <div>
+                                            <label for="guest-email" class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                                Email Tamu (Opsional)
+                                            </label>
+                                            <input
+                                                id="guest-email"
+                                                x-model="emailTamu"
+                                                type="email"
+                                                placeholder="tamu@email.com"
+                                                class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/20"
+                                            >
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div x-cloak x-show="customerMode === 'member'" class="space-y-3">
+                                    <input
+                                        x-model="memberQuery"
+                                        @input.debounce.300ms="searchMembers()"
+                                        type="search"
+                                        placeholder="Cari nama, email, atau no. HP member..."
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/20"
+                                    >
+                                    <div class="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                                        <template x-for="m in members" :key="m.id">
+                                            <button
+                                                @click="selectMember(m)"
+                                                type="button"
+                                                :class="selectedMember && selectedMember.id === m.id ? 'border-[#94DD22] bg-[#F4F6EE]' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                                                class="w-full text-left px-3.5 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer"
+                                            >
+                                                <div class="min-w-0">
+                                                    <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.nama"></p>
+                                                    <p class="font-body text-[11px] text-slate-500 truncate" x-text="`${m.email_masked}${m.no_hp_masked ? ' · ' + m.no_hp_masked : ''}`"></p>
+                                                </div>
+                                                <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold shrink-0" x-text="`${m.available_points} Poin`"></span>
+                                            </button>
+                                        </template>
+                                        <p x-show="memberQuery.trim().length < 2 && !selectedMember" class="text-xs text-slate-400 py-1.5 text-center">
+                                            Ketik minimal 2 karakter nama, email, atau no. HP untuk mencari member.
+                                        </p>
+                                        <p x-show="memberQuery.trim().length >= 2 && members.length === 0 && !searchingMember" class="text-xs text-slate-400 py-1.5 text-center">
+                                            Member tidak ditemukan.
+                                        </p>
+                                    </div>
+
+                                    <div x-show="selectedMember" class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-3.5 space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div>
+                                                <p class="font-sans text-xs font-bold text-[#1B3800]" x-text="`Gunakan Poin — ${selectedMember?.nama || ''}`"></p>
+                                                <p class="font-body text-[11px] text-slate-500" x-text="`Tersedia ${availablePoints} poin · Maks ${maxUsablePoints} poin`"></p>
+                                            </div>
+                                            <button
+                                                @click="usePoints = !usePoints; if (!usePoints) { redeemPointsText = ''; } refreshAvailability();"
+                                                :disabled="maxUsablePoints < pointConfig.min_redeem"
+                                                :class="usePoints ? 'bg-[#1B3800] text-white' : 'bg-white text-[#1B3800] border border-slate-200'"
+                                                type="button"
+                                                class="px-3 py-1 rounded-full text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                                                x-text="usePoints ? 'Aktif' : 'Pakai Poin'"
+                                            ></button>
+                                        </div>
+                                        <div x-show="usePoints" class="flex items-center gap-2">
+                                            <input
+                                                x-model="redeemPointsText"
+                                                @input.debounce.300ms="refreshAvailability()"
+                                                type="text"
+                                                inputmode="numeric"
+                                                placeholder="Jumlah poin"
+                                                class="w-28 px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-sans text-xs font-bold text-[#1B3800]"
+                                            >
+                                            <button @click="useMaxPoints()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Maksimal</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Tanggal --}}
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label for="booking-date" class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800]">
+                                        Tanggal
+                                    </label>
+                                    <span x-show="loadingAvailability" class="text-[11px] font-semibold text-slate-400">Memuat ketersediaan...</span>
+                                </div>
                                 <input
+                                    id="booking-date"
                                     x-model="date"
                                     @change="refreshAvailability()"
                                     :min="availability?.min_date || todayYmd"
                                     :max="availability?.max_date || ''"
                                     type="date"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                                    required
+                                    class="w-full px-4 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/20"
                                 >
                             </div>
 
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Durasi Sewa (1–8 Jam)</label>
-                                <div class="grid grid-cols-4 gap-1.5">
-                                    <template x-for="d in [1,2,3,4,5,6,7,8]" :key="d">
-                                        <button
-                                            @click="selectDuration(d)"
-                                            :class="duration === d ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#1B3800]'"
-                                            type="button"
-                                            class="py-1.5 rounded-xl border font-sans text-xs font-bold transition-colors cursor-pointer"
-                                            x-text="`${d} Jam`"
-                                        ></button>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
+                            {{-- Pilih Jam (Mulai s/d Selesai) & Durasi (Otomatis) --}}
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+                                <div class="sm:col-span-7">
+                                    <span class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                        Pilih Jam (WIB)
+                                    </span>
 
-                        {{-- Slot Jam --}}
-                        <div>
-                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-2">Pilih Jam Mulai (WIB)</label>
-                            <div class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2">
-                                <template x-for="slot in (availability?.time_slots || [])" :key="slot.value">
-                                    <button
-                                        @click="selectHour(slot)"
-                                        :disabled="slot.reserved"
-                                        :class="{
-                                            'bg-[#94DD22] border-[#1B3800] text-[#1B3800] font-extrabold': Number(startHour) === Number(slot.value) && !slot.reserved,
-                                            'bg-white border-slate-200 text-[#1B3800] hover:border-[#94DD22]': Number(startHour) !== Number(slot.value) && !slot.reserved,
-                                            'bg-slate-100 border-slate-200 text-slate-400 line-through cursor-not-allowed': slot.reserved
-                                        }"
-                                        type="button"
-                                        class="py-2 rounded-xl border font-mono text-xs font-bold transition-colors cursor-pointer"
-                                        :title="slot.reserved ? (slot.reason || 'Tidak tersedia') : 'Tersedia'"
-                                        x-text="slot.hour"
-                                    ></button>
-                                </template>
-                            </div>
-                            <p x-show="availability && !availability.is_open" class="mt-2 text-xs text-red-600 font-medium">
-                                Ruangan tutup atau di luar batas hari pemesanan pada tanggal tersebut.
-                            </p>
-                        </div>
+                                    <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                        {{-- Custom Dropdown Jam Mulai (Baris Reserved Abu-abu Jelas) --}}
+                                        <div class="relative" @click.outside="startOpen = false">
+                                            <button
+                                                id="booking-start-hour"
+                                                type="button"
+                                                @click="startOpen = !startOpen"
+                                                :aria-expanded="startOpen"
+                                                class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white hover:border-[#94DD22] flex items-center justify-between gap-1.5 font-body text-xs sm:text-sm font-medium text-[#1B3800] transition-colors cursor-pointer"
+                                            >
+                                                <span class="truncate" :class="startHour === null && 'text-slate-400 font-normal'" x-text="startHour !== null ? `${String(startHour).padStart(2, '0')}:00 WIB` : 'Jam mulai'"></span>
+                                                <iconify-icon icon="lucide:chevron-down" width="15" height="15" :class="startOpen && 'rotate-180'" class="shrink-0 text-slate-500 transition-transform duration-200"></iconify-icon>
+                                            </button>
 
-                        {{-- Private: Jumlah Peserta --}}
-                        <div x-show="!isShared" class="flex items-center justify-between rounded-2xl bg-[#F4F6EE] p-4">
-                            <div>
-                                <p class="font-sans text-xs font-bold text-[#1B3800]">Jumlah Tamu (Private Room)</p>
-                                <p class="font-body text-[11px] text-slate-500" x-text="`Kapasitas maksimal ${selectedRoom?.capacity || 1} orang · Harga tetap per ruangan`"></p>
-                            </div>
-                            <div class="flex items-center gap-3">
-                                <button
-                                    @click="if (participants > 1) { participants--; refreshAvailability(); }"
-                                    type="button"
-                                    class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-bold inline-flex items-center justify-center cursor-pointer"
-                                >&minus;</button>
-                                <span class="font-sans text-sm font-extrabold text-[#1B3800] w-8 text-center" x-text="participants"></span>
-                                <button
-                                    @click="if (participants < (selectedRoom?.capacity || 1)) { participants++; refreshAvailability(); }"
-                                    type="button"
-                                    class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-bold inline-flex items-center justify-center cursor-pointer"
-                                >+</button>
-                            </div>
-                        </div>
+                                            <div
+                                                x-cloak
+                                                x-show="startOpen"
+                                                x-transition
+                                                class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
+                                            >
+                                                <template x-for="slot in (availability?.time_slots || [])" :key="slot.value">
+                                                    <div>
+                                                        <template x-if="slot.reserved">
+                                                            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">
+                                                                <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
+                                                                <span class="px-2 py-0.5 rounded-full bg-slate-300/80 font-sans text-[10px] font-bold text-slate-600" x-text="slotReasonLabel(slot.reason)"></span>
+                                                            </div>
+                                                        </template>
+                                                        <template x-if="!slot.reserved">
+                                                            <button
+                                                                type="button"
+                                                                @click="selectStartHour(slot.value)"
+                                                                :class="Number(startHour) === Number(slot.value) ? 'bg-[#D7F59E]/60 font-bold' : 'bg-white hover:bg-[#F4F6EE]'"
+                                                                class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors text-left"
+                                                            >
+                                                                <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
+                                                                <iconify-icon x-show="Number(startHour) === Number(slot.value)" icon="lucide:check" width="14" height="14" class="text-[#1B3800] shrink-0"></iconify-icon>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
 
-                        {{-- Shared: Denah Kursi Real-time --}}
-                        <div x-cloak x-show="isShared" class="space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <p class="font-sans text-xs font-bold text-[#1B3800]">Pilih Kursi Shared Workspace</p>
-                                    <p class="font-body text-[11px] text-slate-500">Klik satu atau lebih kursi tersedia untuk rentang jam dipilih.</p>
-                                </div>
-                                <div class="flex items-center gap-3 text-[11px] font-medium">
-                                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-white border border-slate-300 inline-block"></span> Tersedia</span>
-                                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#94DD22] border border-[#1B3800] inline-block"></span> Dipilih</span>
-                                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-200 inline-block"></span> Terisi</span>
-                                </div>
-                            </div>
+                                        <span class="font-body text-xs font-semibold text-slate-400">s/d</span>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <template x-for="zone in (availability?.seat_zones || [])" :key="zone.title">
-                                    <div class="rounded-2xl border border-slate-200 bg-[#F4F6EE]/60 p-3.5 space-y-2.5">
-                                        <p class="font-sans text-[11px] font-extrabold text-[#1B3800] uppercase tracking-wide" x-text="zone.title"></p>
-                                        <div class="flex flex-wrap gap-1.5">
-                                            <template x-for="seat in [...(zone.top || []), ...(zone.bottom || [])]" :key="seat.id">
-                                                <button
-                                                    @click="toggleSeat(seat)"
-                                                    :disabled="seat.booked"
-                                                    :class="{
-                                                        'bg-[#94DD22] border-[#1B3800] text-[#1B3800] font-extrabold': selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
-                                                        'bg-white border-slate-200 text-[#1B3800] hover:border-[#94DD22]': !selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
-                                                        'bg-slate-200 border-slate-200 text-slate-400 cursor-not-allowed': seat.booked
-                                                    }"
-                                                    type="button"
-                                                    class="px-3 py-1.5 rounded-xl border font-mono text-xs font-bold transition-colors cursor-pointer"
-                                                    x-text="seat.code"
-                                                ></button>
+                                        <select
+                                            id="booking-end-hour"
+                                            x-model="endHour"
+                                            @change="onEndHourChange()"
+                                            :disabled="startHour === null || availableEndHours.length === 0"
+                                            aria-label="Jam Selesai"
+                                            class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm font-medium text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer"
+                                        >
+                                            <option value="">Jam selesai</option>
+                                            <template x-for="h in availableEndHours" :key="h">
+                                                <option :value="String(h)" x-text="`${String(h).padStart(2, '0')}:00 WIB`"></option>
                                             </template>
-                                        </div>
+                                        </select>
                                     </div>
-                                </template>
-                            </div>
-                        </div>
-                    </section>
 
-                    {{-- 3. Bonus & Add-on F&B (Opsional) --}}
-                    <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                        <div class="flex items-center justify-between">
-                            <h2 class="font-sans text-base font-extrabold text-[#1B3800]">3. Bonus &amp; Add-on Menu (Opsional)</h2>
-                            <button
-                                @click="showAddons = !showAddons"
-                                type="button"
-                                class="font-sans text-xs font-bold text-[#1B3800] hover:underline cursor-pointer"
-                                x-text="showAddons ? 'Sembunyikan Add-on Satuan' : '+ Tambah Menu Satuan'"
-                            ></button>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div x-show="selectedRoom && selectedRoom.bonus_options && selectedRoom.bonus_options.length > 0">
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Bonus Bawaan Ruangan (Gratis)</label>
-                                <select
-                                    x-model="bonusId"
-                                    @change="refreshAvailability()"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-white text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                                    <template x-for="b in (selectedRoom?.bonus_options || [])" :key="b.id">
-                                        <option :value="String(b.id)" x-text="b.label"></option>
-                                    </template>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Paket F&amp;B Tambahan</label>
-                                <select
-                                    x-model="paketMenuId"
-                                    @change="refreshAvailability()"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-white text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                                    <option value="">Tanpa Paket F&amp;B</option>
-                                    <template x-for="pkg in fnbPackages" :key="pkg.id">
-                                        <option :value="String(pkg.id)" x-text="`${pkg.name} (+${formatRupiah(pkg.price)})`"></option>
-                                    </template>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div x-cloak x-show="showAddons" class="pt-3 border-t border-slate-100 max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <template x-for="m in addonMenus" :key="m.id">
-                                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6EE]/40">
-                                    <div class="min-w-0">
-                                        <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.name"></p>
-                                        <p class="font-body text-[11px] text-slate-500" x-text="formatRupiah(m.price)"></p>
-                                    </div>
-                                    <div class="flex items-center gap-1.5 shrink-0">
-                                        <button @click="adjustAddon(m.id, -1)" type="button" class="w-6 h-6 rounded-full bg-white border border-slate-200 text-xs font-bold text-[#1B3800] cursor-pointer">&minus;</button>
-                                        <span class="font-sans text-xs font-bold w-4 text-center" x-text="addonQtyMap[m.id] || 0"></span>
-                                        <button @click="adjustAddon(m.id, 1)" type="button" class="w-6 h-6 rounded-full bg-white border border-slate-200 text-xs font-bold text-[#1B3800] cursor-pointer">+</button>
-                                    </div>
+                                    <span class="block mt-1 text-[10px] text-slate-500">
+                                        *Pilih jam mulai s/d jam selesai (maksimal 8 jam)
+                                    </span>
+                                    <p x-show="availability && !availability.is_open" class="mt-1 text-xs text-red-600 font-medium">
+                                        Ruangan tutup atau di luar batas hari pemesanan pada tanggal tersebut.
+                                    </p>
                                 </div>
-                            </template>
-                        </div>
-                    </section>
 
-                    {{-- 4. Data Tamu & Member Poin --}}
-                    <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">4. Data Tamu &amp; Opsi Check-in</h2>
-
-                        <div class="inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70">
-                            <button @click="selectCustomerMode('walkin')" :class="customerMode === 'walkin' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'" type="button" class="px-4 py-1.5 rounded-full font-sans text-xs font-bold cursor-pointer">Tamu Walk-in</button>
-                            <button @click="selectCustomerMode('member')" :class="customerMode === 'member' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'" type="button" class="px-4 py-1.5 rounded-full font-sans text-xs font-bold cursor-pointer">Member Terdaftar (Poin)</button>
-                        </div>
-
-                        <div x-show="customerMode === 'walkin'" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Nama Tamu</label>
-                                <input x-model="namaTamu" type="text" placeholder="Default: Tamu Walk-in" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                            </div>
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">No. HP (opsional)</label>
-                                <input x-model="noHpTamu" type="text" placeholder="08xxxxxxxxxx" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                            </div>
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Email (opsional)</label>
-                                <input x-model="emailTamu" type="email" placeholder="tamu@email.com" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                            </div>
-                        </div>
-
-                        <div x-cloak x-show="customerMode === 'member'" class="space-y-3">
-                            <input
-                                x-model="memberQuery"
-                                @input.debounce.300ms="searchMembers()"
-                                type="search"
-                                placeholder="Cari nama, email, atau no. HP member..."
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                            >
-                            <div class="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                                <template x-for="m in members" :key="m.id">
-                                    <button
-                                        @click="selectMember(m)"
-                                        type="button"
-                                        :class="selectedMember && selectedMember.id === m.id ? 'border-[#94DD22] bg-[#F4F6EE]' : 'border-slate-200 bg-white hover:bg-slate-50'"
-                                        class="w-full text-left px-3.5 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer"
+                                <div class="sm:col-span-5">
+                                    <span class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                        Durasi (Otomatis)
+                                    </span>
+                                    <div
+                                        id="booking-duration"
+                                        class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-[#F4F6EE]/80 font-body text-xs sm:text-sm font-bold text-[#1B3800] flex items-center justify-between gap-2 select-none"
                                     >
-                                        <div class="min-w-0">
-                                            <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.nama"></p>
-                                            <p class="font-body text-[11px] text-slate-500 truncate" x-text="`${m.email_masked}${m.no_hp_masked ? ' · ' + m.no_hp_masked : ''}`"></p>
-                                        </div>
-                                        <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold shrink-0" x-text="`${m.available_points} Poin`"></span>
-                                    </button>
-                                </template>
-                                <p x-show="memberQuery.trim().length < 2 && !selectedMember" class="text-xs text-slate-400 py-2 text-center">
-                                    Ketik minimal 2 karakter nama, email, atau no. HP untuk mencari member.
-                                </p>
-                                <p x-show="memberQuery.trim().length >= 2 && members.length === 0 && !searchingMember" class="text-xs text-slate-400 py-2 text-center">
-                                    Member tidak ditemukan.
-                                </p>
+                                        <span :class="duration === 0 && 'text-slate-400 font-normal'" x-text="duration > 0 ? `${duration} Jam` : '-'"></span>
+                                        <span
+                                            x-cloak
+                                            x-show="(duration === 4 && selectedRoom?.rates?.sesi_4_jam) || (duration === 8 && selectedRoom?.rates?.seharian_8_jam)"
+                                            class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] text-[10px] font-extrabold"
+                                            x-text="duration === 4 ? 'Hemat 4 Jam' : 'Hemat 8 Jam'"
+                                        ></span>
+                                    </div>
+                                    <span class="block mt-1 text-[10px] text-slate-500">
+                                        Terisi otomatis sesuai jam yang dipilih
+                                    </span>
+                                </div>
                             </div>
 
-                            <div x-show="selectedMember" class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-3.5 space-y-2.5">
-                                <div class="flex items-center justify-between gap-2">
+                            {{-- Private: Jumlah Peserta --}}
+                            <div x-show="!isShared" class="flex items-center justify-between rounded-2xl bg-[#F4F6EE] p-4">
+                                <div>
+                                    <p class="font-sans text-xs font-bold text-[#1B3800]">Jumlah Peserta (Private Room)</p>
+                                    <p class="font-body text-[11px] text-slate-500" x-text="`Kapasitas maksimal ${selectedRoom?.capacity || 1} orang · Harga tetap per ruangan`"></p>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <button
+                                        @click="if (participants > 1) { participants--; refreshAvailability(); }"
+                                        type="button"
+                                        class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-bold inline-flex items-center justify-center cursor-pointer"
+                                    >&minus;</button>
+                                    <span class="font-sans text-sm font-extrabold text-[#1B3800] w-8 text-center" x-text="participants"></span>
+                                    <button
+                                        @click="if (participants < (selectedRoom?.capacity || 1)) { participants++; refreshAvailability(); }"
+                                        type="button"
+                                        class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-bold inline-flex items-center justify-center cursor-pointer"
+                                    >+</button>
+                                </div>
+                            </div>
+
+                            {{-- Shared: Denah Kursi Real-time --}}
+                            <div x-cloak x-show="isShared" class="pt-2 space-y-3">
+                                <div>
+                                    <span class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800]">
+                                        Pilih Tempat Duduk
+                                    </span>
+                                    <p class="mt-0.5 font-body text-[11px] text-slate-500">Klik satu atau lebih kursi yang tersedia pada zona meja.</p>
+                                </div>
+
+                                <div class="rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 px-4 py-2.5 flex items-center justify-between text-xs font-sans font-bold text-[#1B3800]">
+                                    <span x-text="selectedSeatCodes.length ? `Kursi dipilih: ${selectedSeatCodes.join(', ')}` : 'Belum ada kursi dipilih'"></span>
+                                    <iconify-icon icon="lucide:armchair" width="16" height="16" class="text-[#1B3800] shrink-0"></iconify-icon>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-4 font-body text-[11px] text-slate-600">
+                                    <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#83CA10]"></span> Tersedia</span>
+                                    <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#1B3800]"></span> Dipilih</span>
+                                    <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#DCE1D6]"></span> Terisi</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <template x-for="zone in (availability?.seat_zones || [])" :key="zone.title">
+                                        <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                                            <p class="text-center font-sans text-[10px] font-extrabold uppercase tracking-wider text-[#1B3800]" x-text="zone.title"></p>
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <template x-for="seat in (zone.top || [])" :key="seat.id">
+                                                    <button
+                                                        type="button"
+                                                        :disabled="seat.booked"
+                                                        @click="toggleSeat(seat)"
+                                                        :class="{
+                                                            'bg-[#1B3800] text-white shadow-xs cursor-pointer': selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
+                                                            'bg-[#83CA10] hover:bg-[#94DD22] text-[#1B3800] cursor-pointer': !selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
+                                                            'bg-[#E4E8DF] text-slate-400 cursor-not-allowed': seat.booked
+                                                        }"
+                                                        class="py-1.5 rounded-full font-sans text-[11px] font-bold transition-all"
+                                                        x-text="seat.code"
+                                                    ></button>
+                                                </template>
+                                            </div>
+                                            <div class="py-2 rounded-lg bg-[#EAECE6] text-center font-body text-[11px] font-medium text-slate-600" x-text="zone.table || zone.title"></div>
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <template x-for="seat in (zone.bottom || [])" :key="seat.id">
+                                                    <button
+                                                        type="button"
+                                                        :disabled="seat.booked"
+                                                        @click="toggleSeat(seat)"
+                                                        :class="{
+                                                            'bg-[#1B3800] text-white shadow-xs cursor-pointer': selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
+                                                            'bg-[#83CA10] hover:bg-[#94DD22] text-[#1B3800] cursor-pointer': !selectedSeatIds.includes(Number(seat.id)) && !seat.booked,
+                                                            'bg-[#E4E8DF] text-slate-400 cursor-not-allowed': seat.booked
+                                                        }"
+                                                        class="py-1.5 rounded-full font-sans text-[11px] font-bold transition-all"
+                                                        x-text="seat.code"
+                                                    ></button>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            {{-- Bonus & Paket F&B --}}
+                            <div class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div x-show="selectedRoom && selectedRoom.bonus_options && selectedRoom.bonus_options.length > 0">
+                                    <label class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                        Bonus Bawaan (Gratis)
+                                    </label>
+                                    <select
+                                        x-model="bonusId"
+                                        @change="refreshAvailability()"
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                                    >
+                                        <template x-for="b in (selectedRoom?.bonus_options || [])" :key="b.id">
+                                            <option :value="String(b.id)" x-text="b.label"></option>
+                                        </template>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                        Paket F&amp;B (Opsional)
+                                    </label>
+                                    <select
+                                        x-model="paketMenuId"
+                                        @change="refreshAvailability()"
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                                    >
+                                        <option value="">Tanpa paket</option>
+                                        <template x-for="pkg in fnbPackages" :key="pkg.id">
+                                            <option :value="String(pkg.id)" x-text="`${pkg.name} (+${formatRupiah(pkg.price)})`"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {{-- Tambahan Menu Add-on Satuan --}}
+                            <div class="pt-3 border-t border-slate-100 space-y-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
-                                        <p class="font-sans text-xs font-bold text-[#1B3800]" x-text="`Tukar Poin — ${selectedMember?.nama || ''}`"></p>
-                                        <p class="font-body text-[11px] text-slate-500" x-text="`Tersedia ${availablePoints} poin · Maks ${maxUsablePoints} poin`"></p>
+                                        <p class="font-sans text-xs font-extrabold text-[#1B3800]">
+                                            Tambahan Menu Add-on Berbayar (Opsional)
+                                        </p>
+                                        <p class="font-body text-[11px] text-slate-500 mt-0.5" x-text="activeAddonsCount > 0 ? `${activeAddonsCount} item add-on dipilih — digabungkan ke satu pembayaran.` : 'Add-on digabungkan ke satu pembayaran & diantar ke ruangan.'"></p>
                                     </div>
                                     <button
-                                        @click="usePoints = !usePoints; if (!usePoints) { redeemPointsText = ''; } refreshAvailability();"
-                                        :disabled="maxUsablePoints < pointConfig.min_redeem"
-                                        :class="usePoints ? 'bg-[#1B3800] text-white' : 'bg-white text-[#1B3800] border border-slate-200'"
+                                        @click="showAddons = !showAddons"
                                         type="button"
-                                        class="px-3 py-1 rounded-full text-[11px] font-bold disabled:opacity-40 cursor-pointer"
-                                        x-text="usePoints ? 'Aktif' : 'Pakai Poin'"
-                                    ></button>
+                                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                                    >
+                                        <iconify-icon icon="lucide:shopping-bag" width="14" height="14" class="text-[#94DD22]"></iconify-icon>
+                                        <span x-text="showAddons ? 'Sembunyikan Add-on' : 'Pilih Menu Add-on'"></span>
+                                    </button>
                                 </div>
-                                <div x-show="usePoints" class="flex items-center gap-2">
+
+                                <div x-cloak x-show="showAddons" class="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                    <template x-for="m in addonMenus" :key="m.id">
+                                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6EE]/40">
+                                            <div class="min-w-0">
+                                                <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.name"></p>
+                                                <p class="font-body text-[11px] text-slate-500" x-text="formatRupiah(m.price)"></p>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <button @click="adjustAddon(m.id, -1)" type="button" class="w-6 h-6 rounded-full bg-white border border-slate-200 text-xs font-bold text-[#1B3800] cursor-pointer">&minus;</button>
+                                                <span class="font-sans text-xs font-bold w-4 text-center" x-text="addonQtyMap[m.id] || 0"></span>
+                                                <button @click="adjustAddon(m.id, 1)" type="button" class="w-6 h-6 rounded-full bg-white border border-slate-200 text-xs font-bold text-[#1B3800] cursor-pointer">+</button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            {{-- Opsi Check-in & Catatan --}}
+                            <div class="pt-3 border-t border-slate-100 space-y-3">
+                                <label x-show="isBookingToday" class="flex items-center gap-2.5 rounded-xl bg-[#F4F6EE] px-3.5 py-2.5 cursor-pointer">
+                                    <input x-model="directCheckin" type="checkbox" class="rounded accent-[#1B3800] w-4 h-4">
+                                    <span class="font-sans text-xs font-bold text-[#1B3800]">Langsung Check-in sekarang (tamu langsung masuk ruangan)</span>
+                                </label>
+
+                                <div>
+                                    <label class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">
+                                        Catatan (Opsional)
+                                    </label>
                                     <input
-                                        x-model="redeemPointsText"
-                                        @input.debounce.300ms="refreshAvailability()"
+                                        x-model="catatan"
+                                        type="text"
+                                        placeholder="Contoh: Butuh kabel HDMI tambahan / proyektor..."
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-body text-xs sm:text-sm text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- ================= KOLOM KANAN: RINGKASAN PEMBELIAN (STICKY) ================= --}}
+                    <aside class="lg:col-span-4 lg:sticky lg:top-20 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
+                        <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                            Ringkasan Pembelian
+                        </h2>
+
+                        <div class="space-y-2.5 font-body text-xs">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-slate-500">Ruangan</span>
+                                <span class="font-sans font-bold text-[#1B3800] text-right" x-text="selectedRoom?.name || '-'"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-slate-500">Tanggal Penggunaan</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formattedDate"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-slate-500">Jam &amp; Durasi</span>
+                                <span class="font-sans font-bold text-[#1B3800] text-right" x-text="scheduleLabel"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-slate-500" x-text="isShared ? 'Kursi' : 'Jumlah Peserta'"></span>
+                                <span class="font-sans font-bold text-[#1B3800] text-right" x-text="isShared ? (selectedSeatCodes.length ? selectedSeatCodes.join(', ') : '-') : `${effectiveParticipants} Pax`"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-slate-500">Skema Tarif</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="paketTarifLabel"></span>
+                            </div>
+                        </div>
+
+                        {{-- Metode Pembayaran --}}
+                        <div class="pt-3 border-t border-slate-100">
+                            <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</span>
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="opt in [
+                                    { value: 'qris', label: 'QRIS' },
+                                    { value: 'tunai', label: 'Tunai' },
+                                    { value: 'kartu_bank', label: 'Kartu Bank' },
+                                    { value: 'e_wallet', label: 'E-Wallet' }
+                                ]" :key="opt.value">
+                                    <button
+                                        @click="paymentMethod = opt.value"
+                                        :class="paymentMethod === opt.value
+                                            ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
+                                            : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                                        type="button"
+                                        class="py-2 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
+                                        x-text="opt.label"
+                                    ></button>
+                                </template>
+                            </div>
+                        </div>
+
+                        {{-- Input Uang Tunai --}}
+                        <div x-cloak x-show="paymentMethod === 'tunai' && totalPay > 0" class="rounded-2xl bg-[#F4F6EE] p-3.5 space-y-2.5 border border-slate-200/70">
+                            <div>
+                                <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Uang Diterima</label>
+                                <div class="relative">
+                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 font-sans text-xs font-bold text-slate-500">Rp</span>
+                                    <input
+                                        x-model="uangDiterimaText"
                                         type="text"
                                         inputmode="numeric"
-                                        placeholder="Jumlah poin"
-                                        class="w-28 px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-sans text-xs font-bold text-[#1B3800]"
+                                        data-rupiah-input
+                                        :placeholder="formatDigits(totalPay)"
+                                        class="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 font-sans text-xs font-bold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                                     >
-                                    <button @click="useMaxPoints()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Maksimal</button>
                                 </div>
                             </div>
-                        </div>
-
-                        <label x-show="isBookingToday" class="flex items-center gap-2.5 rounded-xl bg-[#F4F6EE] px-3.5 py-2.5 cursor-pointer">
-                            <input x-model="directCheckin" type="checkbox" class="rounded accent-[#1B3800] w-4 h-4">
-                            <span class="font-sans text-xs font-bold text-[#1B3800]">Langsung Check-in sekarang (tamu langsung masuk ruangan)</span>
-                        </label>
-
-                        <div>
-                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Catatan (opsional)</label>
-                            <input x-model="catatan" type="text" placeholder="Contoh: Butuh kabel HDMI tambahan / proyektor..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                        </div>
-                    </section>
-                </div>
-
-                {{-- Kolom Kanan (4 cols): Ringkasan & Pembayaran --}}
-                <aside class="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 sticky top-20 space-y-4 shadow-xs">
-                    <div class="pb-3 border-b border-slate-100">
-                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Ringkasan Booking</h2>
-                        <p class="font-body text-xs text-slate-500 mt-0.5" x-text="selectedRoom?.name || '-'"></p>
-                    </div>
-
-                    <div class="rounded-2xl bg-[#F4F6EE]/80 p-3.5 space-y-1.5 text-xs">
-                        <div class="flex justify-between gap-2">
-                            <span class="text-slate-500">Jadwal</span>
-                            <span class="font-semibold text-[#1B3800] text-right" x-text="scheduleLabel"></span>
-                        </div>
-                        <div class="flex justify-between gap-2">
-                            <span class="text-slate-500" x-text="isShared ? 'Kursi Dipilih' : 'Kapasitas'"></span>
-                            <span class="font-semibold text-[#1B3800] text-right" x-text="isShared ? (selectedSeatCodes.length ? selectedSeatCodes.join(', ') : 'Belum dipilih') : `${participants} Orang (Private)`"></span>
-                        </div>
-                        <div class="flex justify-between gap-2">
-                            <span class="text-slate-500">Skema Tarif</span>
-                            <span class="font-bold text-[#1B3800]" x-text="paketTarifLabel"></span>
-                        </div>
-                    </div>
-
-                    {{-- Metode Pembayaran --}}
-                    <div>
-                        <p class="font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</p>
-                        <div class="grid grid-cols-2 gap-2">
-                            <template x-for="opt in [
-                                { value: 'qris', label: 'QRIS' },
-                                { value: 'tunai', label: 'Tunai' },
-                                { value: 'kartu_bank', label: 'Kartu Bank' },
-                                { value: 'e_wallet', label: 'E-Wallet' }
-                            ]" :key="opt.value">
-                                <button
-                                    @click="paymentMethod = opt.value"
-                                    :class="paymentMethod === opt.value
-                                        ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
-                                        : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
-                                    type="button"
-                                    class="py-2 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
-                                    x-text="opt.label"
-                                ></button>
-                            </template>
-                        </div>
-                    </div>
-
-                    {{-- Input Uang Tunai --}}
-                    <div x-cloak x-show="paymentMethod === 'tunai' && totalPay > 0" class="rounded-2xl bg-[#F4F6EE] p-3.5 space-y-2.5 border border-slate-200/70">
-                        <div>
-                            <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Uang Diterima</label>
-                            <div class="relative">
-                                <span class="absolute left-3 top-1/2 -translate-y-1/2 font-sans text-xs font-bold text-slate-500">Rp</span>
-                                <input
-                                    x-model="uangDiterimaText"
-                                    type="text"
-                                    inputmode="numeric"
-                                    data-rupiah-input
-                                    :placeholder="formatDigits(totalPay)"
-                                    class="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 font-sans text-xs font-bold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
+                            <div class="flex flex-wrap gap-1.5">
+                                <button @click="setCashPreset(totalPay)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Uang Pas</button>
+                                <button @click="setCashPreset(100000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 100.000</button>
+                                <button @click="setCashPreset(200000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 200.000</button>
+                                <button @click="setCashPreset(500000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 500.000</button>
+                            </div>
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
+                                <span class="text-slate-600">Kembalian</span>
+                                <span :class="cashInsufficient ? 'text-red-600' : 'text-emerald-700'" class="font-sans font-extrabold" x-text="cashInsufficient ? 'Uang Kurang' : formatRupiah(Math.max(0, cashChange))"></span>
                             </div>
                         </div>
-                        <div class="flex flex-wrap gap-1.5">
-                            <button @click="setCashPreset(totalPay)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Uang Pas</button>
-                            <button @click="setCashPreset(100000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 100.000</button>
-                            <button @click="setCashPreset(200000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 200.000</button>
-                            <button @click="setCashPreset(500000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] text-[10px] font-bold text-[#1B3800] cursor-pointer">Rp 500.000</button>
-                        </div>
-                        <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
-                            <span class="text-slate-600">Kembalian</span>
-                            <span :class="cashInsufficient ? 'text-red-600' : 'text-emerald-700'" class="font-sans font-extrabold" x-text="cashInsufficient ? 'Uang Kurang' : formatRupiah(Math.max(0, cashChange))"></span>
-                        </div>
-                    </div>
 
-                    {{-- Breakdown Harga --}}
-                    <div class="space-y-1.5 text-xs pt-2 border-t border-slate-100">
-                        <div class="flex justify-between text-slate-600">
-                            <span>Sewa Ruangan</span>
-                            <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotalRuangan)"></span>
+                        {{-- Rincian Biaya --}}
+                        <div class="pt-3 border-t border-slate-100 space-y-2 font-body text-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500" x-text="duration > 0 ? `Sewa Ruang (${duration} Jam)` : 'Sewa Ruang'"></span>
+                                <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotalRuangan)"></span>
+                            </div>
+                            <div x-show="subtotalMenu > 0" class="flex items-center justify-between">
+                                <span class="text-slate-500">Paket F&amp;B / Add-on</span>
+                                <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotalMenu)"></span>
+                            </div>
+                            <div x-show="pointDiscount > 0" class="flex items-center justify-between text-emerald-700">
+                                <span>Potongan Poin</span>
+                                <span class="font-sans font-semibold" x-text="`-${formatRupiah(pointDiscount)}`"></span>
+                            </div>
+                            <div x-show="taxAmount > 0" class="flex items-center justify-between">
+                                <span class="text-slate-500" x-text="`Pajak (${persenPajak}%)`"></span>
+                                <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(taxAmount)"></span>
+                            </div>
                         </div>
-                        <div x-show="subtotalMenu > 0" class="flex justify-between text-slate-600">
-                            <span>Add-on / Paket F&amp;B</span>
-                            <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotalMenu)"></span>
-                        </div>
-                        <div x-show="pointDiscount > 0" class="flex justify-between text-emerald-700">
-                            <span>Potongan Poin</span>
-                            <span class="font-sans font-semibold" x-text="`-${formatRupiah(pointDiscount)}`"></span>
-                        </div>
-                        <div x-show="taxAmount > 0" class="flex justify-between text-slate-600">
-                            <span x-text="`Pajak (${persenPajak}%)`"></span>
-                            <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(taxAmount)"></span>
-                        </div>
-                        <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[#1B3800]">
-                            <span class="font-sans text-sm font-extrabold">Total Tagihan</span>
-                            <span class="font-sans text-xl font-extrabold" x-text="formatRupiah(totalPay)"></span>
-                        </div>
-                    </div>
 
-                    <div x-cloak x-show="quoteError !== ''" class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" x-text="quoteError"></div>
-                    <div x-cloak x-show="errorMessage !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium" x-text="errorMessage"></div>
+                        {{-- Total --}}
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <span class="font-sans text-sm font-extrabold text-[#1B3800]">Total</span>
+                            <span class="font-sans text-xl font-extrabold text-[#1B3800]" x-text="formatRupiah(totalPay)"></span>
+                        </div>
 
-                    <button
-                        @click="submitRoomBooking()"
-                        :disabled="submitting || startHour === null || (isShared && selectedSeatIds.length === 0) || cashInsufficient"
-                        type="button"
-                        class="w-full py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
-                    >
-                        <iconify-icon icon="lucide:calendar-check" width="16" height="16" class="block"></iconify-icon>
-                        <span x-text="submitting ? 'Menyimpan Booking...' : 'Konfirmasi & Catat Booking'"></span>
-                    </button>
-                </aside>
+                        <div x-cloak x-show="quoteError !== ''" class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" x-text="quoteError"></div>
+                        <div x-cloak x-show="errorMessage !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium" x-text="errorMessage"></div>
+
+                        {{-- Tombol Pesan Sekarang --}}
+                        <button
+                            type="button"
+                            @click="submitRoomBooking()"
+                            :disabled="submitting || startHour === null || duration <= 0 || (isShared && selectedSeatIds.length === 0) || cashInsufficient"
+                            class="w-full py-3 px-5 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-40 text-white font-sans text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                        >
+                            <span x-text="submitting ? 'Menyimpan Booking...' : 'Pesan & Catat Pembayaran'"></span>
+                            <iconify-icon icon="lucide:arrow-right" width="15" height="15"></iconify-icon>
+                        </button>
+                    </aside>
+                </div>
             </div>
         @endif
     </div>
