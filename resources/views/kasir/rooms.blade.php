@@ -138,15 +138,17 @@
             get activeAddonsCount() {
                 return this.activeAddonsList.reduce((sum, r) => sum + r.qty, 0);
             },
+            get displayTimeSlots() {
+                return (this.availability?.time_slots || []).filter((s) => Number(s.value) < 21);
+            },
             get availableEndHours() {
                 if (this.startHour === null || this.startHour === '') return [];
                 const start = Number(this.startHour);
-                const slots = this.availability?.time_slots || [];
-                const availableSet = new Set(slots.filter((s) => !s.reserved).map((s) => Number(s.value)));
+                const availableSet = new Set(this.displayTimeSlots.filter((s) => !s.reserved).map((s) => Number(s.value)));
                 const ends = [];
                 for (let step = 0; step < 8; step++) {
                     const h = start + step;
-                    if (!availableSet.has(h)) break;
+                    if (h >= 21 || !availableSet.has(h)) break;
                     ends.push(h + 1);
                 }
                 return ends;
@@ -576,12 +578,12 @@
 
                                     <p x-show="room.description" class="mt-2.5 font-body text-xs text-slate-600 leading-relaxed line-clamp-2" x-text="room.description"></p>
 
-                                    <div class="mt-3 flex flex-wrap gap-1.5">
+                                    <div class="mt-3 flex flex-wrap gap-3.5">
                                         <template x-if="room.rates.sesi_4_jam">
-                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Sesi 4 Jam: ${formatRupiah(room.rates.sesi_4_jam)}`"></span>
+                                            <span class="px-3 py-1 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Sesi 4 Jam: ${formatRupiah(room.rates.sesi_4_jam)}`"></span>
                                         </template>
                                         <template x-if="room.rates.seharian_8_jam">
-                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Seharian 8 Jam: ${formatRupiah(room.rates.seharian_8_jam)}`"></span>
+                                            <span class="px-3 py-1 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] font-sans text-[11px] font-semibold" x-text="`Seharian 8 Jam: ${formatRupiah(room.rates.seharian_8_jam)}`"></span>
                                         </template>
                                     </div>
 
@@ -666,12 +668,12 @@
                                     <p class="font-sans text-2xl font-extrabold text-[#1B3800] tracking-tight">
                                         <span x-text="formatRupiah(selectedRoom?.rates?.per_jam)"></span><span class="text-xs font-normal text-slate-500">/jam</span>
                                     </p>
-                                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                    <div class="mt-2 flex flex-wrap gap-2.5">
                                         <template x-if="selectedRoom?.rates?.sesi_4_jam">
-                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Sesi 4 Jam: ${formatRupiah(selectedRoom.rates.sesi_4_jam)}`"></span>
+                                            <span class="px-3 py-1 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Sesi 4 Jam: ${formatRupiah(selectedRoom.rates.sesi_4_jam)}`"></span>
                                         </template>
                                         <template x-if="selectedRoom?.rates?.seharian_8_jam">
-                                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Seharian 8 Jam: ${formatRupiah(selectedRoom.rates.seharian_8_jam)}`"></span>
+                                            <span class="px-3 py-1 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[11px] font-semibold text-[#1B3800]" x-text="`Seharian 8 Jam: ${formatRupiah(selectedRoom.rates.seharian_8_jam)}`"></span>
                                         </template>
                                     </div>
                                 </div>
@@ -838,7 +840,7 @@
                                                 x-transition
                                                 class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
                                             >
-                                                <template x-for="slot in (availability?.time_slots || [])" :key="slot.value">
+                                                <template x-for="slot in displayTimeSlots" :key="slot.value">
                                                     <div>
                                                         <template x-if="slot.reserved">
                                                             <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">

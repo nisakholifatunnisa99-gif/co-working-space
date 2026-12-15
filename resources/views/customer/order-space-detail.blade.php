@@ -208,7 +208,7 @@
                                         x-transition
                                         class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
                                     >
-                                        <template x-for="slot in timeSlots" :key="slot.value">
+                                        <template x-for="slot in displayTimeSlots" :key="slot.value">
                                             <div>
                                                 <template x-if="slot.reserved">
                                                     <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">
@@ -776,14 +776,18 @@
                 return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, Number(this.participants || 1));
             },
 
+            get displayTimeSlots() {
+                return (this.timeSlots || []).filter((s) => Number(s.value) < 21);
+            },
+
             get availableEndHours() {
                 if (!this.startHour) return [];
                 const start = Number(this.startHour);
-                const availableSet = new Set(this.timeSlots.filter((s) => !s.reserved).map((s) => s.value));
+                const availableSet = new Set(this.displayTimeSlots.filter((s) => !s.reserved).map((s) => Number(s.value)));
                 const ends = [];
                 for (let step = 0; step < 8; step++) {
                     const h = start + step;
-                    if (!availableSet.has(h)) break;
+                    if (h >= 21 || !availableSet.has(h)) break;
                     ends.push(h + 1);
                 }
                 return ends;
