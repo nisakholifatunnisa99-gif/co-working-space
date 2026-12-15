@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\AturanPoin;
+use App\Models\MutasiPoin;
 use App\Models\Pembayaran;
 use App\Models\PengaturanSistem;
 use App\Models\Poin;
@@ -12,6 +13,7 @@ use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,8 +77,8 @@ class BookingPaymentController extends Controller
         $pembayaran = $transaksi->pembayaran->sortByDesc('id_pembayaran')->first();
 
         $snap = null;
-        if ($transaksi->status_transaksi === 'menunggu_pembayaran' && $pembayaran !== null) {
-            // Request Snap Token dilakukan di luar DB lock
+        if ($transaksi->status_transaksi === 'menunggu_pembayaran' && $pembayaran !== null && (int) $transaksi->total_bayar > 0) {
+            // Request Snap Token dilakukan di luar DB lock (hanya jika nominal bayar > Rp0)
             $snap = $this->midtransService->ensureSnapToken($pembayaran, $transaksi);
         }
 
@@ -90,10 +92,11 @@ class BookingPaymentController extends Controller
         $maxRedeemablePoints = 0;
         if ($aturanPoin !== null && $grossSubtotal > 0) {
             $rupiahPerPoint = max(1, (int) $aturanPoin->nilai_rupiah_per_poin);
-            $maxDiscountAmount = (int) floor($grossSubtotal * ((int) $aturanPoin->maksimal_persen_potong) / 100);
-            $maxByPct = (int) floor($maxDiscountAmount / $rupiahPerPoint);
-            $candidateMax = min($availablePointsForTx, $maxByPct);
-            $maxRedeemablePoints = $candidateMax >= (int) $aturanPoin->minimal_tukar_poin ? $candidateMax : 0;
+            $maxPct = max(0, min(100, (int) $aturanPoin->maksimal_persen_potong));
+            $maxByPct = $maxPct >= 100
+                ? (int) ceil($grossSubtotal / $rupiahPerPoint)
+                : (int) floor(((int) floor($grossSubtotal * $maxPct / 100)) / $rupiahPerPoint);
+            $maxRedeemablePoints = min($availablePointsForTx, $maxByPct);
         }
 
         return view('customer.booking-pay', [
@@ -168,12 +171,6 @@ class BookingPaymentController extends Controller
                         ]);
                     }
 
-                    if ($requestedPoints < (int) $aturanPoin->minimal_tukar_poin) {
-                        throw ValidationException::withMessages([
-                            'poin_digunakan' => "Minimal penukaran adalah {$aturanPoin->minimal_tukar_poin} poin.",
-                        ]);
-                    }
-
                     $availableForThisTx = $this->pricingService->availablePointsFor($pelanggan) + $currentlyHeldOnThisTx;
                     if ($requestedPoints > $availableForThisTx) {
                         throw ValidationException::withMessages([
@@ -182,30 +179,25 @@ class BookingPaymentController extends Controller
                     }
 
                     $rupiahPerPoint = max(1, (int) $aturanPoin->nilai_rupiah_per_poin);
-                    $maxDiscountAmount = (int) floor($grossSubtotal * ((int) $aturanPoin->maksimal_persen_potong) / 100);
-                    $requestedDiscount = $requestedPoints * $rupiahPerPoint;
-
-                    if ($requestedDiscount > $maxDiscountAmount) {
+                    $maxPct = max(0, min(100, (int) $aturanPoin->maksimal_persen_potong));
+                    if ($maxPct >= 100) {
+                        $maxDiscountAmount = $grossSubtotal;
+                        $maxAllowedPoints = $grossSubtotal > 0 ? (int) ceil($grossSubtotal / $rupiahPerPoint) : 0;
+                    } else {
+                        $maxDiscountAmount = (int) floor($grossSubtotal * $maxPct / 100);
                         $maxAllowedPoints = (int) floor($maxDiscountAmount / $rupiahPerPoint);
+                    }
+
+                    if ($requestedPoints > $maxAllowedPoints) {
                         throw ValidationException::withMessages([
-                            'poin_digunakan' => "Maksimal potongan poin adalah {$aturanPoin->maksimal_persen_potong}% dari subtotal (maks {$maxAllowedPoints} poin).",
+                            'poin_digunakan' => $maxPct >= 100
+                                ? "Maksimal penukaran poin untuk transaksi ini adalah {$maxAllowedPoints} poin."
+                                : "Maksimal potongan poin adalah {$maxPct}% dari subtotal (maks {$maxAllowedPoints} poin).",
                         ]);
                     }
 
                     $appliedPoints = $requestedPoints;
-                    $nilaiDiskonPoin = $requestedDiscount;
-
-                    TahanPoin::query()->updateOrCreate(
-                        ['id_transaksi' => $locked->id_transaksi],
-                        [
-                            'id_poin' => $poinRecord->id_poin,
-                            'jumlah_poin' => $appliedPoints,
-                            'status_tahan' => 'ditahan',
-                            'waktu_kedaluwarsa' => $locked->batas_waktu_bayar ?? now()->addMinutes(15),
-                        ]
-                    );
-                } elseif ($existingHold !== null && $existingHold->status_tahan === 'ditahan') {
-                    $existingHold->update(['status_tahan' => 'dilepas']);
+                    $nilaiDiskonPoin = min($maxDiscountAmount, $requestedPoints * $rupiahPerPoint);
                 }
 
                 $snapshot = is_array($locked->snapshot_harga) ? $locked->snapshot_harga : [];
@@ -217,6 +209,39 @@ class BookingPaymentController extends Controller
                 $taxableBase = max(0, $grossSubtotal - $nilaiDiskonPoin);
                 $pajak = (int) round($taxableBase * ($persenPajak / 100));
                 $totalBayar = max(0, $taxableBase + $pajak);
+                $isZeroTotal = $totalBayar === 0;
+
+                if ($appliedPoints > 0 && $poinRecord !== null) {
+                    TahanPoin::query()->updateOrCreate(
+                        ['id_transaksi' => $locked->id_transaksi],
+                        [
+                            'id_poin' => $poinRecord->id_poin,
+                            'jumlah_poin' => $appliedPoints,
+                            'status_tahan' => $isZeroTotal ? 'terpakai' : 'ditahan',
+                            'waktu_kedaluwarsa' => $locked->batas_waktu_bayar ?? now()->addMinutes(15),
+                        ]
+                    );
+
+                    if ($isZeroTotal) {
+                        $poinRecord->decrement('total_poin', $appliedPoints);
+
+                        MutasiPoin::query()->firstOrCreate(
+                            ['kunci_kejadian' => "TUKAR-{$locked->id_transaksi}"],
+                            [
+                                'id_poin' => $poinRecord->id_poin,
+                                'id_transaksi' => $locked->id_transaksi,
+                                'perubahan_poin' => -1 * $appliedPoints,
+                                'jenis_mutasi' => 'tukar',
+                                'versi_aturan' => (int) ($aturanPoin?->versi ?? 1),
+                                'keterangan' => "Penukaran poin untuk transaksi {$locked->kode_transaksi} (Gratis Rp0)",
+                                'id_pelaku' => $pelanggan->id_pengguna,
+                                'waktu_kejadian' => now(),
+                            ]
+                        );
+                    }
+                } elseif ($existingHold !== null && $existingHold->status_tahan === 'ditahan') {
+                    $existingHold->update(['status_tahan' => 'dilepas']);
+                }
 
                 $snapshot['poin'] = [
                     'versi_aturan' => $aturanPoin?->versi,
@@ -227,16 +252,26 @@ class BookingPaymentController extends Controller
                 $snapshot['pajak'] = $pajak;
                 $snapshot['total_bayar'] = $totalBayar;
 
-                $locked->forceFill([
+                $txUpdates = [
                     'id_aturan_poin' => $aturanPoin?->id_aturan_poin ?? $locked->id_aturan_poin,
                     'poin_digunakan' => $appliedPoints,
                     'nilai_diskon_poin' => $nilaiDiskonPoin,
                     'pajak' => $pajak,
                     'total_bayar' => $totalBayar,
                     'snapshot_harga' => $snapshot,
-                ])->save();
+                ];
 
-                // Update nominal pembayaran & reset Snap Token agar token baru memakai nominal diskon terbaru
+                if ($isZeroTotal) {
+                    $txUpdates['status_transaksi'] = 'terkonfirmasi';
+                    $txUpdates['batas_waktu_bayar'] = null;
+                    if (blank($locked->nomor_invoice)) {
+                        $txUpdates['nomor_invoice'] = 'INV-'.now('Asia/Jakarta')->format('Ymd').'-'.strtoupper(Str::random(5));
+                    }
+                }
+
+                $locked->forceFill($txUpdates)->save();
+
+                // Update nominal pembayaran; jika gratis (Rp0) langsung lunas internal tanpa Midtrans
                 $pembayaran = Pembayaran::query()
                     ->where('id_transaksi', $locked->id_transaksi)
                     ->where('status_pembayaran', 'menunggu')
@@ -245,16 +280,51 @@ class BookingPaymentController extends Controller
                     ->first();
 
                 if ($pembayaran !== null) {
-                    $pembayaran->forceFill([
-                        'jumlah_dibayar' => $totalBayar,
-                        'token_snap' => null,
-                    ])->save();
+                    if ($isZeroTotal) {
+                        $pembayaran->forceFill([
+                            'penyedia_pembayaran' => 'internal',
+                            'metode_pembayaran' => 'internal_zero',
+                            'jumlah_dibayar' => 0,
+                            'status_pembayaran' => 'lunas',
+                            'waktu_bayar' => now(),
+                            'batas_waktu_bayar' => null,
+                            'token_snap' => null,
+                        ])->save();
+                    } else {
+                        // Midtrans menolak reuse order_id dengan nominal berbeda -> rotasi kode_order saat nominal berubah
+                        $newOrderCode = (int) $pembayaran->jumlah_dibayar !== $totalBayar
+                            ? 'ORD-'.$locked->kode_transaksi.'-'.strtoupper(Str::random(4))
+                            : $pembayaran->kode_order;
+
+                        $pembayaran->forceFill([
+                            'kode_order' => $newOrderCode,
+                            'jumlah_dibayar' => $totalBayar,
+                            'token_snap' => null,
+                        ])->save();
+                    }
+                }
+
+                if ($isZeroTotal) {
+                    RiwayatStatusTransaksi::query()->create([
+                        'id_transaksi' => $locked->id_transaksi,
+                        'status_sebelumnya' => 'menunggu_pembayaran',
+                        'status_sesudahnya' => 'terkonfirmasi',
+                        'id_pelaku' => $pelanggan->id_pengguna,
+                        'alasan' => 'Pemesanan terkonfirmasi otomatis (total Rp0 dari potongan poin tanpa Midtrans)',
+                        'waktu_kejadian' => now(),
+                    ]);
+
+                    $confirmedId = (int) $locked->id_transaksi;
+                    DB::afterCommit(function () use ($confirmedId): void {
+                        $this->midtransService->sendConfirmationEmailSafely($confirmedId);
+                    });
                 }
 
                 return [
                     'applied_points' => $appliedPoints,
                     'discount' => $nilaiDiskonPoin,
                     'total_bayar' => $totalBayar,
+                    'is_zero_confirmed' => $isZeroTotal,
                 ];
             });
         } catch (ValidationException $e) {
@@ -264,9 +334,13 @@ class BookingPaymentController extends Controller
                 ->withInput();
         }
 
-        $msg = $summary['applied_points'] > 0
-            ? "Berhasil menerapkan {$summary['applied_points']} poin (potongan Rp".number_format($summary['discount'], 0, ',', '.').'). Total bayar kini Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.'
-            : 'Penukaran poin dilepas. Total bayar kembali ke Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.';
+        if (! empty($summary['is_zero_confirmed'])) {
+            $msg = "Selamat! {$summary['applied_points']} poin berhasil melunasi pesanan Anda (Total Rp0 / Gratis). Booking langsung terkonfirmasi tanpa pembayaran Midtrans.";
+        } else {
+            $msg = $summary['applied_points'] > 0
+                ? "Berhasil menerapkan {$summary['applied_points']} poin (potongan Rp".number_format($summary['discount'], 0, ',', '.').'). Total bayar kini Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.'
+                : 'Penukaran poin dilepas. Total bayar kembali ke Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.';
+        }
 
         return redirect()
             ->route('customer.bookings.pay', $transaksi)
@@ -338,6 +412,35 @@ class BookingPaymentController extends Controller
         return redirect()
             ->route('customer.bookings.pay', $transaksi)
             ->with($flashType, $result['message'] ?? 'Simulasi webhook diproses.');
+    }
+
+    /**
+     * Sinkronisasi status pembayaran langsung ke Midtrans Status API (berguna di localhost/Sandbox setelah pop-up Snap selesai).
+     */
+    public function syncStatus(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('view', $transaksi);
+
+        $pembayaran = $transaksi->pembayaran()->orderByDesc('id_pembayaran')->first();
+        if ($pembayaran === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => 'Data pembayaran tidak ditemukan.'], 404);
+            }
+
+            return redirect()->route('customer.bookings.pay', $transaksi)->with('warning', 'Data pembayaran tidak ditemukan.');
+        }
+
+        $result = $this->midtransService->syncStatusFromMidtrans($pembayaran, $transaksi);
+
+        if ($request->expectsJson()) {
+            return response()->json($result, ($result['ok'] ?? false) ? 200 : 422);
+        }
+
+        $flashType = in_array($result['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL'], true) ? 'success' : 'warning';
+
+        return redirect()
+            ->route('customer.bookings.pay', $transaksi)
+            ->with($flashType, $result['message'] ?? 'Status pembayaran telah diperiksa.');
     }
 
     public function receipt(Transaksi $transaksi): View

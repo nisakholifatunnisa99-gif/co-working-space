@@ -22,8 +22,7 @@
     $pointConfig = $pointConfig ?? [
         'available' => 0,
         'rupiah_per_point' => 100,
-        'min_redeem' => 10,
-        'max_discount_pct' => 30,
+        'max_discount_pct' => 100,
         'nominal_per_point' => 10000,
         'points_per_step' => 1,
     ];
@@ -62,7 +61,7 @@
     <div
         x-data="{
             serviceData: { cafe: { locations: ['Area Cafe Indoor'], tables: [] }, cowork: { enabled: false, rooms: [] } },
-            pointConfig: { available: 0, rupiah_per_point: 100, min_redeem: 10, max_discount_pct: 30, nominal_per_point: 10000, points_per_step: 1 },
+            pointConfig: { available: 0, rupiah_per_point: 100, max_discount_pct: 100, nominal_per_point: 10000, points_per_step: 1 },
             storeUrl: '',
             historyUrl: '',
             serviceType: 'cafe',
@@ -70,7 +69,7 @@
             selectedRoomId: '',
             seat: '',
             usePoints: false,
-            pointsInput: 0,
+            pointsInput: '',
             category: 'semua',
             search: '',
             paymentMethod: 'e_wallet',
@@ -145,24 +144,49 @@
             },
             get availableSeatsCount() { return this.activeSeats.filter((s) => !s.booked).length; },
             get cartSubtotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
+            get maxPointsBySubtotal() {
+                if (this.cartSubtotal <= 0) return 0;
+                const rate = Math.max(1, Number(this.pointConfig.rupiah_per_point) || 100);
+                const maxPct = Number(this.pointConfig.max_discount_pct ?? 100);
+                if (maxPct >= 100) {
+                    return Math.ceil(this.cartSubtotal / rate);
+                }
+                const maxDiscRp = Math.floor((this.cartSubtotal * maxPct) / 100);
+                return Math.floor(maxDiscRp / rate);
+            },
             get maxRedeemablePoints() {
-                if (this.cartSubtotal <= 0 || this.pointConfig.available < this.pointConfig.min_redeem) return 0;
-                const maxDiscRp = Math.floor((this.cartSubtotal * this.pointConfig.max_discount_pct) / 100);
-                const maxByPct = Math.floor(maxDiscRp / Math.max(1, this.pointConfig.rupiah_per_point));
-                const max = Math.min(this.pointConfig.available, maxByPct);
-                return max >= this.pointConfig.min_redeem ? max : 0;
+                if (this.cartSubtotal <= 0 || this.pointConfig.available <= 0) return 0;
+                return Math.min(this.pointConfig.available, this.maxPointsBySubtotal);
+            },
+            get rawPointsValue() {
+                if (this.pointsInput === '' || this.pointsInput === null || this.pointsInput === undefined) return 0;
+                return Number(this.pointsInput);
+            },
+            get pointError() {
+                if (!this.usePoints) return '';
+                if (String(this.pointsInput ?? '').trim() === '') return '';
+                const val = this.rawPointsValue;
+                if (!Number.isFinite(val) || val < 0) return 'Jumlah poin tidak boleh negatif.';
+                if (!Number.isInteger(val)) return 'Jumlah poin harus berupa angka bulat.';
+                if (val > this.pointConfig.available) return `Poin yang dimasukkan (${val}) melebihi saldo poin Anda (${this.pointConfig.available} poin).`;
+                if (val > this.maxPointsBySubtotal) return `Maksimal poin untuk transaksi ini adalah ${this.maxPointsBySubtotal} poin.`;
+                return '';
             },
             get appliedPoints() {
-                if (!this.usePoints) return 0;
-                const val = Math.max(0, parseInt(this.pointsInput || 0, 10) || 0);
-                if (val < this.pointConfig.min_redeem) return 0;
-                return Math.min(val, this.maxRedeemablePoints);
+                if (!this.usePoints || this.pointError !== '') return 0;
+                const val = this.rawPointsValue;
+                if (!Number.isFinite(val) || val <= 0) return 0;
+                return Math.floor(val);
             },
             get pointDiscount() {
-                return this.appliedPoints * Math.max(1, this.pointConfig.rupiah_per_point);
+                if (this.appliedPoints <= 0) return 0;
+                return Math.min(this.cartSubtotal, this.appliedPoints * Math.max(1, this.pointConfig.rupiah_per_point));
             },
             get cartTotal() {
                 return Math.max(0, this.cartSubtotal - this.pointDiscount);
+            },
+            get isFreeOrder() {
+                return this.cart.length > 0 && this.cartTotal === 0 && this.appliedPoints > 0;
             },
             get estimatedEarnPoints() {
                 if (this.cartTotal < this.pointConfig.nominal_per_point) return 0;
@@ -203,14 +227,14 @@
             toggleUsePoints() {
                 this.usePoints = !this.usePoints;
                 if (this.usePoints) {
-                    this.pointsInput = this.maxRedeemablePoints;
+                    this.pointsInput = this.maxRedeemablePoints > 0 ? String(this.maxRedeemablePoints) : '';
                 } else {
-                    this.pointsInput = 0;
+                    this.pointsInput = '';
                 }
             },
             applyMaxPoints() {
                 this.usePoints = true;
-                this.pointsInput = this.maxRedeemablePoints;
+                this.pointsInput = this.maxRedeemablePoints > 0 ? String(this.maxRedeemablePoints) : '';
             },
             selectPaymentMethod(method) {
                 if (!this.paymentOptions[method]) return;
@@ -231,8 +255,8 @@
             updateQty(idx, delta) {
                 this.cart[idx].qty += delta;
                 if (this.cart[idx].qty <= 0) this.cart.splice(idx, 1);
-                if (this.usePoints && this.pointsInput > this.maxRedeemablePoints) {
-                    this.pointsInput = this.maxRedeemablePoints;
+                if (this.usePoints && this.rawPointsValue > this.maxRedeemablePoints) {
+                    this.pointsInput = this.maxRedeemablePoints > 0 ? String(this.maxRedeemablePoints) : '';
                 }
             },
             openCheckout() {
@@ -240,6 +264,12 @@
                     this.toast = 'Pilih minimal 1 menu terlebih dahulu dengan klik + Tambah.';
                     this.lastOrderCode = '';
                     setTimeout(() => { if (!this.lastOrderCode) this.toast = ''; }, 3000);
+                    return;
+                }
+                if (this.pointError !== '') {
+                    this.toast = this.pointError;
+                    this.lastOrderCode = '';
+                    setTimeout(() => { if (!this.lastOrderCode) this.toast = ''; }, 3500);
                     return;
                 }
                 if (this.serviceType === 'cowork' && this.selectedCoworkRoom?.jenis_ruangan === 'shared' && !this.seat) {
@@ -253,8 +283,8 @@
             },
             async completeOrder() {
                 if (this.submitting || !this.cart.length) return;
-                if (this.usePoints && this.pointsInput > 0 && this.pointsInput < this.pointConfig.min_redeem) {
-                    this.errorMsg = `Minimal penukaran adalah ${this.pointConfig.min_redeem} poin.`;
+                if (this.pointError !== '') {
+                    this.errorMsg = this.pointError;
                     return;
                 }
                 this.submitting = true;
@@ -273,8 +303,8 @@
                             location: this.deliveryLocation,
                             seat: this.seat || null,
                             poin_digunakan: this.appliedPoints,
-                            payment_method: this.paymentMethod,
-                            payment_channel: this.paymentChannel,
+                            payment_method: this.isFreeOrder ? 'internal_zero' : this.paymentMethod,
+                            payment_channel: this.isFreeOrder ? 'Gratis (Poin)' : this.paymentChannel,
                             items: this.cart.map((i) => ({ id: String(i.id), qty: Number(i.qty) }))
                         })
                     });
@@ -289,8 +319,12 @@
                     }
                     this.cart = [];
                     this.usePoints = false;
-                    this.pointsInput = 0;
+                    this.pointsInput = '';
                     this.checkoutOpen = false;
+                    if (data.requires_payment && data.pay_url) {
+                        window.location.href = data.pay_url;
+                        return;
+                    }
                     this.lastOrderCode = data.kode_transaksi || '';
                     this.toast = data.message || 'Pesanan menu berhasil dibuat!';
                     setTimeout(() => { this.toast = ''; this.lastOrderCode = ''; }, 6500);
@@ -617,11 +651,14 @@
                     <div x-cloak x-show="usePoints && maxRedeemablePoints > 0" x-transition class="rounded-xl bg-white/95 border border-[#C3E69A] p-3 space-y-2">
                         <div class="flex items-center gap-2">
                             <input
-                                x-model.number="pointsInput"
+                                x-model="pointsInput"
                                 type="number"
-                                :min="pointConfig.min_redeem"
+                                min="0"
                                 :max="maxRedeemablePoints"
-                                class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                                step="1"
+                                placeholder="0"
+                                class="w-full px-3 py-1.5 rounded-lg border bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none"
+                                :class="pointError ? 'border-red-400 focus:border-red-500' : 'border-slate-300 focus:border-[#94DD22]'"
                             >
                             <button
                                 type="button"
@@ -631,15 +668,16 @@
                                 Pakai Maks
                             </button>
                         </div>
+                        <p x-cloak x-show="pointError !== ''" x-text="pointError" class="font-body text-[11px] font-semibold text-red-600"></p>
                         <div class="flex items-center justify-between gap-2 text-[10px] font-body">
-                            <span class="text-slate-500" x-text="`Min ${pointConfig.min_redeem} · Maks ${maxRedeemablePoints} poin (${pointConfig.max_discount_pct}%)`"></span>
+                            <span class="text-slate-500" x-text="`Maks ${maxRedeemablePoints} poin (${pointConfig.max_discount_pct >= 100 ? 'bisa sampai Gratis Rp0' : pointConfig.max_discount_pct + '%'})`"></span>
                             <span x-show="pointDiscount > 0" class="font-bold text-[#1B3800]" x-text="`Hemat ${formatRupiah(pointDiscount)}`"></span>
                         </div>
                     </div>
                 </div>
 
-                {{-- Metode Pembayaran (Midtrans Ready) --}}
-                <div class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
+                {{-- Metode Pembayaran (Midtrans Ready) — disembunyikan bila Total Rp0 / Gratis --}}
+                <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-sans text-xs font-bold text-[#1B3800]">Metode Pembayaran</span>
                         <span class="px-2 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[10px] font-semibold text-[#1B3800]">
@@ -715,12 +753,19 @@
                     <p x-show="estimatedEarnPoints > 0" class="text-right font-body text-[10px] font-semibold text-[#5b8e09]" x-text="`Estimasi perolehan: +${estimatedEarnPoints} Poin`"></p>
                 </div>
 
+                <div x-cloak x-show="isFreeOrder" class="mt-4 p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2">
+                    <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                    <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran Midtrans.</span>
+                </div>
+
                 {{-- Tombol Bayar & Pesan Sekarang --}}
                 <button
                     @click="openCheckout()"
+                    :disabled="pointError !== ''"
                     type="button"
                     :class="cart.length === 0 ? 'bg-[#94DD22]/55 text-[#1B3800]/75 hover:bg-[#94DD22]/75' : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] shadow-sm hover:scale-[1.01]'"
-                    class="mt-4 w-full py-3 px-5 rounded-full font-sans font-bold text-xs sm:text-sm transition-all active:scale-95 cursor-pointer"
+                    class="mt-4 w-full py-3 px-5 rounded-full font-sans font-bold text-xs sm:text-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                    x-text="isFreeOrder ? 'Pesan Gratis Sekarang (Poin)' : 'Bayar & Pesan Sekarang'"
                 >
                     Bayar &amp; Pesan Sekarang
                 </button>
@@ -791,8 +836,8 @@
                     </div>
                 </div>
 
-                {{-- Pilih Metode Pembayaran di Modal --}}
-                <div class="mt-4 space-y-2.5">
+                {{-- Pilih Metode Pembayaran di Modal (disembunyikan bila Gratis Rp0) --}}
+                <div x-show="!isFreeOrder" class="mt-4 space-y-2.5">
                     <div class="flex items-center justify-between">
                         <span class="font-sans text-xs font-bold text-[#1B3800]">Pilih Metode Pembayaran</span>
                         <span class="font-body text-[10px] font-semibold text-[#5b8e09]">Gateway Midtrans</span>
@@ -849,23 +894,28 @@
                     </div>
                 </div>
 
+                <div x-cloak x-show="isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
+                    <iconify-icon icon="lucide:sparkles" width="16" height="16" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                    <span>Total pesanan <strong>Rp0 (Gratis)</strong> menggunakan potongan poin. Tidak perlu pembayaran via Midtrans.</span>
+                </div>
+
                 <div x-cloak x-show="errorMsg" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-body text-xs" x-text="errorMsg"></div>
 
                 <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
                     <div>
                         <span class="block font-body text-xs font-semibold text-slate-600">Total Pembayaran</span>
-                        <span class="block font-body text-[10px] text-slate-500" x-text="`${currentPaymentMeta.label} · ${paymentChannel}`"></span>
+                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Tanpa Midtrans' : `${currentPaymentMeta.label} · ${paymentChannel}`"></span>
                     </div>
                     <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                 </div>
 
                 <button
                     @click="completeOrder()"
-                    :disabled="submitting"
+                    :disabled="submitting || pointError !== ''"
                     type="button"
                     class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
                 >
-                    <span x-text="submitting ? 'Memproses Pembayaran...' : `Bayar Sekarang (${paymentChannel})`">Bayar Sekarang</span>
+                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran Midtrans')">Lanjut ke Pembayaran Midtrans</span>
                 </button>
             </div>
         </div>

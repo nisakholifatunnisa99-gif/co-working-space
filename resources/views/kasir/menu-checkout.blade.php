@@ -103,28 +103,41 @@
             get availablePoints() {
                 return this.customerMode === 'member' && this.selectedMember ? Number(this.selectedMember.available_points || 0) : 0;
             },
+            get maxPointsBySubtotal() {
+                if (this.subtotal <= 0) return 0;
+                const rate = Math.max(1, Number(this.pointConfig.rupiah_per_point) || 100);
+                const maxPct = Number(this.pointConfig.max_discount_pct ?? 100);
+                if (maxPct >= 100) {
+                    return Math.ceil(this.subtotal / rate);
+                }
+                const maxDiscount = Math.floor(this.subtotal * maxPct / 100);
+                return Math.floor(maxDiscount / rate);
+            },
             get maxUsablePoints() {
                 if (this.availablePoints <= 0) return 0;
-                const rate = Math.max(1, Number(this.pointConfig.rupiah_per_point) || 100);
-                const maxPct = Number(this.pointConfig.max_discount_pct) || 30;
-                const maxDiscount = Math.floor(this.subtotal * maxPct / 100);
-                return Math.min(this.availablePoints, Math.floor(maxDiscount / rate));
+                return Math.min(this.availablePoints, this.maxPointsBySubtotal);
             },
-            get requestedPoints() {
+            get rawRequestedPoints() {
                 if (!this.usePoints || this.customerMode !== 'member' || !this.selectedMember) return 0;
-                const raw = parseInt(String(this.redeemPointsText || '').replace(/\D+/g, ''), 10) || 0;
-                return Math.max(0, Math.min(raw, this.maxUsablePoints));
+                return parseInt(String(this.redeemPointsText || '').replace(/\D+/g, ''), 10) || 0;
             },
             get pointValidationHint() {
-                if (!this.usePoints || this.requestedPoints === 0) return '';
-                if (this.requestedPoints < this.pointConfig.min_redeem) {
-                    return `Minimal penukaran ${this.pointConfig.min_redeem} poin.`;
+                if (!this.usePoints || this.rawRequestedPoints === 0) return '';
+                if (this.rawRequestedPoints > this.availablePoints) {
+                    return `Saldo poin tersedia member hanya ${this.availablePoints} poin.`;
+                }
+                if (this.rawRequestedPoints > this.maxPointsBySubtotal) {
+                    return `Maksimal poin untuk transaksi ini adalah ${this.maxPointsBySubtotal} poin.`;
                 }
                 return '';
             },
+            get requestedPoints() {
+                if (!this.usePoints || this.customerMode !== 'member' || !this.selectedMember || this.pointValidationHint !== '') return 0;
+                return Math.max(0, this.rawRequestedPoints);
+            },
             get pointDiscount() {
-                if (this.requestedPoints < this.pointConfig.min_redeem) return 0;
-                return this.requestedPoints * (Number(this.pointConfig.rupiah_per_point) || 100);
+                if (this.requestedPoints <= 0) return 0;
+                return Math.min(this.subtotal, this.requestedPoints * (Number(this.pointConfig.rupiah_per_point) || 100));
             },
             get taxableBase() {
                 return Math.max(0, this.subtotal - this.pointDiscount);
@@ -239,8 +252,8 @@
                     this.errorMessage = 'Pilih akun member pelanggan terlebih dahulu atau ubah ke Tamu Walk-in.';
                     return;
                 }
-                if (this.usePoints && this.requestedPoints > 0 && this.requestedPoints < this.pointConfig.min_redeem) {
-                    this.errorMessage = `Minimal penukaran adalah ${this.pointConfig.min_redeem} poin.`;
+                if (this.pointValidationHint !== '') {
+                    this.errorMessage = this.pointValidationHint;
                     return;
                 }
                 if (this.paymentMethod === 'tunai' && this.totalPay > 0) {

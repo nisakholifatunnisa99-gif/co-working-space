@@ -40,7 +40,14 @@
                         || this.dateStart !== ''
                         || this.dateEnd !== '';
                 },
+                get dateRangeError() {
+                    if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                        return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                    }
+                    return '';
+                },
                 get matchedOrders() {
+                    if (this.dateRangeError !== '') return [];
                     const q = this.search.trim().toLowerCase();
                     return this.orders.filter((o) =>
                         (this.activeType === 'all' || o.type === this.activeType) &&
@@ -233,9 +240,9 @@
             </select>
 
             <div class="flex items-center gap-1.5">
-                <input x-model="dateStart" type="date" aria-label="Tanggal mulai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
+                <input x-model="dateStart" :max="dateEnd || ''" type="date" aria-label="Tanggal mulai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
                 <span class="text-xs text-slate-400">-</span>
-                <input x-model="dateEnd" type="date" aria-label="Tanggal selesai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
+                <input x-model="dateEnd" :min="dateStart || ''" type="date" aria-label="Tanggal selesai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
             </div>
 
             <select
@@ -247,6 +254,8 @@
                 <option value="20">20 / halaman</option>
             </select>
         </div>
+
+        <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- ================= DAFTAR KARTU PESANAN ================= --}}
         <div class="space-y-4">

@@ -29,28 +29,52 @@ class MenuController extends Controller
             ->orderBy('nama_kategori')
             ->get();
 
+        $pendingMenuApprovals = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'menu')
+            ->where('status_persetujuan', 'menunggu')
+            ->orderByDesc('id_persetujuan')
+            ->get()
+            ->groupBy('id_target');
+
+        $pendingPaketApprovals = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'paket_menu')
+            ->where('status_persetujuan', 'menunggu')
+            ->orderByDesc('id_persetujuan')
+            ->get()
+            ->groupBy('id_target');
+
         $menus = Menu::query()
             ->with('kategori')
             ->orderByDesc('id_menu')
             ->get()
-            ->map(fn (Menu $menu): array => [
-                'id' => $menu->id_menu,
-                'name' => $menu->nama_menu,
-                'category' => $menu->kategori?->nama_kategori ?? 'Tanpa Kategori',
-                'price' => (int) ($menu->harga_promo ?? $menu->harga),
-                'original_price' => (int) $menu->harga,
-                'promo_price' => $menu->harga_promo !== null ? (int) $menu->harga_promo : null,
-                'status' => $menu->status_persetujuan === 'menunggu'
-                    ? 'Menunggu Owner'
-                    : ($menu->status_persetujuan === 'ditolak'
-                        ? 'Ditolak'
-                        : ($menu->status_tersedia ? 'Tersedia' : 'Habis')),
-                'status_persetujuan' => (string) $menu->status_persetujuan,
-                'items_summary' => null,
-                'image' => $this->resolveImageUrl($menu->foto_menu, 'images/latte.jpg'),
-                'edit_url' => route('admin.menus.edit', $menu),
-                'delete_url' => route('admin.menus.destroy', $menu),
-            ])
+            ->map(function (Menu $menu) use ($pendingMenuApprovals): array {
+                $pendingAction = $pendingMenuApprovals->get($menu->id_menu, collect())->first()?->jenis_aksi;
+                $statusLabel = match ($pendingAction) {
+                    'hapus_menu' => 'Menunggu Hapus Owner',
+                    'ubah_menu', 'ubah_harga_menu' => 'Menunggu Edit Owner',
+                    'menu_baru' => 'Menunggu Owner',
+                    default => $menu->status_persetujuan === 'menunggu'
+                        ? 'Menunggu Owner'
+                        : ($menu->status_persetujuan === 'ditolak'
+                            ? 'Ditolak'
+                            : ($menu->status_tersedia ? 'Tersedia' : 'Habis')),
+                };
+
+                return [
+                    'id' => $menu->id_menu,
+                    'name' => $menu->nama_menu,
+                    'category' => $menu->kategori?->nama_kategori ?? 'Tanpa Kategori',
+                    'price' => (int) ($menu->harga_promo ?? $menu->harga),
+                    'original_price' => (int) $menu->harga,
+                    'promo_price' => $menu->harga_promo !== null ? (int) $menu->harga_promo : null,
+                    'status' => $statusLabel,
+                    'status_persetujuan' => $pendingAction !== null ? 'menunggu' : (string) $menu->status_persetujuan,
+                    'items_summary' => null,
+                    'image' => $this->resolveImageUrl($menu->foto_menu, 'images/latte.jpg'),
+                    'edit_url' => route('admin.menus.edit', $menu),
+                    'delete_url' => route('admin.menus.destroy', $menu),
+                ];
+            })
             ->values()
             ->all();
 
@@ -58,11 +82,23 @@ class MenuController extends Controller
             ->with(['kategori', 'detailPaket.menu'])
             ->orderByDesc('id_paket_menu')
             ->get()
-            ->map(function (PaketMenu $paket): array {
+            ->map(function (PaketMenu $paket) use ($pendingPaketApprovals): array {
                 $summary = $paket->detailPaket
                     ->filter(fn ($d) => $d->menu !== null)
                     ->map(fn ($d): string => "{$d->jumlah}x {$d->menu->nama_menu}")
                     ->implode(' + ');
+
+                $pendingAction = $pendingPaketApprovals->get($paket->id_paket_menu, collect())->first()?->jenis_aksi;
+                $statusLabel = match ($pendingAction) {
+                    'hapus_paket_menu' => 'Menunggu Hapus Owner',
+                    'ubah_paket_menu', 'ubah_harga_paket' => 'Menunggu Edit Owner',
+                    'paket_menu_baru' => 'Menunggu Owner',
+                    default => $paket->status_persetujuan === 'menunggu'
+                        ? 'Menunggu Owner'
+                        : ($paket->status_persetujuan === 'ditolak'
+                            ? 'Ditolak'
+                            : ($paket->status_tersedia ? 'Tersedia' : 'Habis')),
+                };
 
                 return [
                     'id' => $paket->id_paket_menu,
@@ -71,12 +107,8 @@ class MenuController extends Controller
                     'price' => (int) ($paket->harga_promo ?? $paket->harga),
                     'original_price' => (int) $paket->harga,
                     'promo_price' => $paket->harga_promo !== null ? (int) $paket->harga_promo : null,
-                    'status' => $paket->status_persetujuan === 'menunggu'
-                        ? 'Menunggu Owner'
-                        : ($paket->status_persetujuan === 'ditolak'
-                            ? 'Ditolak'
-                            : ($paket->status_tersedia ? 'Tersedia' : 'Habis')),
-                    'status_persetujuan' => (string) $paket->status_persetujuan,
+                    'status' => $statusLabel,
+                    'status_persetujuan' => $pendingAction !== null ? 'menunggu' : (string) $paket->status_persetujuan,
                     'items_summary' => $summary !== '' ? $summary : null,
                     'image' => $this->resolveImageUrl($paket->foto_paket, 'images/sandwich.jpg'),
                     'edit_url' => route('admin.packages.edit', $paket),
@@ -225,31 +257,33 @@ class MenuController extends Controller
         $admin = $request->user();
 
         $oldPhoto = $menu->foto_menu;
-        $newPhotoPath = $oldPhoto;
+        $uploadedPhotoPath = null;
         if ($request->hasFile('foto_menu')) {
             $stored = $request->file('foto_menu')->store('menu', 'public');
-            $newPhotoPath = '/storage/'.$stored;
+            $uploadedPhotoPath = '/storage/'.$stored;
         }
 
-        DB::transaction(function () use ($validated, $menu, $admin, $newPhotoPath): void {
-            $oldValues = $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia', 'versi']);
+        $hargaPromo = isset($validated['harga_promo']) && $validated['harga_promo'] !== '' ? (int) $validated['harga_promo'] : null;
 
-            $requestedAvailable = (bool) ($validated['status_tersedia'] ?? false);
-            $effectiveAvailable = $menu->status_persetujuan === 'disetujui' ? $requestedAvailable : false;
+        // Jika menu masih baru & belum disetujui Owner, perbarui draf + usulan menu_baru
+        if ($menu->status_persetujuan === 'menunggu') {
+            $newPhotoPath = $uploadedPhotoPath ?? $oldPhoto;
 
-            $menu->update([
-                'id_kategori' => (int) $validated['id_kategori'],
-                'nama_menu' => $validated['nama_menu'],
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'foto_menu' => $newPhotoPath,
-                'harga' => (int) $validated['harga'],
-                'harga_promo' => isset($validated['harga_promo']) && $validated['harga_promo'] !== '' ? (int) $validated['harga_promo'] : null,
-                'status_tersedia' => $effectiveAvailable,
-                'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? false),
-                'versi' => (int) $menu->versi + 1,
-            ]);
+            DB::transaction(function () use ($validated, $menu, $admin, $newPhotoPath, $hargaPromo): void {
+                $oldValues = $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia', 'versi']);
 
-            if ($menu->status_persetujuan === 'menunggu') {
+                $menu->update([
+                    'id_kategori' => (int) $validated['id_kategori'],
+                    'nama_menu' => $validated['nama_menu'],
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'foto_menu' => $newPhotoPath,
+                    'harga' => (int) $validated['harga'],
+                    'harga_promo' => $hargaPromo,
+                    'status_tersedia' => false,
+                    'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? false),
+                    'versi' => (int) $menu->versi + 1,
+                ]);
+
                 PermintaanPersetujuan::query()
                     ->where('tabel_target', 'menu')
                     ->where('id_target', $menu->id_menu)
@@ -264,26 +298,88 @@ class MenuController extends Controller
                         ],
                         'versi_data' => $menu->versi,
                     ]);
+
+                $this->auditLog->record(
+                    aksi: 'ubah_draf_menu',
+                    modul: 'menu',
+                    pelaku: $admin,
+                    tabelTarget: 'menu',
+                    idTarget: $menu->id_menu,
+                    nilaiLama: $oldValues,
+                    nilaiBaru: $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'versi']),
+                );
+            });
+
+            if ($uploadedPhotoPath !== null && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
+                Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+            }
+
+            return redirect()
+                ->route('admin.menus', ['tab' => 'menus'])
+                ->with('success', "Perubahan menu \"{$menu->nama_menu}\" telah disimpan dan menunggu persetujuan Owner.");
+        }
+
+        // Menu yang sudah ada: perubahan dikirim untuk persetujuan Owner terlebih dahulu
+        $proposalData = [
+            'id_kategori' => (int) $validated['id_kategori'],
+            'nama_menu' => $validated['nama_menu'],
+            'deskripsi' => $validated['deskripsi'] ?? null,
+            'harga' => (int) $validated['harga'],
+            'harga_promo' => $hargaPromo,
+            'status_tersedia' => (bool) ($validated['status_tersedia'] ?? $menu->status_tersedia),
+            'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? $menu->tampil_beranda),
+        ];
+        if ($uploadedPhotoPath !== null) {
+            $proposalData['foto_menu'] = $uploadedPhotoPath;
+        }
+
+        $reason = filled($validated['alasan_pengajuan'] ?? null)
+            ? (string) $validated['alasan_pengajuan']
+            : "Pengajuan perubahan data menu {$menu->nama_menu}";
+
+        DB::transaction(function () use ($menu, $admin, $proposalData, $reason): void {
+            $existingPending = PermintaanPersetujuan::query()
+                ->where('tabel_target', 'menu')
+                ->where('id_target', $menu->id_menu)
+                ->where('jenis_aksi', 'ubah_menu')
+                ->where('status_persetujuan', 'menunggu')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingPending !== null) {
+                $existingPending->update([
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $menu->versi,
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
+            } else {
+                PermintaanPersetujuan::query()->create([
+                    'jenis_aksi' => 'ubah_menu',
+                    'tabel_target' => 'menu',
+                    'id_target' => $menu->id_menu,
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $menu->versi,
+                    'status_persetujuan' => 'menunggu',
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
             }
 
             $this->auditLog->record(
-                aksi: 'ubah_menu',
+                aksi: 'ajukan_ubah_menu',
                 modul: 'menu',
                 pelaku: $admin,
                 tabelTarget: 'menu',
                 idTarget: $menu->id_menu,
-                nilaiLama: $oldValues,
-                nilaiBaru: $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia', 'versi']),
+                nilaiLama: $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia']),
+                nilaiBaru: $proposalData,
             );
         });
 
-        if ($request->hasFile('foto_menu') && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
-            Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
-        }
-
         return redirect()
             ->route('admin.menus', ['tab' => 'menus'])
-            ->with('success', "Menu \"{$menu->nama_menu}\" berhasil diperbarui.");
+            ->with('success', "Perubahan menu \"{$menu->nama_menu}\" telah diajukan dan menunggu persetujuan Owner.");
     }
 
     public function destroyMenu(Request $request, Menu $menu): RedirectResponse
@@ -291,27 +387,50 @@ class MenuController extends Controller
         $nama = $menu->nama_menu;
         $admin = $request->user();
 
-        DB::transaction(function () use ($menu, $admin): void {
-            $oldValues = $menu->only(['nama_menu', 'id_kategori', 'harga', 'status_tersedia']);
-            MenuBonusRuangan::query()
-                ->where('id_menu', $menu->id_menu)
-                ->update(['status_aktif' => false]);
-            $menu->forceFill(['status_tersedia' => false])->save();
-            $menu->delete();
+        $alreadyPending = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'menu')
+            ->where('id_target', $menu->id_menu)
+            ->where('jenis_aksi', 'hapus_menu')
+            ->where('status_persetujuan', 'menunggu')
+            ->exists();
+
+        if ($alreadyPending) {
+            return redirect()
+                ->route('admin.menus', ['tab' => 'menus'])
+                ->with('warning', "Pengajuan penghapusan menu \"{$nama}\" sudah dikirim dan sedang menunggu persetujuan Owner.");
+        }
+
+        $reason = filled($request->input('alasan_pengajuan'))
+            ? Str::limit(trim((string) $request->input('alasan_pengajuan')), 255, '')
+            : "Pengajuan penghapusan menu {$nama}";
+
+        DB::transaction(function () use ($menu, $admin, $reason): void {
+            $snapshot = $menu->only(['nama_menu', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia']);
+
+            PermintaanPersetujuan::query()->create([
+                'jenis_aksi' => 'hapus_menu',
+                'tabel_target' => 'menu',
+                'id_target' => $menu->id_menu,
+                'data_usulan' => $snapshot,
+                'versi_data' => (int) $menu->versi,
+                'status_persetujuan' => 'menunggu',
+                'alasan_pengajuan' => $reason,
+                'id_pengaju' => $admin->id_pengguna,
+            ]);
 
             $this->auditLog->record(
-                aksi: 'hapus_menu',
+                aksi: 'ajukan_hapus_menu',
                 modul: 'menu',
                 pelaku: $admin,
                 tabelTarget: 'menu',
                 idTarget: $menu->id_menu,
-                nilaiLama: $oldValues,
+                nilaiLama: $snapshot,
             );
         });
 
         return redirect()
             ->route('admin.menus', ['tab' => 'menus'])
-            ->with('success', "Menu \"{$nama}\" berhasil dihapus.");
+            ->with('success', "Pengajuan penghapusan menu \"{$nama}\" telah dikirim dan menunggu persetujuan Owner.");
     }
 
     public function storePackage(Request $request): RedirectResponse
@@ -403,33 +522,39 @@ class MenuController extends Controller
         $admin = $request->user();
 
         $oldPhoto = $paketMenu->foto_paket;
-        $newPhotoPath = $oldPhoto;
+        $uploadedPhotoPath = null;
         if ($request->hasFile('foto_paket')) {
             $stored = $request->file('foto_paket')->store('paket', 'public');
-            $newPhotoPath = '/storage/'.$stored;
+            $uploadedPhotoPath = '/storage/'.$stored;
         }
 
-        DB::transaction(function () use ($validated, $paketMenu, $admin, $newPhotoPath): void {
-            $oldValues = $paketMenu->only(['nama_paket', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia', 'versi']);
+        $hargaPromo = isset($validated['harga_promo']) && $validated['harga_promo'] !== '' ? (int) $validated['harga_promo'] : null;
+        $normalizedItems = collect($validated['items'] ?? [])
+            ->filter(fn ($row) => is_array($row) && (int) ($row['id_menu'] ?? 0) > 0 && (int) ($row['jumlah'] ?? 0) > 0)
+            ->map(fn ($row) => ['id_menu' => (int) $row['id_menu'], 'jumlah' => (int) $row['jumlah']])
+            ->values()
+            ->all();
 
-            $requestedAvailable = (bool) ($validated['status_tersedia'] ?? false);
-            $effectiveAvailable = $paketMenu->status_persetujuan === 'disetujui' ? $requestedAvailable : false;
+        if ($paketMenu->status_persetujuan === 'menunggu') {
+            $newPhotoPath = $uploadedPhotoPath ?? $oldPhoto;
 
-            $paketMenu->update([
-                'id_kategori' => (int) $validated['id_kategori'],
-                'nama_paket' => $validated['nama_paket'],
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'foto_paket' => $newPhotoPath,
-                'harga' => (int) $validated['harga'],
-                'harga_promo' => isset($validated['harga_promo']) && $validated['harga_promo'] !== '' ? (int) $validated['harga_promo'] : null,
-                'status_tersedia' => $effectiveAvailable,
-                'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? false),
-                'versi' => (int) $paketMenu->versi + 1,
-            ]);
+            DB::transaction(function () use ($validated, $paketMenu, $admin, $newPhotoPath, $hargaPromo): void {
+                $oldValues = $paketMenu->only(['nama_paket', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia', 'versi']);
 
-            $normalizedItems = $this->syncPackageItems($paketMenu, $validated['items']);
+                $paketMenu->update([
+                    'id_kategori' => (int) $validated['id_kategori'],
+                    'nama_paket' => $validated['nama_paket'],
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'foto_paket' => $newPhotoPath,
+                    'harga' => (int) $validated['harga'],
+                    'harga_promo' => $hargaPromo,
+                    'status_tersedia' => false,
+                    'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? false),
+                    'versi' => (int) $paketMenu->versi + 1,
+                ]);
 
-            if ($paketMenu->status_persetujuan === 'menunggu') {
+                $syncedItems = $this->syncPackageItems($paketMenu, $validated['items']);
+
                 PermintaanPersetujuan::query()
                     ->where('tabel_target', 'paket_menu')
                     ->where('id_target', $paketMenu->id_paket_menu)
@@ -441,36 +566,92 @@ class MenuController extends Controller
                             'harga' => $paketMenu->harga,
                             'harga_promo' => $paketMenu->harga_promo,
                             'deskripsi' => $paketMenu->deskripsi,
-                            'items' => $normalizedItems,
+                            'items' => $syncedItems,
                         ],
                         'versi_data' => $paketMenu->versi,
                     ]);
+
+                $this->auditLog->record(
+                    aksi: 'ubah_draf_paket_menu',
+                    modul: 'paket_menu',
+                    pelaku: $admin,
+                    tabelTarget: 'paket_menu',
+                    idTarget: $paketMenu->id_paket_menu,
+                    nilaiLama: $oldValues,
+                    nilaiBaru: ['nama_paket' => $paketMenu->nama_paket, 'harga' => $paketMenu->harga, 'items' => $syncedItems],
+                );
+            });
+
+            if ($uploadedPhotoPath !== null && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
+                Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+            }
+
+            return redirect()
+                ->route('admin.menus', ['tab' => 'packages'])
+                ->with('success', "Perubahan paket \"{$paketMenu->nama_paket}\" telah disimpan dan menunggu persetujuan Owner.");
+        }
+
+        $proposalData = [
+            'id_kategori' => (int) $validated['id_kategori'],
+            'nama_paket' => $validated['nama_paket'],
+            'deskripsi' => $validated['deskripsi'] ?? null,
+            'harga' => (int) $validated['harga'],
+            'harga_promo' => $hargaPromo,
+            'status_tersedia' => (bool) ($validated['status_tersedia'] ?? $paketMenu->status_tersedia),
+            'tampil_beranda' => (bool) ($validated['tampil_beranda'] ?? $paketMenu->tampil_beranda),
+            'items' => $normalizedItems,
+        ];
+        if ($uploadedPhotoPath !== null) {
+            $proposalData['foto_paket'] = $uploadedPhotoPath;
+        }
+
+        $reason = filled($validated['alasan_pengajuan'] ?? null)
+            ? (string) $validated['alasan_pengajuan']
+            : "Pengajuan perubahan data paket menu {$paketMenu->nama_paket}";
+
+        DB::transaction(function () use ($paketMenu, $admin, $proposalData, $reason): void {
+            $existingPending = PermintaanPersetujuan::query()
+                ->where('tabel_target', 'paket_menu')
+                ->where('id_target', $paketMenu->id_paket_menu)
+                ->where('jenis_aksi', 'ubah_paket_menu')
+                ->where('status_persetujuan', 'menunggu')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingPending !== null) {
+                $existingPending->update([
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $paketMenu->versi,
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
+            } else {
+                PermintaanPersetujuan::query()->create([
+                    'jenis_aksi' => 'ubah_paket_menu',
+                    'tabel_target' => 'paket_menu',
+                    'id_target' => $paketMenu->id_paket_menu,
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $paketMenu->versi,
+                    'status_persetujuan' => 'menunggu',
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
             }
 
             $this->auditLog->record(
-                aksi: 'ubah_paket_menu',
+                aksi: 'ajukan_ubah_paket_menu',
                 modul: 'paket_menu',
                 pelaku: $admin,
                 tabelTarget: 'paket_menu',
                 idTarget: $paketMenu->id_paket_menu,
-                nilaiLama: $oldValues,
-                nilaiBaru: [
-                    'nama_paket' => $paketMenu->nama_paket,
-                    'harga' => $paketMenu->harga,
-                    'status_tersedia' => $paketMenu->status_tersedia,
-                    'items' => $normalizedItems,
-                    'versi' => $paketMenu->versi,
-                ],
+                nilaiLama: $paketMenu->only(['nama_paket', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia']),
+                nilaiBaru: $proposalData,
             );
         });
 
-        if ($request->hasFile('foto_paket') && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
-            Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
-        }
-
         return redirect()
             ->route('admin.menus', ['tab' => 'packages'])
-            ->with('success', "Paket \"{$paketMenu->nama_paket}\" berhasil diperbarui.");
+            ->with('success', "Perubahan paket \"{$paketMenu->nama_paket}\" telah diajukan dan menunggu persetujuan Owner.");
     }
 
     public function destroyPackage(Request $request, PaketMenu $paketMenu): RedirectResponse
@@ -478,24 +659,50 @@ class MenuController extends Controller
         $nama = $paketMenu->nama_paket;
         $admin = $request->user();
 
-        DB::transaction(function () use ($paketMenu, $admin): void {
-            $oldValues = $paketMenu->only(['nama_paket', 'id_kategori', 'harga', 'status_tersedia']);
-            $paketMenu->forceFill(['status_tersedia' => false])->save();
-            $paketMenu->delete();
+        $alreadyPending = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'paket_menu')
+            ->where('id_target', $paketMenu->id_paket_menu)
+            ->where('jenis_aksi', 'hapus_paket_menu')
+            ->where('status_persetujuan', 'menunggu')
+            ->exists();
+
+        if ($alreadyPending) {
+            return redirect()
+                ->route('admin.menus', ['tab' => 'packages'])
+                ->with('warning', "Pengajuan penghapusan paket \"{$nama}\" sudah dikirim dan sedang menunggu persetujuan Owner.");
+        }
+
+        $reason = filled($request->input('alasan_pengajuan'))
+            ? Str::limit(trim((string) $request->input('alasan_pengajuan')), 255, '')
+            : "Pengajuan penghapusan paket menu {$nama}";
+
+        DB::transaction(function () use ($paketMenu, $admin, $reason): void {
+            $snapshot = $paketMenu->only(['nama_paket', 'id_kategori', 'harga', 'harga_promo', 'status_tersedia']);
+
+            PermintaanPersetujuan::query()->create([
+                'jenis_aksi' => 'hapus_paket_menu',
+                'tabel_target' => 'paket_menu',
+                'id_target' => $paketMenu->id_paket_menu,
+                'data_usulan' => $snapshot,
+                'versi_data' => (int) $paketMenu->versi,
+                'status_persetujuan' => 'menunggu',
+                'alasan_pengajuan' => $reason,
+                'id_pengaju' => $admin->id_pengguna,
+            ]);
 
             $this->auditLog->record(
-                aksi: 'hapus_paket_menu',
+                aksi: 'ajukan_hapus_paket_menu',
                 modul: 'paket_menu',
                 pelaku: $admin,
                 tabelTarget: 'paket_menu',
                 idTarget: $paketMenu->id_paket_menu,
-                nilaiLama: $oldValues,
+                nilaiLama: $snapshot,
             );
         });
 
         return redirect()
             ->route('admin.menus', ['tab' => 'packages'])
-            ->with('success', "Paket \"{$nama}\" berhasil dihapus.");
+            ->with('success', "Pengajuan penghapusan paket \"{$nama}\" telah dikirim dan menunggu persetujuan Owner.");
     }
 
     private function validateMenu(Request $request): array

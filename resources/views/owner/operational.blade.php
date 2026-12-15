@@ -117,6 +117,7 @@
                 <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1.5">Tanggal Mulai</label>
                 <input
                     x-model="dateStart"
+                    :max="dateEnd || ''"
                     @change="errorMsg = ''"
                     type="date"
                     aria-label="Tanggal Mulai"
@@ -127,6 +128,7 @@
                 <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1.5">Tanggal Berakhir</label>
                 <input
                     x-model="dateEnd"
+                    :min="dateStart || ''"
                     @change="errorMsg = ''"
                     type="date"
                     aria-label="Tanggal Berakhir"
@@ -152,6 +154,8 @@
                 </button>
             </div>
         </div>
+
+        <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- Tabel Penggunaan Ruangan --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
@@ -238,7 +242,14 @@
                     this.dateEnd = '';
                     this.errorMsg = '';
                 },
+                get dateRangeError() {
+                    if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                        return 'Tanggal berakhir tidak boleh lebih awal dari tanggal mulai.';
+                    }
+                    return '';
+                },
                 get filtered() {
+                    if (this.dateRangeError !== '') return [];
                     const q = this.search.trim().toLowerCase();
                     const byId = new Map();
 

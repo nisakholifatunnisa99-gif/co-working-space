@@ -571,8 +571,7 @@ class SuperAdminController extends Controller
             'nilai_rupiah_per_poin' => (int) ($aturan?->nilai_rupiah_per_poin ?? 100),
             'nominal_per_poin' => (int) ($aturan?->nominal_per_poin ?? 10000),
             'poin_diperoleh' => (int) ($aturan?->poin_diperoleh ?? 1),
-            'minimal_tukar_poin' => (int) ($aturan?->minimal_tukar_poin ?? 10),
-            'maksimal_persen_potong' => (int) ($aturan?->maksimal_persen_potong ?? 30),
+            'maksimal_persen_potong' => (int) ($aturan?->maksimal_persen_potong ?? 100),
             'aturan_versi' => (int) ($aturan?->versi ?? 0),
         ];
 
@@ -589,7 +588,6 @@ class SuperAdminController extends Controller
             'nilai_rupiah_per_poin' => ['required', 'integer', 'min:1'],
             'nominal_per_poin' => ['required', 'integer', 'min:1'],
             'poin_diperoleh' => ['required', 'integer', 'min:1'],
-            'minimal_tukar_poin' => ['required', 'integer', 'min:0'],
             'maksimal_persen_potong' => ['required', 'integer', 'min:0', 'max:100'],
         ], [
             'ppn_room.required' => 'PPN Ruangan wajib diisi.',
@@ -599,7 +597,6 @@ class SuperAdminController extends Controller
             'nilai_rupiah_per_poin.min' => 'Nilai tukar per 1 poin minimal Rp 1.',
             'nominal_per_poin.min' => 'Minimal nominal transaksi per poin harus lebih dari Rp 0.',
             'poin_diperoleh.min' => 'Poin diperoleh minimal 1.',
-            'minimal_tukar_poin.min' => 'Minimal tukar poin tidak boleh negatif.',
             'maksimal_persen_potong.max' => 'Maksimal potongan poin maksimal 100%.',
         ]);
 
@@ -620,7 +617,7 @@ class SuperAdminController extends Controller
                 || (int) $current->nominal_per_poin !== (int) $validated['nominal_per_poin']
                 || (int) $current->poin_diperoleh !== (int) $validated['poin_diperoleh']
                 || (int) $current->nilai_rupiah_per_poin !== (int) $validated['nilai_rupiah_per_poin']
-                || (int) $current->minimal_tukar_poin !== (int) $validated['minimal_tukar_poin']
+                || (int) $current->minimal_tukar_poin !== 0
                 || (int) $current->maksimal_persen_potong !== (int) $validated['maksimal_persen_potong'];
 
             if (! $changed && $current !== null) {
@@ -638,7 +635,7 @@ class SuperAdminController extends Controller
                 'nominal_per_poin' => (int) $validated['nominal_per_poin'],
                 'poin_diperoleh' => (int) $validated['poin_diperoleh'],
                 'nilai_rupiah_per_poin' => (int) $validated['nilai_rupiah_per_poin'],
-                'minimal_tukar_poin' => (int) $validated['minimal_tukar_poin'],
+                'minimal_tukar_poin' => 0,
                 'maksimal_persen_potong' => (int) $validated['maksimal_persen_potong'],
                 'status_aktif' => true,
             ]);
@@ -650,7 +647,6 @@ class SuperAdminController extends Controller
             'nilai_rupiah_per_poin' => (int) $activeAturan->nilai_rupiah_per_poin,
             'nominal_per_poin' => (int) $activeAturan->nominal_per_poin,
             'poin_diperoleh' => (int) $activeAturan->poin_diperoleh,
-            'minimal_tukar_poin' => (int) $activeAturan->minimal_tukar_poin,
             'maksimal_persen_potong' => (int) $activeAturan->maksimal_persen_potong,
             'aturan_versi' => (int) $activeAturan->versi,
         ];

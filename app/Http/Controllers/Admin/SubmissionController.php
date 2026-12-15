@@ -71,7 +71,8 @@ class SubmissionController extends Controller
             };
 
             $isCreate = str_ends_with((string) $row->jenis_aksi, '_baru');
-            $action = $isCreate ? 'CREATE' : 'UPDATE';
+            $isDelete = str_starts_with((string) $row->jenis_aksi, 'hapus_');
+            $action = $isCreate ? 'CREATE' : ($isDelete ? 'DELETE' : 'UPDATE');
 
             $itemName = $usulan['nama_ruangan']
                 ?? $usulan['nama_menu']
@@ -91,8 +92,14 @@ class SubmissionController extends Controller
 
             $title = match ($row->jenis_aksi) {
                 'ruangan_baru' => 'Penambahan ruangan baru '.($itemName ?? ''),
+                'ubah_ruangan' => 'Perubahan data ruangan '.($itemName ?? ''),
+                'hapus_ruangan' => 'Penghapusan ruangan '.($itemName ?? ''),
                 'menu_baru' => 'Penambahan menu baru '.($itemName ?? ''),
+                'ubah_menu' => 'Perubahan data menu '.($itemName ?? ''),
+                'hapus_menu' => 'Penghapusan menu '.($itemName ?? ''),
                 'paket_menu_baru' => 'Penambahan paket menu baru '.($itemName ?? ''),
+                'ubah_paket_menu' => 'Perubahan data paket menu '.($itemName ?? ''),
+                'hapus_paket_menu' => 'Penghapusan paket menu '.($itemName ?? ''),
                 'ubah_tarif' => 'Perubahan tarif ruangan '.($itemName ?? ''),
                 'ubah_harga_menu' => 'Perubahan harga menu '.($itemName ?? ''),
                 'ubah_harga_paket' => 'Perubahan harga paket '.($itemName ?? ''),

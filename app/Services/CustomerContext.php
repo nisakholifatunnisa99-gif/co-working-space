@@ -56,8 +56,8 @@ class CustomerContext
             'nominal_per_poin'       => 10000,
             'poin_diperoleh'         => 1,
             'nilai_rupiah_per_poin'  => 100,
-            'minimal_tukar_poin'     => 10,
-            'maksimal_persen_potong' => 30,
+            'minimal_tukar_poin'     => 0,
+            'maksimal_persen_potong' => 100,
             'status_aktif'           => true,
         ]);
     }

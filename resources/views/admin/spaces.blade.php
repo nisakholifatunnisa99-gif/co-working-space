@@ -29,12 +29,13 @@
                 return this.filtered.slice(start, start + this.perPage);
             },
             statusLabel(s) {
+                if (s.pending_label) return s.pending_label;
                 if (s.status_persetujuan === 'menunggu') return 'Menunggu Owner';
                 if (s.status_persetujuan === 'ditolak') return 'Ditolak';
                 return s.status_aktif ? 'Aktif' : 'Nonaktif';
             },
             statusClass(s) {
-                if (s.status_persetujuan === 'menunggu') return 'bg-amber-100 text-amber-800';
+                if (s.pending_label || s.status_persetujuan === 'menunggu') return 'bg-amber-100 text-amber-800';
                 if (s.status_persetujuan === 'ditolak') return 'bg-red-100 text-red-700';
                 return s.status_aktif ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600';
             }
@@ -195,14 +196,14 @@
         <template x-teleport="body">
             <div x-cloak x-show="deleteItem" x-transition.opacity @click.self="deleteItem = null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
                 <div x-show="deleteItem" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl space-y-4">
-                    <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Hapus Ruangan?</h3>
-                    <p class="font-body text-xs text-slate-600">Yakin ingin menghapus <strong x-text="deleteItem?.name"></strong>?</p>
+                    <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Ajukan Hapus Ruangan?</h3>
+                    <p class="font-body text-xs text-slate-600">Pengajuan penghapusan <strong x-text="deleteItem?.name"></strong> akan dikirim ke Owner untuk disetujui terlebih dahulu.</p>
                     <div class="grid grid-cols-2 gap-2.5">
                         <button @click="deleteItem = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
                         <form :action="deleteItem?.delete_url" method="POST" class="w-full">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
+                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Ajukan Hapus</button>
                         </form>
                     </div>
                 </div>

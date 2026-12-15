@@ -12,9 +12,8 @@
     ];
     $defaultHour = $defaultHour ?? 11;
     $availablePoints = $availablePoints ?? 0;
-    $minRedeemPoints = (int) ($aturanPoin?->minimal_tukar_poin ?? 10);
     $pointValueRp = (int) ($aturanPoin?->nilai_rupiah_per_poin ?? 100);
-    $maxPointPct = (int) ($aturanPoin?->maksimal_persen_potong ?? 30);
+    $maxPointPct = (int) ($aturanPoin?->maksimal_persen_potong ?? 100);
     $persenPajak = $persenPajak ?? 0;
     $bonusOptions = $space->bonus_options ?? [];
 @endphp
@@ -510,11 +509,14 @@
                         <div x-cloak x-show="usePoints && maxAllowedPoints > 0" x-transition class="rounded-xl bg-white/95 border border-[#C3E69A] p-3 space-y-2">
                             <div class="flex items-center gap-2">
                                 <input
-                                    x-model.number="pointsToUse"
+                                    x-model="pointsToUse"
                                     type="number"
-                                    min="{{ $minRedeemPoints }}"
+                                    min="0"
                                     :max="maxAllowedPoints"
-                                    class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
+                                    step="1"
+                                    placeholder="0"
+                                    class="w-full px-3 py-1.5 rounded-lg border bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none"
+                                    :class="pointError ? 'border-red-400 focus:border-red-500' : 'border-slate-300 focus:border-[#94DD22]'"
                                 >
                                 <button
                                     type="button"
@@ -524,15 +526,16 @@
                                     Pakai Maks
                                 </button>
                             </div>
+                            <p x-cloak x-show="pointError !== ''" x-text="pointError" class="font-body text-[11px] font-semibold text-red-600"></p>
                             <div class="flex items-center justify-between gap-2 text-[10px] font-body">
-                                <span class="text-slate-500" x-text="`Min {{ $minRedeemPoints }} · Maks ${maxAllowedPoints} poin ({{ $maxPointPct }}%)`"></span>
+                                <span class="text-slate-500" x-text="`Maks ${maxAllowedPoints} poin ({{ $maxPointPct >= 100 ? 'bisa sampai Gratis Rp0' : $maxPointPct . '%' }})`"></span>
                                 <span x-show="pointDiscount > 0" class="font-bold text-[#1B3800]" x-text="`Hemat ${formatRupiah(pointDiscount)}`"></span>
                             </div>
                         </div>
 
-                        @if ($availablePoints < $minRedeemPoints)
+                        @if ($availablePoints <= 0)
                             <p class="font-body text-[10px] text-slate-500">
-                                Minimal {{ $minRedeemPoints }} poin untuk mulai menukarkan potongan harga.
+                                Belum ada saldo poin tersedia untuk ditukarkan.
                             </p>
                         @endif
                     </div>
@@ -563,6 +566,15 @@
                         <span x-text="formatRupiah(grandTotal)" class="font-sans text-2xl font-extrabold text-[#1B3800]"></span>
                     </div>
 
+                    <div
+                        x-cloak
+                        x-show="grandTotal === 0 && appliedPoints > 0"
+                        class="p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2"
+                    >
+                        <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> dari potongan poin — langsung terkonfirmasi tanpa pembayaran Midtrans.</span>
+                    </div>
+
                     {{-- Persetujuan S&K --}}
                     <label class="flex items-start gap-2.5 text-[11px] font-body text-slate-600 cursor-pointer select-none">
                         <input
@@ -585,16 +597,16 @@
 
                     <button
                         @click="submitBooking()"
-                        :disabled="submitting"
+                        :disabled="submitting || pointError !== ''"
                         type="button"
                         class="w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-95"
                     >
-                        <span x-show="!submitting">Pesan Sekarang</span>
+                        <span x-show="!submitting" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Konfirmasi Booking Gratis (Poin)' : 'Pesan Sekarang'">Pesan Sekarang</span>
                         <span x-cloak x-show="submitting">Memproses Pesanan...</span>
                         <iconify-icon x-show="!submitting" icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                     </button>
 
-                    <p class="text-center font-body text-[11px] text-slate-500">
+                    <p class="text-center font-body text-[11px] text-slate-500" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Total Rp0 — langsung lunas & terkonfirmasi tanpa Midtrans' : 'Slot & poin ditahan selama 15 menit hingga pembayaran selesai'">
                         Slot &amp; poin ditahan selama 15 menit hingga pembayaran selesai
                     </p>
                 </div>
@@ -679,7 +691,6 @@
         const fnbPackages = @json($fnbPackages);
         const bonusOptions = @json($bonusOptions);
         const availablePoints = @json((int) $availablePoints);
-        const minRedeemPoints = @json($minRedeemPoints);
         const pointValueRp = @json($pointValueRp);
         const maxPointPct = @json($maxPointPct);
         const taxPct = @json((float) $persenPajak);
@@ -736,7 +747,7 @@
             selectedZone: initialZones[0]?.title || 'Ruang Private',
             fnbId: savedDraft?.fnb_id ?? '',
             bonusId: savedDraft?.bonus_id ?? (bonusOptions[0]?.id ? String(bonusOptions[0].id) : ''),
-            pointsToUse: Number(savedDraft?.points_to_use || 0),
+            pointsToUse: Number(savedDraft?.points_to_use || 0) > 0 ? String(Number(savedDraft?.points_to_use || 0)) : '',
             usePoints: Number(savedDraft?.points_to_use || 0) > 0,
             agreeSnk: false,
             savedAddons,
@@ -884,21 +895,47 @@
                 return this.roomSubtotal + this.fnbAndAddonTotal;
             },
 
-            get maxAllowedPoints() {
-                if (availablePoints < minRedeemPoints) return 0;
+            get maxPointsBySubtotal() {
+                if (this.grossSubtotal <= 0) return 0;
+                const rate = Math.max(1, pointValueRp);
+                if (maxPointPct >= 100) {
+                    return Math.ceil(this.grossSubtotal / rate);
+                }
                 const maxDiscountRp = Math.floor(this.grossSubtotal * maxPointPct / 100);
-                const maxByPct = Math.floor(maxDiscountRp / Math.max(1, pointValueRp));
-                return Math.min(availablePoints, maxByPct);
+                return Math.floor(maxDiscountRp / rate);
+            },
+
+            get maxAllowedPoints() {
+                if (availablePoints <= 0) return 0;
+                return Math.min(availablePoints, this.maxPointsBySubtotal);
+            },
+
+            get rawPointsValue() {
+                if (this.pointsToUse === '' || this.pointsToUse === null || this.pointsToUse === undefined) return 0;
+                return Number(this.pointsToUse);
+            },
+
+            get pointError() {
+                if (!this.usePoints) return '';
+                if (String(this.pointsToUse ?? '').trim() === '') return '';
+                const val = this.rawPointsValue;
+                if (!Number.isFinite(val) || val < 0) return 'Jumlah poin tidak boleh negatif.';
+                if (!Number.isInteger(val)) return 'Jumlah poin harus berupa angka bulat.';
+                if (val > availablePoints) return `Poin yang dimasukkan (${val}) melebihi saldo poin Anda (${availablePoints} poin).`;
+                if (val > this.maxPointsBySubtotal) return `Maksimal poin yang dapat dipakai untuk transaksi ini adalah ${this.maxPointsBySubtotal} poin.`;
+                return '';
             },
 
             get appliedPoints() {
-                const req = Math.max(0, Math.floor(Number(this.pointsToUse || 0)));
-                if (req < minRedeemPoints) return 0;
-                return Math.min(req, this.maxAllowedPoints);
+                if (!this.usePoints || this.pointError !== '') return 0;
+                const val = this.rawPointsValue;
+                if (!Number.isFinite(val) || val <= 0) return 0;
+                return Math.floor(val);
             },
 
             get pointDiscount() {
-                return this.appliedPoints * pointValueRp;
+                if (this.appliedPoints <= 0) return 0;
+                return Math.min(this.grossSubtotal, this.appliedPoints * Math.max(1, pointValueRp));
             },
 
             get taxAmount() {
@@ -926,12 +963,12 @@
             toggleUsePoints() {
                 if (this.maxAllowedPoints === 0) return;
                 this.usePoints = !this.usePoints;
-                this.pointsToUse = this.usePoints ? this.maxAllowedPoints : 0;
+                this.pointsToUse = this.usePoints ? String(this.maxAllowedPoints) : '';
             },
 
             useMaxPoints() {
                 this.usePoints = this.maxAllowedPoints > 0;
-                this.pointsToUse = this.maxAllowedPoints;
+                this.pointsToUse = this.maxAllowedPoints > 0 ? String(this.maxAllowedPoints) : '';
             },
 
             async refreshAvailability() {
@@ -1084,6 +1121,11 @@
 
                 if (this.isShared && !this.selectedSeatIds.length) {
                     this.submitError = 'Silakan pilih minimal 1 kursi pada denah ruangan terlebih dahulu.';
+                    return;
+                }
+
+                if (this.pointError !== '') {
+                    this.submitError = this.pointError;
                     return;
                 }
 

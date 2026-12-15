@@ -80,7 +80,8 @@
                     <table x-show="filtered.length > 0" class="w-full text-left border-collapse min-w-[560px]">
                         <thead>
                             <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                                <th class="py-3 px-4 w-2/5">Fasilitas</th>
+                                <th class="py-3 px-4 w-16 text-center">Logo</th>
+                                <th class="py-3 px-4 w-1/3">Fasilitas</th>
                                 <th class="py-3 px-4">Deskripsi</th>
                                 <th class="py-3 px-4 text-right w-32">Aksi</th>
                             </tr>
@@ -92,18 +93,22 @@
                                     class="transition-colors"
                                 >
                                     <td class="py-3 px-4">
-                                        <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 mx-auto rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center overflow-hidden shrink-0">
+                                            <template x-if="fac.is_image_logo && fac.logo_url">
+                                                <img :src="fac.logo_url" :alt="fac.name" class="w-full h-full object-cover">
+                                            </template>
+                                            <template x-if="!fac.is_image_logo">
+                                                <span x-html="iconSvg(fac.icon)"></span>
+                                            </template>
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <div class="min-w-0">
+                                            <p class="font-sans font-bold text-[#1B3800] leading-snug" x-text="fac.name"></p>
                                             <span
-                                                class="w-8 h-8 rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center shrink-0"
-                                                x-html="iconSvg(fac.icon)"
+                                                class="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold"
+                                                x-text="`${fac.rooms_count || 0} Ruangan`"
                                             ></span>
-                                            <div class="min-w-0">
-                                                <p class="font-sans font-bold text-[#1B3800] leading-snug" x-text="fac.name"></p>
-                                                <span
-                                                    class="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold"
-                                                    x-text="`${fac.rooms_count || 0} Ruangan`"
-                                                ></span>
-                                            </div>
                                         </div>
                                     </td>
                                     <td class="py-3 px-4 text-slate-600 leading-relaxed" x-text="fac.desc"></td>
@@ -163,21 +168,24 @@
                         action="{{ route('admin.facilities.store') }}"
                         :action="editingId && form.updateUrl ? form.updateUrl : storeUrl"
                         method="POST"
+                        enctype="multipart/form-data"
                         class="space-y-4"
                     >
                         @csrf
                         <template x-if="editingId">
                             <input type="hidden" name="_method" value="PUT">
                         </template>
-                        {{-- Pilih Ikon --}}
-                        <div>
-                            <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">Ikon Fasilitas</span>
+                        <input type="hidden" name="logo" :value="form.logoValue">
+
+                        {{-- Pilih Logo / Ikon --}}
+                        <div class="space-y-2.5">
+                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Logo Fasilitas</span>
                             <div class="flex flex-wrap gap-1.5">
                                 @foreach ($iconChoices as $ic)
                                     <button
                                         type="button"
-                                        @click="form.icon = @js($ic)"
-                                        :class="form.icon === @js($ic)
+                                        @click="selectIcon(@js($ic))"
+                                        :class="!form.logoPreview && form.icon === @js($ic)
                                             ? 'bg-[#1B3800] text-[#94DD22] border-[#1B3800]'
                                             : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#94DD22]'"
                                         class="w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -185,6 +193,26 @@
                                         x-html="iconSvg(@js($ic))"
                                     ></button>
                                 @endforeach
+                            </div>
+
+                            <div class="pt-1 space-y-2">
+                                <label for="inline_logo_file" class="block font-body text-[11px] font-semibold text-slate-600">
+                                    Atau upload gambar logo <span class="font-normal text-slate-400">(JPG/PNG/WEBP/SVG, maks 2 MB)</span>
+                                </label>
+                                <div class="flex items-center gap-2.5">
+                                    <div x-show="form.logoPreview" class="w-10 h-10 rounded-xl border border-[#C3E69A] bg-[#F4F6EE] overflow-hidden shrink-0">
+                                        <img :src="form.logoPreview" alt="Preview logo" class="w-full h-full object-cover">
+                                    </div>
+                                    <input
+                                        id="inline_logo_file"
+                                        x-ref="logoFileInput"
+                                        name="logo_file"
+                                        type="file"
+                                        accept=".jpg,.jpeg,.png,.webp,.svg,image/*"
+                                        @change="onLogoFileChange($event)"
+                                        class="block w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-[11px] file:font-bold file:bg-[#F4F6EE] file:text-[#1B3800] hover:file:bg-[#D7F59E] cursor-pointer"
+                                    >
+                                </div>
                             </div>
                         </div>
 
@@ -285,6 +313,8 @@
                 savedMsg: '',
                 form: {
                     icon: 'lucide:sparkles',
+                    logoValue: 'lucide:sparkles',
+                    logoPreview: '',
                     name: @js(old('nama_fasilitas', '')),
                     desc: @js(old('deskripsi', '')),
                     updateUrl: '',
@@ -304,19 +334,34 @@
                         `${f.name} ${f.desc}`.toLowerCase().includes(q)
                     );
                 },
+                selectIcon(ic) {
+                    this.form.icon = ic;
+                    this.form.logoValue = ic;
+                    this.form.logoPreview = '';
+                    if (this.$refs.logoFileInput) this.$refs.logoFileInput.value = '';
+                },
+                onLogoFileChange(event) {
+                    const file = event.target?.files?.[0];
+                    if (!file) return;
+                    this.form.logoPreview = URL.createObjectURL(file);
+                },
                 startEdit(fac) {
                     this.editingId = fac.id;
                     this.form = {
                         icon: fac.icon || 'lucide:sparkles',
+                        logoValue: fac.logo || fac.icon || 'lucide:sparkles',
+                        logoPreview: fac.is_image_logo && fac.logo_url ? fac.logo_url : '',
                         name: fac.name,
                         desc: fac.raw_desc || '',
                         updateUrl: fac.update_url || '',
                     };
+                    if (this.$refs.logoFileInput) this.$refs.logoFileInput.value = '';
                     this.savedMsg = '';
                 },
                 resetForm() {
                     this.editingId = null;
-                    this.form = { icon: 'lucide:sparkles', name: '', desc: '', updateUrl: '' };
+                    this.form = { icon: 'lucide:sparkles', logoValue: 'lucide:sparkles', logoPreview: '', name: '', desc: '', updateUrl: '' };
+                    if (this.$refs.logoFileInput) this.$refs.logoFileInput.value = '';
                 },
                 iconSvg(iconName) {
                     const paths = {

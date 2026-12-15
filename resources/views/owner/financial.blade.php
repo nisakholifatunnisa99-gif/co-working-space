@@ -64,6 +64,7 @@
                 <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2 w-full sm:w-auto">
                     <input
                         x-model="dateStart"
+                        :max="dateEnd || ''"
                         @change="page = 1; errorMsg = ''"
                         type="date"
                         aria-label="Tanggal Mulai"
@@ -72,6 +73,7 @@
                     <span class="font-body text-xs text-slate-400">s/d</span>
                     <input
                         x-model="dateEnd"
+                        :min="dateStart || ''"
                         @change="page = 1; errorMsg = ''"
                         type="date"
                         aria-label="Tanggal Akhir"
@@ -115,7 +117,7 @@
             </div>
         @endif
 
-        <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
+        <div x-cloak x-show="errorMsg !== '' || dateRangeError !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg || dateRangeError"></div>
 
         {{-- 4 Kartu Ringkasan Keuangan --}}
         <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -300,7 +302,14 @@
                     this.errorMsg = '';
                     this.page = 1;
                 },
+                get dateRangeError() {
+                    if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                        return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                    }
+                    return '';
+                },
                 get filteredTransactions() {
+                    if (this.dateRangeError !== '') return [];
                     const q = this.search.trim().toLowerCase();
                     return this.transactions.filter((t) =>
                         (!q || `${t.code} ${t.room} ${t.buyer} ${t.method}`.toLowerCase().includes(q)) &&
@@ -309,6 +318,7 @@
                     );
                 },
                 get filteredRefunds() {
+                    if (this.dateRangeError !== '') return [];
                     const q = this.search.trim().toLowerCase();
                     return this.refunds.filter((r) =>
                         (!q || `${r.refund_code} ${r.code} ${r.room} ${r.customer} ${r.status}`.toLowerCase().includes(q)) &&

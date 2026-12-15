@@ -10,6 +10,7 @@ use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -30,9 +31,18 @@ class FacilityController extends Controller
                     ? 'Tersedia di: '.implode(', ', $roomNames).'.'
                     : 'Belum terpasang pada ruangan mana pun.';
 
+                $savedLogo = filled($fac->logo) ? trim((string) $fac->logo) : null;
+                $isImageLogo = $savedLogo !== null && Str::startsWith($savedLogo, ['http://', 'https://', '/']);
+                $iconName = (! $isImageLogo && $savedLogo !== null)
+                    ? $savedLogo
+                    : $this->resolveFacilityIcon($fac->nama_fasilitas);
+
                 return [
                     'id' => (int) $fac->id_fasilitas,
-                    'icon' => $this->resolveFacilityIcon($fac->nama_fasilitas),
+                    'logo' => $savedLogo,
+                    'logo_url' => $isImageLogo ? $savedLogo : null,
+                    'is_image_logo' => $isImageLogo,
+                    'icon' => $iconName,
                     'name' => $fac->nama_fasilitas,
                     'desc' => filled($fac->deskripsi) ? $fac->deskripsi : $fallbackDesc,
                     'raw_desc' => (string) ($fac->deskripsi ?? ''),
@@ -74,9 +84,19 @@ class FacilityController extends Controller
                 ->withErrors(['nama_fasilitas' => "Fasilitas \"{$nama}\" sudah terdaftar."]);
         }
 
+        $logoValue = filled($validated['logo'] ?? null)
+            ? trim((string) $validated['logo'])
+            : $this->resolveFacilityIcon($nama);
+
+        if ($request->hasFile('logo_file')) {
+            $stored = $request->file('logo_file')->store('fasilitas', 'public');
+            $logoValue = '/storage/'.$stored;
+        }
+
         $fasilitas = Fasilitas::query()->create([
             'nama_fasilitas' => $nama,
             'deskripsi' => filled($validated['deskripsi'] ?? null) ? trim((string) $validated['deskripsi']) : null,
+            'logo' => $logoValue,
         ]);
 
         $this->auditLog->record(
@@ -85,7 +105,7 @@ class FacilityController extends Controller
             pelaku: $request->user(),
             tabelTarget: 'fasilitas',
             idTarget: $fasilitas->id_fasilitas,
-            nilaiBaru: $fasilitas->only(['nama_fasilitas', 'deskripsi']),
+            nilaiBaru: $fasilitas->only(['nama_fasilitas', 'deskripsi', 'logo']),
         );
 
         return redirect()
@@ -117,12 +137,34 @@ class FacilityController extends Controller
                 ->withErrors(['nama_fasilitas' => "Fasilitas \"{$nama}\" sudah digunakan oleh fasilitas lain."]);
         }
 
-        $oldValues = $fasilitas->only(['nama_fasilitas', 'deskripsi']);
+        $oldValues = $fasilitas->only(['nama_fasilitas', 'deskripsi', 'logo']);
+        $oldLogo = $fasilitas->logo;
+
+        $logoValue = $oldLogo;
+        if ($request->hasFile('logo_file')) {
+            $stored = $request->file('logo_file')->store('fasilitas', 'public');
+            $logoValue = '/storage/'.$stored;
+        } elseif ($request->boolean('remove_logo_image')) {
+            $logoValue = filled($validated['logo'] ?? null)
+                ? trim((string) $validated['logo'])
+                : $this->resolveFacilityIcon($nama);
+        } elseif (filled($validated['logo'] ?? null)) {
+            // Jika user tidak upload gambar baru dan sebelumnya pakai gambar, pertahankan gambar kecuali user mengganti ikon secara eksplisit
+            $incomingLogo = trim((string) $validated['logo']);
+            if (! (is_string($oldLogo) && Str::startsWith($oldLogo, '/storage/') && $incomingLogo === $oldLogo)) {
+                $logoValue = $incomingLogo;
+            }
+        }
 
         $fasilitas->update([
             'nama_fasilitas' => $nama,
             'deskripsi' => filled($validated['deskripsi'] ?? null) ? trim((string) $validated['deskripsi']) : null,
+            'logo' => $logoValue,
         ]);
+
+        if (filled($oldLogo) && $oldLogo !== $logoValue && Str::startsWith((string) $oldLogo, '/storage/')) {
+            Storage::disk('public')->delete(Str::after((string) $oldLogo, '/storage/'));
+        }
 
         $this->auditLog->record(
             aksi: 'ubah_fasilitas',
@@ -131,7 +173,7 @@ class FacilityController extends Controller
             tabelTarget: 'fasilitas',
             idTarget: $fasilitas->id_fasilitas,
             nilaiLama: $oldValues,
-            nilaiBaru: $fasilitas->only(['nama_fasilitas', 'deskripsi']),
+            nilaiBaru: $fasilitas->only(['nama_fasilitas', 'deskripsi', 'logo']),
         );
 
         return redirect()
@@ -212,10 +254,15 @@ class FacilityController extends Controller
                 Rule::unique('fasilitas', 'nama_fasilitas')->ignore($fasilitas?->id_fasilitas, 'id_fasilitas'),
             ],
             'deskripsi' => ['nullable', 'string', 'max:1000'],
+            'logo' => ['nullable', 'string', 'max:255'],
+            'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,svg', 'max:2048'],
+            'remove_logo_image' => ['nullable', 'boolean'],
         ], [
             'nama_fasilitas.required' => 'Nama fasilitas wajib diisi.',
             'nama_fasilitas.unique' => 'Nama fasilitas sudah terdaftar.',
             'nama_fasilitas.max' => 'Nama fasilitas maksimal 100 karakter.',
+            'logo_file.mimes' => 'Logo fasilitas harus berupa gambar (JPG, PNG, WEBP, atau SVG).',
+            'logo_file.max' => 'Ukuran logo fasilitas maksimal 2 MB.',
         ]);
     }
 }

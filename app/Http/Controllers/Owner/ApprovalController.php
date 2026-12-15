@@ -3,13 +3,18 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
+use App\Models\DetailPaketMenu;
 use App\Models\KategoriMenu;
+use App\Models\KursiRuangan;
 use App\Models\Menu;
+use App\Models\MenuBonusRuangan;
 use App\Models\PaketMenu;
 use App\Models\Pengguna;
 use App\Models\PermintaanPersetujuan;
 use App\Models\Ruangan;
 use App\Models\TarifRuangan;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use App\Services\AuditLogService;
 use App\Services\AvailabilityService;
 use Illuminate\Http\JsonResponse;
@@ -373,7 +378,7 @@ class ApprovalController extends Controller
             return ['ok' => true, 'applied' => ['tabel' => 'pengguna', 'id' => $pengguna->id_pengguna, 'status_aktif' => true]];
         }
 
-        if ($aksi === 'ubah_tarif') {
+        if ($aksi === 'ubah_tarif' || $aksi === 'ubah_ruangan') {
             $ruangan = $targetId !== null
                 ? Ruangan::query()->where('id_ruangan', $targetId)->lockForUpdate()->first()
                 : null;
@@ -382,9 +387,13 @@ class ApprovalController extends Controller
                 return ['ok' => false, 'status' => 422, 'message' => 'Data ruangan target tidak ditemukan atau sudah dihapus.'];
             }
 
+            $oldPhoto = $ruangan->foto_ruangan;
             $updates = ['versi' => (int) $ruangan->versi + 1];
             if (isset($usulan['nama_ruangan']) && is_string($usulan['nama_ruangan']) && trim($usulan['nama_ruangan']) !== '') {
                 $updates['nama_ruangan'] = trim($usulan['nama_ruangan']);
+            }
+            if (isset($usulan['jenis_ruangan']) && in_array($usulan['jenis_ruangan'], ['private', 'shared'], true)) {
+                $updates['jenis_ruangan'] = $usulan['jenis_ruangan'];
             }
             if (isset($usulan['kapasitas']) && is_numeric($usulan['kapasitas']) && (int) $usulan['kapasitas'] > 0) {
                 $updates['kapasitas'] = (int) $usulan['kapasitas'];
@@ -394,6 +403,16 @@ class ApprovalController extends Controller
             }
             if (array_key_exists('deskripsi', $usulan) && (is_string($usulan['deskripsi']) || $usulan['deskripsi'] === null)) {
                 $updates['deskripsi'] = $usulan['deskripsi'];
+            }
+            if (isset($usulan['foto_ruangan']) && is_string($usulan['foto_ruangan']) && trim($usulan['foto_ruangan']) !== '') {
+                $updates['foto_ruangan'] = trim($usulan['foto_ruangan']);
+            }
+            if ($aksi === 'ubah_ruangan') {
+                $updates['status_persetujuan'] = 'disetujui';
+                $updates['alasan_penolakan'] = null;
+                if (array_key_exists('status_aktif', $usulan)) {
+                    $updates['status_aktif'] = (bool) $usulan['status_aktif'];
+                }
             }
 
             $ruangan->update($updates);
@@ -434,10 +453,72 @@ class ApprovalController extends Controller
                 }
             }
 
+            if ($aksi === 'ubah_ruangan') {
+                if ($ruangan->jenis_ruangan === 'shared' && isset($usulan['jumlah_kursi']) && is_numeric($usulan['jumlah_kursi'])) {
+                    $targetSeats = max(1, (int) $usulan['jumlah_kursi']);
+                    $existingSeats = KursiRuangan::query()
+                        ->where('id_ruangan', $ruangan->id_ruangan)
+                        ->orderBy('id_kursi')
+                        ->get();
+                    foreach ($existingSeats as $idx => $seat) {
+                        $seat->update(['status_aktif' => ($idx + 1) <= $targetSeats]);
+                    }
+                    $prefix = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $ruangan->nama_ruangan) ?: 'S', 0, 1));
+                    for ($i = $existingSeats->count() + 1; $i <= $targetSeats; $i++) {
+                        $code = $prefix.$i;
+                        while (KursiRuangan::query()->where('id_ruangan', $ruangan->id_ruangan)->where('kode_kursi', $code)->exists()) {
+                            $code = $prefix.$i.'-'.random_int(10, 99);
+                        }
+                        KursiRuangan::query()->create([
+                            'id_ruangan' => $ruangan->id_ruangan,
+                            'kode_kursi' => $code,
+                            'status_aktif' => true,
+                        ]);
+                    }
+                }
+
+                if (isset($usulan['fasilitas_ids']) && is_array($usulan['fasilitas_ids'])) {
+                    $ruangan->fasilitas()->sync(array_values(array_unique(array_map('intval', $usulan['fasilitas_ids']))));
+                }
+
+                if (array_key_exists('bonuses', $usulan) && is_array($usulan['bonuses'])) {
+                    MenuBonusRuangan::query()->where('id_ruangan', $ruangan->id_ruangan)->update(['status_aktif' => false]);
+                    foreach ($usulan['bonuses'] as $row) {
+                        $idMenu = (int) ($row['id_menu'] ?? 0);
+                        $qty = (int) ($row['jumlah_bonus'] ?? 0);
+                        if ($idMenu > 0 && $qty > 0) {
+                            MenuBonusRuangan::query()->updateOrCreate(
+                                ['id_ruangan' => $ruangan->id_ruangan, 'id_menu' => $idMenu],
+                                ['jumlah_bonus' => $qty, 'status_aktif' => true]
+                            );
+                        }
+                    }
+                }
+
+                if (isset($updates['foto_ruangan']) && filled($oldPhoto) && $oldPhoto !== $updates['foto_ruangan'] && Str::startsWith($oldPhoto, '/storage/')) {
+                    Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+                }
+            }
+
             return ['ok' => true, 'applied' => ['tabel' => 'ruangan', 'id' => $ruangan->id_ruangan, 'updates' => $updates]];
         }
 
-        if ($aksi === 'ubah_harga_menu') {
+        if ($aksi === 'hapus_ruangan') {
+            $ruangan = $targetId !== null
+                ? Ruangan::query()->where('id_ruangan', $targetId)->lockForUpdate()->first()
+                : null;
+
+            if ($ruangan === null) {
+                return ['ok' => false, 'status' => 422, 'message' => 'Data ruangan target tidak ditemukan atau sudah dihapus.'];
+            }
+
+            $ruangan->forceFill(['status_aktif' => false])->save();
+            $ruangan->delete();
+
+            return ['ok' => true, 'applied' => ['tabel' => 'ruangan', 'id' => $ruangan->id_ruangan, 'deleted' => true]];
+        }
+
+        if ($aksi === 'ubah_harga_menu' || $aksi === 'ubah_menu') {
             $menu = $targetId !== null
                 ? Menu::query()->where('id_menu', $targetId)->lockForUpdate()->first()
                 : null;
@@ -446,7 +527,11 @@ class ApprovalController extends Controller
                 return ['ok' => false, 'status' => 422, 'message' => 'Data menu target tidak ditemukan atau sudah dihapus.'];
             }
 
+            $oldPhoto = $menu->foto_menu;
             $updates = ['versi' => (int) $menu->versi + 1];
+            if (isset($usulan['id_kategori']) && is_numeric($usulan['id_kategori']) && (int) $usulan['id_kategori'] > 0) {
+                $updates['id_kategori'] = (int) $usulan['id_kategori'];
+            }
             if (isset($usulan['nama_menu']) && is_string($usulan['nama_menu']) && trim($usulan['nama_menu']) !== '') {
                 $updates['nama_menu'] = trim($usulan['nama_menu']);
             }
@@ -459,13 +544,46 @@ class ApprovalController extends Controller
             if (array_key_exists('deskripsi', $usulan) && (is_string($usulan['deskripsi']) || $usulan['deskripsi'] === null)) {
                 $updates['deskripsi'] = $usulan['deskripsi'];
             }
+            if (isset($usulan['foto_menu']) && is_string($usulan['foto_menu']) && trim($usulan['foto_menu']) !== '') {
+                $updates['foto_menu'] = trim($usulan['foto_menu']);
+            }
+            if ($aksi === 'ubah_menu') {
+                $updates['status_persetujuan'] = 'disetujui';
+                $updates['alasan_penolakan'] = null;
+                if (array_key_exists('status_tersedia', $usulan)) {
+                    $updates['status_tersedia'] = (bool) $usulan['status_tersedia'];
+                }
+                if (array_key_exists('tampil_beranda', $usulan)) {
+                    $updates['tampil_beranda'] = (bool) $usulan['tampil_beranda'];
+                }
+            }
 
             $menu->update($updates);
+
+            if (isset($updates['foto_menu']) && filled($oldPhoto) && $oldPhoto !== $updates['foto_menu'] && Str::startsWith($oldPhoto, '/storage/')) {
+                Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+            }
 
             return ['ok' => true, 'applied' => ['tabel' => 'menu', 'id' => $menu->id_menu, 'updates' => $updates]];
         }
 
-        if ($aksi === 'ubah_harga_paket') {
+        if ($aksi === 'hapus_menu') {
+            $menu = $targetId !== null
+                ? Menu::query()->where('id_menu', $targetId)->lockForUpdate()->first()
+                : null;
+
+            if ($menu === null) {
+                return ['ok' => false, 'status' => 422, 'message' => 'Data menu target tidak ditemukan atau sudah dihapus.'];
+            }
+
+            MenuBonusRuangan::query()->where('id_menu', $menu->id_menu)->update(['status_aktif' => false]);
+            $menu->forceFill(['status_tersedia' => false])->save();
+            $menu->delete();
+
+            return ['ok' => true, 'applied' => ['tabel' => 'menu', 'id' => $menu->id_menu, 'deleted' => true]];
+        }
+
+        if ($aksi === 'ubah_harga_paket' || $aksi === 'ubah_paket_menu') {
             $paket = $targetId !== null
                 ? PaketMenu::query()->where('id_paket_menu', $targetId)->lockForUpdate()->first()
                 : null;
@@ -474,7 +592,11 @@ class ApprovalController extends Controller
                 return ['ok' => false, 'status' => 422, 'message' => 'Data paket menu target tidak ditemukan atau sudah dihapus.'];
             }
 
+            $oldPhoto = $paket->foto_paket;
             $updates = ['versi' => (int) $paket->versi + 1];
+            if (isset($usulan['id_kategori']) && is_numeric($usulan['id_kategori']) && (int) $usulan['id_kategori'] > 0) {
+                $updates['id_kategori'] = (int) $usulan['id_kategori'];
+            }
             if (isset($usulan['nama_paket']) && is_string($usulan['nama_paket']) && trim($usulan['nama_paket']) !== '') {
                 $updates['nama_paket'] = trim($usulan['nama_paket']);
             }
@@ -487,10 +609,57 @@ class ApprovalController extends Controller
             if (array_key_exists('deskripsi', $usulan) && (is_string($usulan['deskripsi']) || $usulan['deskripsi'] === null)) {
                 $updates['deskripsi'] = $usulan['deskripsi'];
             }
+            if (isset($usulan['foto_paket']) && is_string($usulan['foto_paket']) && trim($usulan['foto_paket']) !== '') {
+                $updates['foto_paket'] = trim($usulan['foto_paket']);
+            }
+            if ($aksi === 'ubah_paket_menu') {
+                $updates['status_persetujuan'] = 'disetujui';
+                $updates['alasan_penolakan'] = null;
+                if (array_key_exists('status_tersedia', $usulan)) {
+                    $updates['status_tersedia'] = (bool) $usulan['status_tersedia'];
+                }
+                if (array_key_exists('tampil_beranda', $usulan)) {
+                    $updates['tampil_beranda'] = (bool) $usulan['tampil_beranda'];
+                }
+            }
 
             $paket->update($updates);
 
+            if ($aksi === 'ubah_paket_menu' && isset($usulan['items']) && is_array($usulan['items'])) {
+                DetailPaketMenu::query()->where('id_paket_menu', $paket->id_paket_menu)->delete();
+                foreach ($usulan['items'] as $row) {
+                    $idMenu = (int) ($row['id_menu'] ?? 0);
+                    $qty = (int) ($row['jumlah'] ?? 0);
+                    if ($idMenu > 0 && $qty > 0) {
+                        DetailPaketMenu::query()->create([
+                            'id_paket_menu' => $paket->id_paket_menu,
+                            'id_menu' => $idMenu,
+                            'jumlah' => $qty,
+                        ]);
+                    }
+                }
+            }
+
+            if (isset($updates['foto_paket']) && filled($oldPhoto) && $oldPhoto !== $updates['foto_paket'] && Str::startsWith($oldPhoto, '/storage/')) {
+                Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+            }
+
             return ['ok' => true, 'applied' => ['tabel' => 'paket_menu', 'id' => $paket->id_paket_menu, 'updates' => $updates]];
+        }
+
+        if ($aksi === 'hapus_paket_menu') {
+            $paket = $targetId !== null
+                ? PaketMenu::query()->where('id_paket_menu', $targetId)->lockForUpdate()->first()
+                : null;
+
+            if ($paket === null) {
+                return ['ok' => false, 'status' => 422, 'message' => 'Data paket menu target tidak ditemukan atau sudah dihapus.'];
+            }
+
+            $paket->forceFill(['status_tersedia' => false])->save();
+            $paket->delete();
+
+            return ['ok' => true, 'applied' => ['tabel' => 'paket_menu', 'id' => $paket->id_paket_menu, 'deleted' => true]];
         }
 
         if ($aksi === 'ubah_peran') {
@@ -624,7 +793,8 @@ class ApprovalController extends Controller
         };
 
         $isCreate = str_ends_with((string) $row->jenis_aksi, '_baru');
-        $action = $isCreate ? 'CREATE' : 'UPDATE';
+        $isDelete = str_starts_with((string) $row->jenis_aksi, 'hapus_');
+        $action = $isCreate ? 'CREATE' : ($isDelete ? 'DELETE' : 'UPDATE');
 
         $targetModel = null;
         if ($row->id_target !== null) {
@@ -654,8 +824,14 @@ class ApprovalController extends Controller
 
         $title = match ((string) $row->jenis_aksi) {
             'ruangan_baru' => 'Penambahan ruangan baru '.($itemName ?? ''),
+            'ubah_ruangan' => 'Perubahan data ruangan '.($itemName ?? ''),
+            'hapus_ruangan' => 'Penghapusan ruangan '.($itemName ?? ''),
             'menu_baru' => 'Penambahan menu baru '.($itemName ?? ''),
+            'ubah_menu' => 'Perubahan data menu '.($itemName ?? ''),
+            'hapus_menu' => 'Penghapusan menu '.($itemName ?? ''),
             'paket_menu_baru' => 'Penambahan paket menu baru '.($itemName ?? ''),
+            'ubah_paket_menu' => 'Perubahan data paket menu '.($itemName ?? ''),
+            'hapus_paket_menu' => 'Penghapusan paket menu '.($itemName ?? ''),
             'akun_baru' => 'Penambahan akun baru '.($itemName ?? ''),
             'ubah_tarif' => 'Perubahan tarif ruangan '.($itemName ?? ''),
             'ubah_harga_menu' => 'Perubahan harga menu '.($itemName ?? ''),

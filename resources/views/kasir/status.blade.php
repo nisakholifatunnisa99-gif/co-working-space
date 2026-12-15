@@ -44,7 +44,14 @@
             get waitingRoomsCount() {
                 return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
             },
+            get dateRangeError() {
+                if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                    return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                }
+                return '';
+            },
             get filteredMenus() {
+                if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.menuOrders.filter((m) =>
                     (!q || `${m.code} ${m.customer} ${m.location} ${m.items}`.toLowerCase().includes(q)) &&
@@ -53,6 +60,7 @@
                 );
             },
             get filteredRooms() {
+                if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.roomOrders.filter((r) =>
                     (!q || `${r.code} ${r.customer} ${r.room}`.toLowerCase().includes(q)) &&
@@ -217,11 +225,13 @@
             </div>
 
             <div class="grid grid-cols-[1fr_auto_1fr] lg:flex items-center gap-2 w-full lg:w-auto shrink-0">
-                <input x-model="dateStart" type="date" aria-label="Tanggal Mulai" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateStart" :max="dateEnd || ''" type="date" aria-label="Tanggal Mulai" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
                 <span class="font-body text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" type="date" aria-label="Tanggal Akhir" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" :min="dateStart || ''" type="date" aria-label="Tanggal Akhir" class="w-full lg:w-auto min-w-0 px-3 lg:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
         </div>
+
+        <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- TAB 1: Status Penyajian Pesanan Menu --}}
         <div x-show="activeTab === 'menu'" class="space-y-4">

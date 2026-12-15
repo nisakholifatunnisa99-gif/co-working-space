@@ -18,8 +18,7 @@
         'nominal_per_poin' => 10000,
         'poin_diperoleh' => 1,
         'nilai_rupiah_per_poin' => 100,
-        'minimal_tukar_poin' => 10,
-        'maksimal_persen_potong' => 30,
+        'maksimal_persen_potong' => 100,
     ];
 
     $activeHolds = $activeHolds ?? collect();
@@ -149,7 +148,7 @@
                     <strong>Aturan Poin v{{ $pointRule->versi }}:</strong>
                     Dapatkan <strong>+{{ $pointRule->poin_diperoleh }} Poin</strong> setiap belanja <strong>Rp{{ number_format($pointRule->nominal_per_poin, 0, ',', '.') }}</strong> &bull;
                     <strong>1 Poin = Rp{{ number_format($pointRule->nilai_rupiah_per_poin, 0, ',', '.') }}</strong> &bull;
-                    Minimal tukar <strong>{{ number_format($pointRule->minimal_tukar_poin) }} Poin</strong> (maks. potongan <strong>{{ $pointRule->maksimal_persen_potong }}%</strong> dari subtotal).
+                    Tanpa minimal tukar poin (maks. potongan <strong>{{ $pointRule->maksimal_persen_potong }}%</strong> dari subtotal{{ (int) $pointRule->maksimal_persen_potong >= 100 ? ', bisa sampai Gratis Rp0 tanpa Midtrans' : '' }}).
                 </p>
             </div>
             <a

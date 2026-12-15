@@ -105,6 +105,8 @@ Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function 
         ->name('customer.bookings.pay');
     Route::post('/bookings/{transaksi}/apply-points', [BookingPaymentController::class, 'applyPoints'])
         ->name('customer.bookings.apply-points');
+    Route::post('/bookings/{transaksi}/sync-status', [BookingPaymentController::class, 'syncStatus'])
+        ->name('customer.bookings.sync-status');
     Route::post('/bookings/{transaksi}/simulate', [BookingPaymentController::class, 'simulate'])
         ->name('customer.bookings.simulate');
     Route::get('/dashboard/bookings/{transaksi}/receipt', [BookingPaymentController::class, 'receipt'])

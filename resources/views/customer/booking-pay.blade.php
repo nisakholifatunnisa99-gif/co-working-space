@@ -4,6 +4,10 @@
     $mulaiWib = $transaksi->waktu_mulai?->copy()->timezone('Asia/Jakarta');
     $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone('Asia/Jakarta');
     $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->values()->all();
+    $isMenuOrder = (($transaksi->snapshot_harga['tipe_pesanan'] ?? null) === 'menu')
+        || ((int) $transaksi->subtotal_ruangan === 0 && (int) $transaksi->subtotal_menu > 0);
+    $menuLokasiAntar = (string) ($transaksi->snapshot_harga['lokasi_antar'] ?? ($transaksi->ruangan?->nama_ruangan ?? 'Area Cafe'));
+    $menuKodeKursi = (string) ($transaksi->snapshot_harga['kode_kursi'] ?? '');
     $isWaiting = $transaksi->status_transaksi === 'menunggu_pembayaran';
     $isConfirmed = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true);
     $expiresAtIso = $transaksi->batas_waktu_bayar?->copy()->utc()->toIso8601String();
@@ -70,22 +74,35 @@
                 <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Rincian Transaksi</h2>
 
                 <div class="space-y-2.5 font-body text-xs sm:text-sm">
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Ruangan</span>
-                        <span class="font-bold text-[#1B3800] text-right">{{ $transaksi->ruangan?->nama_ruangan }}</span>
-                    </div>
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Jadwal</span>
-                        <span class="font-bold text-[#1B3800] text-right">
-                            {{ $mulaiWib?->format('d M Y, H:i') }} – {{ $selesaiWib?->format('H:i') }} WIB
-                        </span>
-                    </div>
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Peserta / Kursi</span>
-                        <span class="font-bold text-[#1B3800] text-right">
-                            {{ count($seatCodes) ? 'Kursi ' . implode(', ', $seatCodes) : $transaksi->jumlah_orang . ' Orang (Private)' }}
-                        </span>
-                    </div>
+                    @if ($isMenuOrder)
+                        <div class="flex justify-between gap-3">
+                            <span class="text-slate-500">Tipe Pesanan</span>
+                            <span class="font-bold text-[#1B3800] text-right">Pesanan Menu F&amp;B</span>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <span class="text-slate-500">Lokasi Antar</span>
+                            <span class="font-bold text-[#1B3800] text-right">
+                                {{ $menuLokasiAntar }}{{ $menuKodeKursi !== '' ? ' · ' . $menuKodeKursi : '' }}
+                            </span>
+                        </div>
+                    @else
+                        <div class="flex justify-between gap-3">
+                            <span class="text-slate-500">Ruangan</span>
+                            <span class="font-bold text-[#1B3800] text-right">{{ $transaksi->ruangan?->nama_ruangan }}</span>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <span class="text-slate-500">Jadwal</span>
+                            <span class="font-bold text-[#1B3800] text-right">
+                                {{ $mulaiWib?->format('d M Y, H:i') }} – {{ $selesaiWib?->format('H:i') }} WIB
+                            </span>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <span class="text-slate-500">Peserta / Kursi</span>
+                            <span class="font-bold text-[#1B3800] text-right">
+                                {{ count($seatCodes) ? 'Kursi ' . implode(', ', $seatCodes) : $transaksi->jumlah_orang . ' Orang (Private)' }}
+                            </span>
+                        </div>
+                    @endif
                     @if ($pembayaran)
                         <div class="flex justify-between gap-3">
                             <span class="text-slate-500">Kode Order</span>
@@ -144,9 +161,27 @@
                 @if ($isWaiting)
                     <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Selesaikan Pembayaran</h2>
 
-                    {{-- Gunakan Poin di Halaman Pembayaran (sesuai alur PDF) --}}
+                    {{-- Gunakan Poin di Halaman Pembayaran --}}
                     @if ($aturanPoin !== null)
-                        <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-4 space-y-2.5">
+                        <div
+                            x-data="{
+                                available: {{ (int) ($availablePointsForTx ?? 0) }},
+                                maxRedeem: {{ (int) ($maxRedeemablePoints ?? 0) }},
+                                inputVal: '{{ old('poin_digunakan', (int) $transaksi->poin_digunakan) }}',
+                                get parsed() {
+                                    if (this.inputVal === '' || this.inputVal === null) return 0;
+                                    return Number(this.inputVal);
+                                },
+                                get errorText() {
+                                    if (!Number.isFinite(this.parsed) || this.parsed < 0) return 'Jumlah poin tidak boleh negatif.';
+                                    if (!Number.isInteger(this.parsed)) return 'Jumlah poin harus berupa angka bulat.';
+                                    if (this.parsed > this.available) return `Poin yang dimasukkan (${this.parsed}) melebihi saldo Anda (${this.available} poin).`;
+                                    if (this.parsed > this.maxRedeem) return `Maksimal poin untuk transaksi ini adalah ${this.maxRedeem} poin.`;
+                                    return '';
+                                }
+                            }"
+                            class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-4 space-y-2.5"
+                        >
                             <div class="flex items-center justify-between gap-2">
                                 <span class="font-sans text-xs font-extrabold text-[#1B3800]">Gunakan Poin?</span>
                                 <span class="font-mono text-[11px] font-bold text-[#5b8e09]">
@@ -155,28 +190,35 @@
                             </div>
                             <p class="font-body text-[11px] text-slate-600">
                                 1 Poin = Rp{{ number_format((int) $aturanPoin->nilai_rupiah_per_poin, 0, ',', '.') }}
-                                &middot; Min. {{ (int) $aturanPoin->minimal_tukar_poin }} poin
-                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong }}%)
+                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0 tanpa Midtrans' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
                             </p>
 
                             @error('poin_digunakan')
                                 <p class="text-[11px] font-semibold text-red-600">{{ $message }}</p>
                             @enderror
+                            <p x-cloak x-show="errorText !== ''" x-text="errorText" class="text-[11px] font-semibold text-red-600"></p>
 
-                            <form action="{{ route('customer.bookings.apply-points', $transaksi) }}" method="POST" class="flex items-center gap-2">
+                            <form
+                                action="{{ route('customer.bookings.apply-points', $transaksi) }}"
+                                method="POST"
+                                @submit="if (errorText !== '') { $event.preventDefault(); }"
+                                class="flex items-center gap-2"
+                            >
                                 @csrf
                                 <input
                                     name="poin_digunakan"
+                                    x-model="inputVal"
                                     type="number"
                                     min="0"
                                     max="{{ (int) ($maxRedeemablePoints ?? 0) }}"
-                                    value="{{ old('poin_digunakan', (int) $transaksi->poin_digunakan) }}"
+                                    step="1"
                                     placeholder="0"
                                     class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-bold text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
                                 >
                                 <button
                                     type="submit"
-                                    class="px-3.5 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shrink-0 cursor-pointer"
+                                    :disabled="errorText !== ''"
+                                    class="px-3.5 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-45 text-white font-sans text-xs font-bold shrink-0 cursor-pointer"
                                 >
                                     Terapkan
                                 </button>
@@ -216,6 +258,21 @@
                         >
                             Bayar Sekarang via Midtrans Snap
                         </button>
+                        <form action="{{ route('customer.bookings.sync-status', $transaksi) }}" method="POST">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="w-full py-2.5 px-5 rounded-full border border-[#1B3800]/25 bg-[#F4F6EE] hover:bg-[#E2F4C7] text-[#1B3800] font-sans font-bold text-xs transition-all cursor-pointer"
+                            >
+                                Sudah Bayar? Cek Status Midtrans
+                            </button>
+                        </form>
+                    @elseif (!$isSimulatorMode && !empty($snap['error']))
+                        <div class="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs font-body text-red-700 space-y-1.5">
+                            <p class="font-sans font-extrabold">Koneksi Midtrans Snap Gagal</p>
+                            <p>{{ $snap['error'] }}</p>
+                            <p class="text-[11px] text-red-600/90">Pastikan <code>MIDTRANS_SERVER_KEY</code> dan <code>MIDTRANS_CLIENT_KEY</code> di file <code>.env</code> sudah sesuai dengan Midtrans Sandbox/Production Anda.</p>
+                        </div>
                     @else
                         <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE]/80 p-3.5 text-xs font-body text-[#1B3800] space-y-1">
                             <p class="font-sans font-extrabold">Mode Sandbox Simulator (SHA-512)</p>
@@ -332,11 +389,11 @@
                             Slot ruangan dan poin yang sempat ditahan sudah dilepas kembali. Anda dapat membuat pemesanan baru kapan saja.
                         </p>
                         <a
-                            href="{{ route('customer.spaces') }}"
+                            href="{{ $isMenuOrder ? route('customer.menu') : route('customer.spaces') }}"
                             wire:navigate
                             class="w-full py-2.5 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs inline-flex items-center justify-center"
                         >
-                            Pesan Ruangan Lagi
+                            {{ $isMenuOrder ? 'Pesan Menu Lagi' : 'Pesan Ruangan Lagi' }}
                         </a>
                     </div>
                 @endif
@@ -349,15 +406,33 @@
 @if ($isWaiting && !$isSimulatorMode && !empty($snap['snap_js_url']) && !empty($snap['client_key']))
     <script src="{{ $snap['snap_js_url'] }}" data-client-key="{{ $snap['client_key'] }}"></script>
     <script>
-        document.getElementById('midtrans-pay-btn')?.addEventListener('click', () => {
-            if (typeof window.snap !== 'undefined') {
-                window.snap.pay(@json($snap['token_snap']), {
-                    onSuccess: () => window.location.reload(),
-                    onPending: () => window.location.reload(),
-                    onError: () => window.location.reload(),
-                });
+        (function () {
+            const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            async function syncThenReload() {
+                try {
+                    await fetch(syncUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        }
+                    });
+                } catch (e) {}
+                window.location.reload();
             }
-        });
+
+            document.getElementById('midtrans-pay-btn')?.addEventListener('click', () => {
+                if (typeof window.snap !== 'undefined') {
+                    window.snap.pay(@json($snap['token_snap']), {
+                        onSuccess: () => syncThenReload(),
+                        onPending: () => syncThenReload(),
+                        onError: () => window.location.reload(),
+                    });
+                }
+            });
+        })();
     </script>
 @endif
 <script>

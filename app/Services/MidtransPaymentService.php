@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\BookingConfirmedMail;
+use App\Models\DetailTransaksiMenu;
 use App\Models\LogWebhookPembayaran;
 use App\Models\MutasiPoin;
 use App\Models\Pembayaran;
@@ -142,6 +143,78 @@ class MidtransPaymentService
             'snap_js_url' => $snapJsUrl,
             'error' => 'Gagal menghubungi Midtrans Snap. Silakan coba muat ulang halaman.',
         ];
+    }
+
+    /**
+     * Sinkronisasi status transaksi langsung dari Midtrans Status API (berguna saat uji Sandbox di localhost tanpa ngrok).
+     */
+    public function syncStatusFromMidtrans(Pembayaran $pembayaran, Transaksi $transaksi): array
+    {
+        if ($this->isSimulatorMode()) {
+            return [
+                'ok' => false,
+                'code' => 'SIMULATOR_MODE',
+                'message' => 'Kunci Midtrans belum diisi di .env. Gunakan tombol Simulator di halaman pembayaran.',
+            ];
+        }
+
+        if (in_array($pembayaran->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true)) {
+            return [
+                'ok' => true,
+                'code' => 'ALREADY_FINAL',
+                'message' => 'Pembayaran sudah lunas dan terkonfirmasi.',
+                'status_transaksi' => $transaksi->status_transaksi,
+            ];
+        }
+
+        $isProduction = (bool) config('services.midtrans.is_production', false);
+        $statusBase = $isProduction
+            ? 'https://api.midtrans.com/v2'
+            : 'https://api.sandbox.midtrans.com/v2';
+
+        $response = Http::withBasicAuth($this->activeServerKey(), '')
+            ->acceptJson()
+            ->timeout(15)
+            ->get("{$statusBase}/{$pembayaran->kode_order}/status");
+
+        if (! $response->successful()) {
+            return [
+                'ok' => false,
+                'code' => 'MIDTRANS_STATUS_UNAVAILABLE',
+                'message' => 'Status pembayaran belum tersedia di Midtrans. Silakan selesaikan pembayaran pada pop-up Midtrans terlebih dahulu.',
+            ];
+        }
+
+        $data = $response->json();
+        $orderId = (string) ($data['order_id'] ?? $pembayaran->kode_order);
+        $statusCode = (string) ($data['status_code'] ?? '');
+        $grossAmount = (string) ($data['gross_amount'] ?? number_format((float) $pembayaran->jumlah_dibayar, 2, '.', ''));
+        $txStatus = (string) ($data['transaction_status'] ?? '');
+
+        if ($statusCode === '404' || $txStatus === '') {
+            return [
+                'ok' => false,
+                'code' => 'NOT_PAID_YET',
+                'message' => 'Belum ada transaksi tercatat di Midtrans. Silakan klik Bayar via Midtrans Snap terlebih dahulu.',
+            ];
+        }
+
+        $payload = [
+            'order_id' => $orderId,
+            'transaction_id' => (string) ($data['transaction_id'] ?? 'SYNC-'.strtoupper(Str::random(8))),
+            'transaction_status' => $txStatus,
+            'fraud_status' => (string) ($data['fraud_status'] ?? ''),
+            'status_code' => $statusCode,
+            'gross_amount' => $grossAmount,
+            'payment_type' => (string) ($data['payment_type'] ?? 'midtrans'),
+            'currency' => (string) ($data['currency'] ?? 'IDR'),
+            'settlement_time' => $data['settlement_time'] ?? null,
+            'signature_key' => $this->generateSignature($orderId, $statusCode, $grossAmount),
+        ];
+
+        $result = $this->handleWebhook($payload);
+
+        return array_merge(['ok' => ($result['http_status'] ?? 200) < 400], $result);
     }
 
     /**
@@ -377,6 +450,14 @@ class MidtransPaymentService
                     'nomor_invoice' => $invoiceNumber,
                     'batas_waktu_bayar' => null,
                 ])->save();
+
+                // Jika pesanan menu F&B, ubah status penyajian dari menunggu -> diproses agar langsung masuk dapur/kasir
+                if ($this->customerContext->isMenuOnly($transaksi)) {
+                    DetailTransaksiMenu::query()
+                        ->where('id_transaksi', $transaksi->id_transaksi)
+                        ->where('status_penyajian', 'menunggu')
+                        ->update(['status_penyajian' => 'diproses']);
+                }
 
                 // Konsumsi tahan_poin jika pelanggan menukar poin
                 $tahanPoin = TahanPoin::query()

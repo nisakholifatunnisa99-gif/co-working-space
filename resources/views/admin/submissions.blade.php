@@ -38,6 +38,7 @@
                 <span class="whitespace-nowrap pl-1 lg:pl-0">Tanggal Mulai</span>
                 <input
                     x-model="startDate"
+                    :max="endDate || ''"
                     @change="page = 1"
                     type="date"
                     class="w-full lg:w-auto px-3 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
@@ -49,6 +50,7 @@
                 <span class="whitespace-nowrap pl-1 lg:pl-0">Tanggal Akhir</span>
                 <input
                     x-model="endDate"
+                    :min="startDate || ''"
                     @change="page = 1"
                     type="date"
                     class="w-full lg:w-auto px-3 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:border-[#94DD22]"
@@ -91,6 +93,8 @@
                 <option :value="25">25 / halaman</option>
             </select>
         </div>
+
+        <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- Daftar Kartu Pengajuan --}}
         <div class="space-y-4">
@@ -224,7 +228,14 @@
                 page: 1,
                 perPage: 10,
                 submissions: @js($submissions),
+                get dateRangeError() {
+                    if (this.startDate && this.endDate && this.endDate < this.startDate) {
+                        return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                    }
+                    return '';
+                },
                 get filtered() {
+                    if (this.dateRangeError !== '') return [];
                     const q = this.search.trim().toLowerCase();
                     return this.submissions.filter((item) => {
                         const matchStatus = this.statusFilter === 'all' || item.status === this.statusFilter;

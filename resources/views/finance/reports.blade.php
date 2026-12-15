@@ -45,6 +45,7 @@
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             get filtered() {
+                if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.incomes.filter((i) =>
                     (!q || `${i.code} ${i.room} ${i.buyer} ${i.method}`.toLowerCase().includes(q)) &&
@@ -60,6 +61,12 @@
                     acc.total += Number(row.amount) || 0;
                     return acc;
                 }, { booking: 0, food_online: 0, food_offline: 0, total: 0 });
+            },
+            get dateRangeError() {
+                if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                    return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                }
+                return '';
             },
             buildExportUrl(baseUrl) {
                 const params = new URLSearchParams();
@@ -99,7 +106,7 @@
             </div>
         @endif
 
-        <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
+        <div x-cloak x-show="errorMsg !== '' || dateRangeError !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg || dateRangeError"></div>
 
         {{-- Rekap Pemasukan (4 Kartu) --}}
         <div class="space-y-3">
@@ -145,9 +152,9 @@
             </div>
 
             <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2 w-full lg:w-auto">
-                <input x-model="dateStart" @change="errorMsg = ''" type="date" aria-label="Tanggal Mulai" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateStart" :max="dateEnd || ''" @change="errorMsg = ''" type="date" aria-label="Tanggal Mulai" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
                 <span class="text-xs text-slate-400">s/d</span>
-                <input x-model="dateEnd" @change="errorMsg = ''" type="date" aria-label="Tanggal Akhir" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" :min="dateStart || ''" @change="errorMsg = ''" type="date" aria-label="Tanggal Akhir" class="w-full sm:w-auto min-w-0 px-3 sm:px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
 
             <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto shrink-0">

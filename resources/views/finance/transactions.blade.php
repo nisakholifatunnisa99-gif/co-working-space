@@ -33,7 +33,14 @@
                 if (s === 'Menunggu Bayar') return 'bg-amber-100 text-amber-800';
                 return 'bg-red-100 text-red-700';
             },
+            get dateRangeError() {
+                if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
+                    return 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.';
+                }
+                return '';
+            },
             get filtered() {
+                if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
                     (!q || `${t.code} ${t.customer} ${t.room} ${t.method} ${t.status}`.toLowerCase().includes(q)) &&
@@ -81,17 +88,19 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-3">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Mulai</label>
-                <input x-model="dateStart" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateStart" :max="dateEnd || ''" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
             <div class="sm:col-span-3">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Akhir</label>
-                <input x-model="dateEnd" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
+                <input x-model="dateEnd" :min="dateStart || ''" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333]">
             </div>
             <div class="sm:col-span-6">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
                 <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode transaksi, pelanggan, metode, atau ruangan..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
         </div>
+
+        <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- Tabel Transaksi --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">

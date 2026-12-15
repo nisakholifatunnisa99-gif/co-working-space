@@ -37,7 +37,14 @@ class SpaceController extends Controller
             ->orderByDesc('id_ruangan')
             ->get();
 
-        $spaces = $ruangans->map(function (Ruangan $ruangan): array {
+        $pendingApprovals = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'ruangan')
+            ->where('status_persetujuan', 'menunggu')
+            ->orderByDesc('id_persetujuan')
+            ->get()
+            ->groupBy('id_target');
+
+        $spaces = $ruangans->map(function (Ruangan $ruangan) use ($pendingApprovals): array {
             $perJam = $ruangan->tarif->firstWhere('nama_paket', 'per_jam') ?? $ruangan->tarif->first();
             $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
 
@@ -48,6 +55,15 @@ class SpaceController extends Controller
             $desc = filled($ruangan->deskripsi)
                 ? $ruangan->deskripsi
                 : ($ruangan->fasilitas->pluck('nama_fasilitas')->take(3)->implode(', ') ?: 'Ruangan coworking Pangrango Space');
+
+            $pendingList = $pendingApprovals->get($ruangan->id_ruangan, collect());
+            $pendingAction = $pendingList->first()?->jenis_aksi;
+            $pendingLabel = match ($pendingAction) {
+                'hapus_ruangan' => 'Menunggu Hapus Owner',
+                'ubah_ruangan', 'ubah_tarif' => 'Menunggu Edit Owner',
+                'ruangan_baru' => 'Menunggu Owner',
+                default => null,
+            };
 
             return [
                 'id' => $ruangan->id_ruangan,
@@ -62,6 +78,7 @@ class SpaceController extends Controller
                 'image' => $this->resolveImageUrl($ruangan->foto_ruangan, $ruangan->jenis_ruangan === 'private' ? 'images/private.jpg' : 'images/share.jpg'),
                 'status_aktif' => (bool) $ruangan->status_aktif,
                 'status_persetujuan' => (string) $ruangan->status_persetujuan,
+                'pending_label' => $pendingLabel,
                 'edit_url' => route('admin.spaces.edit', $ruangan),
                 'deactivate_url' => route('admin.spaces.deactivate', $ruangan),
                 'activate_url' => route('admin.spaces.activate', $ruangan),
@@ -208,64 +225,55 @@ class SpaceController extends Controller
         $admin = $request->user();
 
         $oldPhoto = $ruangan->foto_ruangan;
-        $newPhotoPath = $oldPhoto;
+        $uploadedPhotoPath = null;
         if ($request->hasFile('foto_ruangan')) {
             $stored = $request->file('foto_ruangan')->store('ruangan', 'public');
-            $newPhotoPath = '/storage/'.$stored;
+            $uploadedPhotoPath = '/storage/'.$stored;
         }
 
-        DB::transaction(function () use ($validated, $ruangan, $admin, $newPhotoPath): void {
-            $oldValues = $ruangan->only([
-                'nama_ruangan',
-                'deskripsi',
-                'jenis_ruangan',
-                'kapasitas',
-                'harga_ruangan',
-                'status_aktif',
-                'versi',
-            ]);
+        $jenis = $validated['jenis_ruangan'];
+        $jumlahKursi = $jenis === 'shared'
+            ? max(1, (int) ($validated['jumlah_kursi'] ?? $validated['kapasitas'] ?? 1))
+            : max(1, (int) ($validated['kapasitas'] ?? 1));
+        $kapasitas = $jenis === 'shared'
+            ? $jumlahKursi
+            : max(1, (int) ($validated['kapasitas'] ?? 1));
+        $facilityIds = array_values(array_unique(array_map('intval', $validated['fasilitas'] ?? [])));
+        $sesi4 = isset($validated['harga_sesi_4_jam']) && $validated['harga_sesi_4_jam'] !== '' ? (int) $validated['harga_sesi_4_jam'] : null;
+        $seharian8 = isset($validated['harga_seharian_8_jam']) && $validated['harga_seharian_8_jam'] !== '' ? (int) $validated['harga_seharian_8_jam'] : null;
+        $bonuses = collect($validated['bonuses'] ?? [])
+            ->filter(fn ($row) => is_array($row) && (int) ($row['id_menu'] ?? 0) > 0 && (int) ($row['jumlah_bonus'] ?? 0) > 0)
+            ->map(fn ($row) => ['id_menu' => (int) $row['id_menu'], 'jumlah_bonus' => (int) $row['jumlah_bonus']])
+            ->values()
+            ->all();
 
-            $jenis = $validated['jenis_ruangan'];
-            $jumlahKursi = $jenis === 'shared'
-                ? max(1, (int) ($validated['jumlah_kursi'] ?? $validated['kapasitas'] ?? 1))
-                : max(1, (int) ($validated['kapasitas'] ?? 1));
-            $kapasitas = $jenis === 'shared'
-                ? $jumlahKursi
-                : max(1, (int) ($validated['kapasitas'] ?? 1));
+        // Jika ruangan masih baru & belum disetujui Owner, perbarui draf sekaligus payload pengajuan ruangan_baru
+        if ($ruangan->status_persetujuan === 'menunggu') {
+            $newPhotoPath = $uploadedPhotoPath ?? $oldPhoto;
 
-            // Enforce DB constraint: hanya ruangan berstatus 'disetujui' yang boleh aktif
-            $requestedActive = (bool) ($validated['status_aktif'] ?? false);
-            $effectiveActive = $ruangan->status_persetujuan === 'disetujui' ? $requestedActive : false;
+            DB::transaction(function () use ($validated, $ruangan, $admin, $newPhotoPath, $jenis, $jumlahKursi, $kapasitas, $facilityIds, $sesi4, $seharian8, $bonuses): void {
+                $oldValues = $ruangan->only(['nama_ruangan', 'deskripsi', 'jenis_ruangan', 'kapasitas', 'harga_ruangan', 'status_aktif', 'versi']);
 
-            $ruangan->update([
-                'nama_ruangan' => $validated['nama_ruangan'],
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'jenis_ruangan' => $jenis,
-                'kapasitas' => $kapasitas,
-                'harga_ruangan' => (int) $validated['harga_ruangan'],
-                'foto_ruangan' => $newPhotoPath,
-                'status_aktif' => $effectiveActive,
-                'versi' => (int) $ruangan->versi + 1,
-            ]);
+                $ruangan->update([
+                    'nama_ruangan' => $validated['nama_ruangan'],
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'jenis_ruangan' => $jenis,
+                    'kapasitas' => $kapasitas,
+                    'harga_ruangan' => (int) $validated['harga_ruangan'],
+                    'foto_ruangan' => $newPhotoPath,
+                    'status_aktif' => false,
+                    'versi' => (int) $ruangan->versi + 1,
+                ]);
 
-            $this->syncTariffs(
-                $ruangan,
-                (int) $validated['harga_ruangan'],
-                isset($validated['harga_sesi_4_jam']) && $validated['harga_sesi_4_jam'] !== '' ? (int) $validated['harga_sesi_4_jam'] : null,
-                isset($validated['harga_seharian_8_jam']) && $validated['harga_seharian_8_jam'] !== '' ? (int) $validated['harga_seharian_8_jam'] : null,
-            );
+                $this->syncTariffs($ruangan, (int) $validated['harga_ruangan'], $sesi4, $seharian8);
 
-            if ($jenis === 'shared') {
-                $this->syncSharedSeats($ruangan, $jumlahKursi);
-            }
+                if ($jenis === 'shared') {
+                    $this->syncSharedSeats($ruangan, $jumlahKursi);
+                }
 
-            $facilityIds = array_values(array_unique(array_map('intval', $validated['fasilitas'] ?? [])));
-            $ruangan->fasilitas()->sync($facilityIds);
+                $ruangan->fasilitas()->sync($facilityIds);
+                $this->syncBonuses($ruangan, $bonuses);
 
-            $this->syncBonuses($ruangan, $validated['bonuses'] ?? []);
-
-            // Jika ruangan masih menunggu persetujuan Owner, sinkronkan payload usulan terbarunya
-            if ($ruangan->status_persetujuan === 'menunggu') {
                 PermintaanPersetujuan::query()
                     ->where('tabel_target', 'ruangan')
                     ->where('id_target', $ruangan->id_ruangan)
@@ -273,44 +281,104 @@ class SpaceController extends Controller
                     ->update([
                         'data_usulan' => [
                             'nama_ruangan' => $ruangan->nama_ruangan,
+                            'deskripsi' => $ruangan->deskripsi,
                             'jenis_ruangan' => $ruangan->jenis_ruangan,
                             'kapasitas' => $ruangan->kapasitas,
                             'jumlah_kursi' => $jumlahKursi,
                             'harga_ruangan' => $ruangan->harga_ruangan,
-                            'harga_sesi_4_jam' => $validated['harga_sesi_4_jam'] ?? null,
-                            'harga_seharian_8_jam' => $validated['harga_seharian_8_jam'] ?? null,
+                            'harga_sesi_4_jam' => $sesi4,
+                            'harga_seharian_8_jam' => $seharian8,
                             'fasilitas_ids' => $facilityIds,
+                            'bonuses' => $bonuses,
                         ],
                         'versi_data' => $ruangan->versi,
                     ]);
+
+                $this->auditLog->record(
+                    aksi: 'ubah_draf_ruangan',
+                    modul: 'ruangan',
+                    pelaku: $admin,
+                    tabelTarget: 'ruangan',
+                    idTarget: $ruangan->id_ruangan,
+                    nilaiLama: $oldValues,
+                    nilaiBaru: $ruangan->only(['nama_ruangan', 'deskripsi', 'jenis_ruangan', 'kapasitas', 'harga_ruangan', 'versi']),
+                );
+            });
+
+            if ($uploadedPhotoPath !== null && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
+                Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
+            }
+
+            return redirect()
+                ->route('admin.spaces')
+                ->with('success', "Perubahan ruangan \"{$ruangan->nama_ruangan}\" telah disimpan dan menunggu persetujuan Owner.");
+        }
+
+        // Ruangan yang sudah disetujui/ditolak: perubahan wajib menunggu persetujuan Owner (tidak langsung menimpa data live)
+        $proposalData = [
+            'nama_ruangan' => $validated['nama_ruangan'],
+            'deskripsi' => $validated['deskripsi'] ?? null,
+            'jenis_ruangan' => $jenis,
+            'kapasitas' => $kapasitas,
+            'jumlah_kursi' => $jumlahKursi,
+            'harga_ruangan' => (int) $validated['harga_ruangan'],
+            'harga_sesi_4_jam' => $sesi4,
+            'harga_seharian_8_jam' => $seharian8,
+            'fasilitas_ids' => $facilityIds,
+            'bonuses' => $bonuses,
+            'status_aktif' => (bool) ($validated['status_aktif'] ?? $ruangan->status_aktif),
+        ];
+        if ($uploadedPhotoPath !== null) {
+            $proposalData['foto_ruangan'] = $uploadedPhotoPath;
+        }
+
+        $reason = filled($validated['alasan_pengajuan'] ?? null)
+            ? (string) $validated['alasan_pengajuan']
+            : "Pengajuan perubahan data ruangan {$ruangan->nama_ruangan}";
+
+        DB::transaction(function () use ($ruangan, $admin, $proposalData, $reason): void {
+            $existingPending = PermintaanPersetujuan::query()
+                ->where('tabel_target', 'ruangan')
+                ->where('id_target', $ruangan->id_ruangan)
+                ->where('jenis_aksi', 'ubah_ruangan')
+                ->where('status_persetujuan', 'menunggu')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingPending !== null) {
+                $existingPending->update([
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $ruangan->versi,
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
+            } else {
+                PermintaanPersetujuan::query()->create([
+                    'jenis_aksi' => 'ubah_ruangan',
+                    'tabel_target' => 'ruangan',
+                    'id_target' => $ruangan->id_ruangan,
+                    'data_usulan' => $proposalData,
+                    'versi_data' => (int) $ruangan->versi,
+                    'status_persetujuan' => 'menunggu',
+                    'alasan_pengajuan' => $reason,
+                    'id_pengaju' => $admin->id_pengguna,
+                ]);
             }
 
             $this->auditLog->record(
-                aksi: 'ubah_ruangan',
+                aksi: 'ajukan_ubah_ruangan',
                 modul: 'ruangan',
                 pelaku: $admin,
                 tabelTarget: 'ruangan',
                 idTarget: $ruangan->id_ruangan,
-                nilaiLama: $oldValues,
-                nilaiBaru: $ruangan->only([
-                    'nama_ruangan',
-                    'deskripsi',
-                    'jenis_ruangan',
-                    'kapasitas',
-                    'harga_ruangan',
-                    'status_aktif',
-                    'versi',
-                ]),
+                nilaiLama: $ruangan->only(['nama_ruangan', 'deskripsi', 'jenis_ruangan', 'kapasitas', 'harga_ruangan', 'status_aktif']),
+                nilaiBaru: $proposalData,
             );
         });
 
-        if ($request->hasFile('foto_ruangan') && filled($oldPhoto) && Str::startsWith($oldPhoto, '/storage/')) {
-            Storage::disk('public')->delete(Str::after($oldPhoto, '/storage/'));
-        }
-
         return redirect()
             ->route('admin.spaces')
-            ->with('success', "Perubahan ruangan \"{$ruangan->nama_ruangan}\" berhasil disimpan.");
+            ->with('success', "Perubahan ruangan \"{$ruangan->nama_ruangan}\" telah dikirim dan menunggu persetujuan Owner.");
     }
 
     public function deactivate(Request $request, Ruangan $ruangan): JsonResponse|RedirectResponse
@@ -384,25 +452,50 @@ class SpaceController extends Controller
         $admin = $request->user();
         $nama = $ruangan->nama_ruangan;
 
-        DB::transaction(function () use ($ruangan, $admin): void {
-            $oldValues = $ruangan->only(['nama_ruangan', 'jenis_ruangan', 'kapasitas', 'harga_ruangan', 'status_aktif']);
+        $alreadyPending = PermintaanPersetujuan::query()
+            ->where('tabel_target', 'ruangan')
+            ->where('id_target', $ruangan->id_ruangan)
+            ->where('jenis_aksi', 'hapus_ruangan')
+            ->where('status_persetujuan', 'menunggu')
+            ->exists();
 
-            $ruangan->forceFill(['status_aktif' => false])->save();
-            $ruangan->delete();
+        if ($alreadyPending) {
+            return redirect()
+                ->route('admin.spaces')
+                ->with('warning', "Pengajuan penghapusan ruangan \"{$nama}\" sudah dikirim dan sedang menunggu persetujuan Owner.");
+        }
+
+        $reason = filled($request->input('alasan_pengajuan'))
+            ? Str::limit(trim((string) $request->input('alasan_pengajuan')), 255, '')
+            : "Pengajuan penghapusan ruangan {$nama}";
+
+        DB::transaction(function () use ($ruangan, $admin, $reason): void {
+            $snapshot = $ruangan->only(['nama_ruangan', 'jenis_ruangan', 'kapasitas', 'harga_ruangan', 'status_aktif']);
+
+            PermintaanPersetujuan::query()->create([
+                'jenis_aksi' => 'hapus_ruangan',
+                'tabel_target' => 'ruangan',
+                'id_target' => $ruangan->id_ruangan,
+                'data_usulan' => $snapshot,
+                'versi_data' => (int) $ruangan->versi,
+                'status_persetujuan' => 'menunggu',
+                'alasan_pengajuan' => $reason,
+                'id_pengaju' => $admin->id_pengguna,
+            ]);
 
             $this->auditLog->record(
-                aksi: 'hapus_ruangan',
+                aksi: 'ajukan_hapus_ruangan',
                 modul: 'ruangan',
                 pelaku: $admin,
                 tabelTarget: 'ruangan',
                 idTarget: $ruangan->id_ruangan,
-                nilaiLama: $oldValues,
+                nilaiLama: $snapshot,
             );
         });
 
         return redirect()
             ->route('admin.spaces')
-            ->with('success', "Ruangan \"{$nama}\" berhasil dihapus.");
+            ->with('success', "Pengajuan penghapusan ruangan \"{$nama}\" telah dikirim dan menunggu persetujuan Owner.");
     }
 
     private function validateSpace(Request $request, bool $isEdit): array

@@ -9,11 +9,14 @@ use App\Models\Menu;
 use App\Models\MutasiPoin;
 use App\Models\PaketMenu;
 use App\Models\Pembayaran;
+use App\Models\PengaturanSistem;
 use App\Models\Poin;
 use App\Models\RiwayatStatusTransaksi;
 use App\Models\Ruangan;
+use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use App\Services\CustomerContext;
+use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +30,7 @@ class OrderMenuController extends Controller
     public function __construct(
         private readonly CustomerContext $context,
         private readonly PricingService $pricingService,
+        private readonly MidtransPaymentService $midtransService,
     ) {}
 
     public function index(): View
@@ -132,7 +136,6 @@ class OrderMenuController extends Controller
             'pointConfig' => [
                 'available' => $availablePoints,
                 'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
-                'min_redeem' => (int) $aturanPoin->minimal_tukar_poin,
                 'max_discount_pct' => (int) $aturanPoin->maksimal_persen_potong,
                 'nominal_per_point' => max(1, (int) $aturanPoin->nominal_per_poin),
                 'points_per_step' => max(1, (int) $aturanPoin->poin_diperoleh),
@@ -149,13 +152,12 @@ class OrderMenuController extends Controller
             'location' => ['required', 'string', 'max:150'],
             'seat' => ['nullable', 'string', 'max:20'],
             'poin_digunakan' => ['nullable', 'integer', 'min:0'],
-            'payment_method' => ['required', 'in:kartu_bank,e_wallet'],
+            'payment_method' => ['nullable', 'in:kartu_bank,e_wallet,internal_zero,poin'],
             'payment_channel' => ['nullable', 'string', 'max:40'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'string'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
         ], [
-            'payment_method.required' => 'Silakan pilih metode pembayaran (Kartu Bank atau E-Wallet).',
             'payment_method.in' => 'Metode pembayaran harus Kartu Bank atau E-Wallet.',
         ]);
 
@@ -281,12 +283,6 @@ class OrderMenuController extends Controller
                 $nilaiDiskonPoin = 0;
 
                 if ($requestedPoints > 0) {
-                    if ($requestedPoints < (int) $aturan->minimal_tukar_poin) {
-                        throw ValidationException::withMessages([
-                            'poin_digunakan' => "Minimal penukaran adalah {$aturan->minimal_tukar_poin} poin.",
-                        ]);
-                    }
-
                     $availablePoints = $this->pricingService->availablePointsFor($pelanggan);
                     if ($requestedPoints > $availablePoints) {
                         throw ValidationException::withMessages([
@@ -295,30 +291,53 @@ class OrderMenuController extends Controller
                     }
 
                     $rupiahPerPoint = max(1, (int) $aturan->nilai_rupiah_per_poin);
-                    $maxDiscountAmount = (int) floor($subtotalMenu * ((int) $aturan->maksimal_persen_potong) / 100);
-                    $requestedDiscount = $requestedPoints * $rupiahPerPoint;
-
-                    if ($requestedDiscount > $maxDiscountAmount) {
+                    $maxPct = max(0, min(100, (int) $aturan->maksimal_persen_potong));
+                    if ($maxPct >= 100) {
+                        $maxDiscountAmount = $subtotalMenu;
+                        $maxAllowedPoints = $subtotalMenu > 0 ? (int) ceil($subtotalMenu / $rupiahPerPoint) : 0;
+                    } else {
+                        $maxDiscountAmount = (int) floor($subtotalMenu * $maxPct / 100);
                         $maxAllowedPoints = (int) floor($maxDiscountAmount / $rupiahPerPoint);
+                    }
+
+                    if ($requestedPoints > $maxAllowedPoints) {
                         throw ValidationException::withMessages([
-                            'poin_digunakan' => "Maksimal potongan poin adalah {$aturan->maksimal_persen_potong}% dari subtotal (maks {$maxAllowedPoints} poin).",
+                            'poin_digunakan' => $maxPct >= 100
+                                ? "Maksimal penukaran poin untuk total transaksi ini adalah {$maxAllowedPoints} poin."
+                                : "Maksimal potongan poin adalah {$maxPct}% dari subtotal (maks {$maxAllowedPoints} poin).",
                         ]);
                     }
 
                     $poinDigunakan = $requestedPoints;
-                    $nilaiDiskonPoin = $requestedDiscount;
+                    $nilaiDiskonPoin = min($maxDiscountAmount, $requestedPoints * $rupiahPerPoint);
                 }
 
                 $totalBayar = max(0, $subtotalMenu - $nilaiDiskonPoin);
+                $isZeroTotal = $totalBayar === 0;
                 $kode = $this->context->generateUniqueCode('MNU');
-                $invoice = 'INV-'.$now->format('Ymd').'-'.random_int(1000, 9999);
+                $invoice = $isZeroTotal ? ('INV-'.$now->format('Ymd').'-'.random_int(1000, 9999)) : null;
 
-                $paymentMethod = $validated['payment_method'];
-                $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
-                if ($paymentChannel === '') {
-                    $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
+                $holdMinutesCfg = PengaturanSistem::nilai('durasi_hold_menit', ['nilai' => 15]);
+                $holdMinutes = max(1, (int) ($holdMinutesCfg['nilai'] ?? 15));
+                $batasWaktuBayar = $isZeroTotal ? null : $now->copy()->addMinutes($holdMinutes);
+
+                $rawMethod = (string) ($validated['payment_method'] ?? '');
+                if (! $isZeroTotal && $rawMethod === '') {
+                    $rawMethod = 'e_wallet';
                 }
-                $paymentLabel = ($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet').' ('.$paymentChannel.')';
+
+                if ($isZeroTotal) {
+                    $paymentMethod = 'internal_zero';
+                    $paymentChannel = 'Gratis (Poin)';
+                    $paymentLabel = 'Poin Loyalitas (Gratis Rp0 · Tanpa Midtrans)';
+                } else {
+                    $paymentMethod = in_array($rawMethod, ['kartu_bank', 'e_wallet'], true) ? $rawMethod : 'e_wallet';
+                    $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
+                    if ($paymentChannel === '') {
+                        $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
+                    }
+                    $paymentLabel = 'Midtrans Snap ('.($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet').' · '.$paymentChannel.')';
+                }
 
                 $effectiveSeat = ($serviceType === 'cowork' && $ruangan->jenis_ruangan === 'private')
                     ? null
@@ -356,7 +375,7 @@ class OrderMenuController extends Controller
                         'kode_kursi' => $effectiveSeat,
                         'metode_pembayaran' => $paymentMethod,
                         'channel_pembayaran' => $paymentChannel,
-                        'penyedia' => 'midtrans',
+                        'penyedia' => $isZeroTotal ? 'internal' : 'midtrans',
                         'poin' => [
                             'versi_aturan' => (int) $aturan->versi,
                             'poin_digunakan' => $poinDigunakan,
@@ -365,8 +384,8 @@ class OrderMenuController extends Controller
                         ],
                         'items' => $resolvedItems,
                     ],
-                    'status_transaksi' => 'terkonfirmasi',
-                    'batas_waktu_bayar' => null,
+                    'status_transaksi' => $isZeroTotal ? 'terkonfirmasi' : 'menunggu_pembayaran',
+                    'batas_waktu_bayar' => $batasWaktuBayar,
                     'jumlah_reschedule' => 0,
                     'waktu_setuju_snk' => $now,
                 ]);
@@ -382,57 +401,81 @@ class OrderMenuController extends Controller
                         'jumlah_gratis' => 0,
                         'harga_satuan_saat_pesan' => $item['harga_satuan_saat_pesan'],
                         'subtotal' => $item['subtotal'],
-                        'status_penyajian' => 'diproses',
+                        'status_penyajian' => $isZeroTotal ? 'diproses' : 'menunggu',
                     ]);
                 }
 
-                Pembayaran::create([
+                $pembayaran = Pembayaran::create([
                     'id_transaksi' => $transaksi->id_transaksi,
-                    'kode_order' => 'PAY-'.$kode,
-                    'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : 'midtrans',
-                    'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
+                    'kode_order' => 'ORD-'.$kode,
+                    'penyedia_pembayaran' => $isZeroTotal ? 'internal' : 'midtrans',
+                    'metode_pembayaran' => $isZeroTotal ? 'internal_zero' : null,
                     'jumlah_dibayar' => $totalBayar,
                     'mata_uang' => 'IDR',
-                    'status_pembayaran' => 'lunas',
-                    'waktu_bayar' => $now,
-                    'batas_waktu_bayar' => null,
+                    'status_pembayaran' => $isZeroTotal ? 'lunas' : 'menunggu',
+                    'waktu_bayar' => $isZeroTotal ? $now : null,
+                    'batas_waktu_bayar' => $batasWaktuBayar,
                     'kunci_idempoten' => 'idem-'.$kode.'-'.Str::random(8),
                     'id_pencatat' => $pelanggan->id_pengguna,
                 ]);
 
-                // Potong poin yang ditukar & catat ledger mutasi_poin
+                // Jika gratis (Rp0): langsung potong poin & catat mutasi. Jika berbayar Midtrans: tahan poin sampai settlement.
                 if ($poinDigunakan > 0) {
-                    $lockedPoin->decrement('total_poin', $poinDigunakan);
+                    if ($isZeroTotal) {
+                        TahanPoin::query()->create([
+                            'id_poin' => $lockedPoin->id_poin,
+                            'id_transaksi' => $transaksi->id_transaksi,
+                            'jumlah_poin' => $poinDigunakan,
+                            'status_tahan' => 'terpakai',
+                            'waktu_kedaluwarsa' => $now->copy()->addMinutes($holdMinutes),
+                        ]);
 
-                    MutasiPoin::query()->create([
-                        'id_poin' => $lockedPoin->id_poin,
-                        'id_transaksi' => $transaksi->id_transaksi,
-                        'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
-                        'perubahan_poin' => -1 * $poinDigunakan,
-                        'jenis_mutasi' => 'tukar',
-                        'versi_aturan' => (int) $aturan->versi,
-                        'keterangan' => "Penukaran poin untuk pesanan menu {$kode}",
-                        'id_pelaku' => $pelanggan->id_pengguna,
-                        'waktu_kejadian' => $now,
-                    ]);
+                        $lockedPoin->decrement('total_poin', $poinDigunakan);
+
+                        MutasiPoin::query()->create([
+                            'id_poin' => $lockedPoin->id_poin,
+                            'id_transaksi' => $transaksi->id_transaksi,
+                            'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
+                            'perubahan_poin' => -1 * $poinDigunakan,
+                            'jenis_mutasi' => 'tukar',
+                            'versi_aturan' => (int) $aturan->versi,
+                            'keterangan' => "Penukaran poin untuk pesanan menu {$kode} (Gratis Rp0)",
+                            'id_pelaku' => $pelanggan->id_pengguna,
+                            'waktu_kejadian' => $now,
+                        ]);
+                    } else {
+                        TahanPoin::query()->create([
+                            'id_poin' => $lockedPoin->id_poin,
+                            'id_transaksi' => $transaksi->id_transaksi,
+                            'jumlah_poin' => $poinDigunakan,
+                            'status_tahan' => 'ditahan',
+                            'waktu_kedaluwarsa' => $batasWaktuBayar,
+                        ]);
+                    }
                 }
 
                 RiwayatStatusTransaksi::create([
                     'id_transaksi' => $transaksi->id_transaksi,
                     'status_sebelumnya' => null,
-                    'status_sesudahnya' => 'terkonfirmasi',
+                    'status_sesudahnya' => $transaksi->status_transaksi,
                     'id_pelaku' => $pelanggan->id_pengguna,
-                    'alasan' => 'Pesanan menu pelanggan dibayar via '.$paymentLabel,
+                    'alasan' => $isZeroTotal
+                        ? 'Pesanan menu terkonfirmasi otomatis (total Rp0 dari potongan poin tanpa Midtrans)'
+                        : 'Pesanan menu dibuat, menunggu pembayaran via '.$paymentLabel,
                     'waktu_kejadian' => $now,
                 ]);
 
-                // Hitung & tambahkan poin yang didapat dari total_bayar
-                $pointsEarned = $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
+                $pointsEarned = $isZeroTotal
+                    ? $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan)
+                    : 0;
                 $updatedAvailablePoints = $this->pricingService->availablePointsFor($pelanggan);
 
                 return [
+                    'transaksi' => $transaksi,
+                    'pembayaran' => $pembayaran,
                     'kode' => $kode,
                     'total' => $totalBayar,
+                    'is_zero' => $isZeroTotal,
                     'payment_method' => $paymentMethod,
                     'payment_channel' => $paymentChannel,
                     'payment_label' => $paymentLabel,
@@ -450,6 +493,17 @@ class OrderMenuController extends Controller
             ], 422);
         }
 
+        /** @var Transaksi $transaksi */
+        $transaksi = $result['transaksi'];
+        /** @var Pembayaran $pembayaran */
+        $pembayaran = $result['pembayaran'];
+
+        $snap = null;
+        if (! $result['is_zero']) {
+            // Meminta Snap Token Midtrans di luar DB transaction
+            $snap = $this->midtransService->ensureSnapToken($pembayaran, $transaksi);
+        }
+
         $notes = [];
         if ($result['points_used'] > 0) {
             $notes[] = "tukar {$result['points_used']} poin";
@@ -461,6 +515,7 @@ class OrderMenuController extends Controller
 
         return response()->json([
             'ok' => true,
+            'requires_payment' => ! $result['is_zero'],
             'kode_transaksi' => $result['kode'],
             'total_bayar' => $result['total'],
             'payment_method' => $result['payment_method'],
@@ -469,7 +524,12 @@ class OrderMenuController extends Controller
             'points_discount' => $result['points_discount'],
             'points_earned' => $result['points_earned'],
             'available_points' => $result['available_points'],
-            'message' => "Pesanan {$result['kode']} dibayar via {$result['payment_label']} berhasil disimpan!{$pointNote}",
+            'pay_url' => route('customer.bookings.pay', $transaksi),
+            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'snap' => $snap,
+            'message' => $result['is_zero']
+                ? "Pesanan {$result['kode']} GRATIS (lunas 100% dengan poin, tanpa Midtrans) berhasil dikonfirmasi!{$pointNote}"
+                : "Pesanan {$result['kode']} berhasil dibuat. Silakan selesaikan pembayaran melalui Midtrans.{$pointNote}",
         ]);
     }
 }

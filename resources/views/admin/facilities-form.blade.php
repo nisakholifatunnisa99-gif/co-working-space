@@ -34,6 +34,7 @@
         <form
             action="{{ $isEdit ? route('admin.facilities.update', $fasilitas) : route('admin.facilities.store') }}"
             method="POST"
+            enctype="multipart/form-data"
             class="space-y-5"
         >
             @csrf
@@ -52,6 +53,25 @@
                     value="{{ old('nama_fasilitas', $fasilitas?->nama_fasilitas ?? '') }}"
                     placeholder="Contoh: Smart TV 55 Inch & HDMI"
                     class="w-full px-4 py-2.5 rounded-full border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22]"
+                >
+            </div>
+
+            <div>
+                <label for="logo_file" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                    Logo Fasilitas <span class="font-normal text-slate-500">(opsional — JPG, PNG, WEBP, atau SVG maks 2 MB)</span>
+                </label>
+                @if ($fasilitas && filled($fasilitas->logo) && \Illuminate\Support\Str::startsWith($fasilitas->logo, ['http://', 'https://', '/']))
+                    <div class="mb-2.5 flex items-center gap-3">
+                        <img src="{{ $fasilitas->logo }}" alt="{{ $fasilitas->nama_fasilitas }}" class="w-12 h-12 rounded-xl object-cover border border-[#C3E69A] bg-[#F4F6EE]">
+                        <span class="font-body text-[11px] text-slate-500">Logo saat ini terpasang. Upload file baru untuk mengganti.</span>
+                    </div>
+                @endif
+                <input
+                    id="logo_file"
+                    name="logo_file"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.svg,image/*"
+                    class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#F4F6EE] file:text-[#1B3800] hover:file:bg-[#D7F59E] cursor-pointer"
                 >
             </div>
 

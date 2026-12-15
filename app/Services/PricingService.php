@@ -183,12 +183,6 @@ class PricingService
                 ]);
             }
 
-            if ($poinDigunakan < (int) $aturanPoin->minimal_tukar_poin) {
-                throw ValidationException::withMessages([
-                    'poin_digunakan' => "Minimal penukaran adalah {$aturanPoin->minimal_tukar_poin} poin.",
-                ]);
-            }
-
             if ($pelanggan !== null) {
                 $availablePoints = $this->availablePointsFor($pelanggan);
                 if ($poinDigunakan > $availablePoints) {
@@ -198,18 +192,26 @@ class PricingService
                 }
             }
 
-            $maxDiscountAmount = (int) floor($grossSubtotal * ((int) $aturanPoin->maksimal_persen_potong) / 100);
-            $requestedDiscount = $poinDigunakan * (int) $aturanPoin->nilai_rupiah_per_poin;
+            $rupiahPerPoint = max(1, (int) $aturanPoin->nilai_rupiah_per_poin);
+            $maxPct = max(0, min(100, (int) $aturanPoin->maksimal_persen_potong));
+            if ($maxPct >= 100) {
+                $maxDiscountAmount = $grossSubtotal;
+                $maxAllowedPoints = $grossSubtotal > 0 ? (int) ceil($grossSubtotal / $rupiahPerPoint) : 0;
+            } else {
+                $maxDiscountAmount = (int) floor($grossSubtotal * $maxPct / 100);
+                $maxAllowedPoints = (int) floor($maxDiscountAmount / $rupiahPerPoint);
+            }
 
-            if ($requestedDiscount > $maxDiscountAmount) {
-                $maxAllowedPoints = (int) floor($maxDiscountAmount / max(1, (int) $aturanPoin->nilai_rupiah_per_poin));
+            if ($poinDigunakan > $maxAllowedPoints) {
                 throw ValidationException::withMessages([
-                    'poin_digunakan' => "Maksimal potongan poin adalah {$aturanPoin->maksimal_persen_potong}% dari subtotal (maks {$maxAllowedPoints} poin).",
+                    'poin_digunakan' => $maxPct >= 100
+                        ? "Maksimal penukaran poin untuk total transaksi ini adalah {$maxAllowedPoints} poin."
+                        : "Maksimal potongan poin adalah {$maxPct}% dari subtotal (maks {$maxAllowedPoints} poin).",
                 ]);
             }
 
             $appliedPoints = $poinDigunakan;
-            $nilaiDiskonPoin = $requestedDiscount;
+            $nilaiDiskonPoin = min($maxDiscountAmount, $poinDigunakan * $rupiahPerPoint);
         }
 
         // 6. Pajak (default 0% dari pengaturan_sistem)

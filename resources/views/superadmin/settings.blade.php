@@ -7,8 +7,7 @@
         'nilai_rupiah_per_poin'  => 100,
         'nominal_per_poin'       => 10000,
         'poin_diperoleh'         => 1,
-        'minimal_tukar_poin'     => 10,
-        'maksimal_persen_potong' => 30,
+        'maksimal_persen_potong' => 100,
         'aturan_versi'           => 1,
     ];
 
@@ -31,8 +30,7 @@
                 nilai_rupiah_per_poin: 100,
                 nominal_per_poin: 10000,
                 poin_diperoleh: 1,
-                minimal_tukar_poin: 10,
-                maksimal_persen_potong: 30,
+                maksimal_persen_potong: 100,
                 aturan_versi: 1
             },
             updateUrl: '',
@@ -73,7 +71,6 @@
                             nilai_rupiah_per_poin: Number(this.form.nilai_rupiah_per_poin) || 0,
                             nominal_per_poin: Number(this.form.nominal_per_poin) || 0,
                             poin_diperoleh: Number(this.form.poin_diperoleh) || 0,
-                            minimal_tukar_poin: Number(this.form.minimal_tukar_poin) || 0,
                             maksimal_persen_potong: Number(this.form.maksimal_persen_potong) || 0
                         })
                     });
@@ -234,24 +231,6 @@
                     <p class="mt-2 font-body text-xs text-slate-500">Jumlah poin yang diperoleh untuk setiap kelipatan nominal transaksi</p>
                 </div>
 
-                {{-- Minimal Tukar Poin --}}
-                <div>
-                    <label for="minimal_tukar_poin" class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
-                        Minimal Tukar Poin
-                    </label>
-                    <input
-                        id="minimal_tukar_poin"
-                        name="minimal_tukar_poin"
-                        x-model.number="form.minimal_tukar_poin"
-                        type="number"
-                        min="0"
-                        step="1"
-                        required
-                        class="w-full px-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                    >
-                    <p class="mt-2 font-body text-xs text-slate-500">Batas minimal saldo poin agar pelanggan dapat menukarkan poin</p>
-                </div>
-
                 {{-- Maksimal Potongan Poin (%) --}}
                 <div>
                     <label for="maksimal_persen_potong" class="block font-sans text-xs font-bold text-[#1B3800] mb-2">
@@ -268,7 +247,7 @@
                         required
                         class="w-full px-4 py-3 rounded-2xl bg-[#F4F6EE] border border-slate-200/80 font-mono text-sm font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                     >
-                    <p class="mt-2 font-body text-xs text-slate-500">Batas persentase maksimal diskon dari subtotal saat menukar poin</p>
+                    <p class="mt-2 font-body text-xs text-slate-500">Batas persentase maksimal diskon dari subtotal (hingga 100% / gratis tanpa pembayaran Midtrans)</p>
                 </div>
 
             </div>

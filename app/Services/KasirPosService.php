@@ -1138,12 +1138,6 @@ class KasirPosService
             ->lockForUpdate()
             ->firstOrFail();
 
-        if ($requestedPoints < (int) $aturan->minimal_tukar_poin) {
-            throw ValidationException::withMessages([
-                'poin_digunakan' => "Minimal penukaran adalah {$aturan->minimal_tukar_poin} poin.",
-            ]);
-        }
-
         $availablePoints = $this->pricingService->availablePointsFor($pelanggan);
         if ($requestedPoints > $availablePoints) {
             throw ValidationException::withMessages([
@@ -1152,17 +1146,24 @@ class KasirPosService
         }
 
         $rupiahPerPoint = max(1, (int) $aturan->nilai_rupiah_per_poin);
-        $maxDiscountAmount = (int) floor($grossSubtotal * ((int) $aturan->maksimal_persen_potong) / 100);
-        $requestedDiscount = $requestedPoints * $rupiahPerPoint;
-
-        if ($requestedDiscount > $maxDiscountAmount) {
+        $maxPct = max(0, min(100, (int) $aturan->maksimal_persen_potong));
+        if ($maxPct >= 100) {
+            $maxDiscountAmount = $grossSubtotal;
+            $maxAllowedPoints = $grossSubtotal > 0 ? (int) ceil($grossSubtotal / $rupiahPerPoint) : 0;
+        } else {
+            $maxDiscountAmount = (int) floor($grossSubtotal * $maxPct / 100);
             $maxAllowedPoints = (int) floor($maxDiscountAmount / $rupiahPerPoint);
+        }
+
+        if ($requestedPoints > $maxAllowedPoints) {
             throw ValidationException::withMessages([
-                'poin_digunakan' => "Maksimal potongan poin adalah {$aturan->maksimal_persen_potong}% dari subtotal (maks {$maxAllowedPoints} poin).",
+                'poin_digunakan' => $maxPct >= 100
+                    ? "Maksimal penukaran poin untuk transaksi ini adalah {$maxAllowedPoints} poin."
+                    : "Maksimal potongan poin adalah {$maxPct}% dari subtotal (maks {$maxAllowedPoints} poin).",
             ]);
         }
 
-        return [$requestedPoints, $requestedDiscount, $lockedPoin];
+        return [$requestedPoints, min($maxDiscountAmount, $requestedPoints * $rupiahPerPoint), $lockedPoin];
     }
 
     private function resolveRuanganForMenuOrder(string $serviceType, ?int $roomId): Ruangan
