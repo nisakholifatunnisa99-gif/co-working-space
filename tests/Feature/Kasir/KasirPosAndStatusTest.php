@@ -1,0 +1,725 @@
+<?php
+
+namespace Tests\Feature\Kasir;
+
+use App\Models\CheckInOut;
+use App\Models\DetailTransaksiKursi;
+use App\Models\DetailTransaksiMenu;
+use App\Models\KursiRuangan;
+use App\Models\LogAudit;
+use App\Models\Menu;
+use App\Models\MutasiPoin;
+use App\Models\PaketMenu;
+use App\Models\Pembayaran;
+use App\Models\Pengguna;
+use App\Models\Poin;
+use App\Models\RiwayatStatusTransaksi;
+use App\Models\Ruangan;
+use App\Models\Transaksi;
+use Carbon\Carbon;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class KasirPosAndStatusTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function kasir(): Pengguna
+    {
+        return Pengguna::query()->where('email', 'kasir@pangrangoweb.id')->firstOrFail();
+    }
+
+    private function pelanggan(): Pengguna
+    {
+        return Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+    }
+
+    public function test_non_kasir_roles_cannot_access_kasir_pos_and_status_endpoints(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $pelanggan = $this->pelanggan();
+        $admin = Pengguna::query()->where('email', 'admin@pangrangoweb.id')->firstOrFail();
+        $ruangan = Ruangan::query()->where('slug', 'shared-spot')->firstOrFail();
+
+        foreach ([$pelanggan, $admin] as $user) {
+            $this->actingAs($user)->get(route('kasir.menu'))->assertStatus(403);
+            $this->actingAs($user)->get(route('kasir.menu.checkout'))->assertStatus(403);
+            $this->actingAs($user)->postJson(route('kasir.menu.store'), [])->assertStatus(403);
+            $this->actingAs($user)->get(route('kasir.rooms'))->assertStatus(403);
+            $this->actingAs($user)->getJson(route('kasir.rooms.availability', $ruangan))->assertStatus(403);
+            $this->actingAs($user)->postJson(route('kasir.rooms.store'), [])->assertStatus(403);
+            $this->actingAs($user)->getJson(route('kasir.members.search'))->assertStatus(403);
+            $this->actingAs($user)->get(route('kasir.status'))->assertStatus(403);
+        }
+    }
+
+    public function test_kasir_menu_catalog_draft_checkout_page_and_walkin_cash_order(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+        $paket = PaketMenu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+
+        // 1. Buka katalog menu kasir
+        $this->actingAs($kasir)
+            ->get(route('kasir.menu'))
+            ->assertOk()
+            ->assertSee('Transaksi Menu')
+            ->assertSee('Lanjut ke Halaman Checkout');
+
+        // 2. Akses halaman checkout saat keranjang kosong -> redirect kembali ke katalog
+        $this->actingAs($kasir)
+            ->get(route('kasir.menu.checkout'))
+            ->assertRedirect(route('kasir.menu'));
+
+        // 3. Simpan draft keranjang ke session
+        $itemsPayload = [
+            ['id' => 'menu-'.$menu->id_menu, 'qty' => 2],
+            ['id' => 'paket-'.$paket->id_paket_menu, 'qty' => 1],
+        ];
+
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.checkout.draft'), ['items' => $itemsPayload])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'redirect_url' => route('kasir.menu.checkout'),
+                'items_count' => 2,
+            ]);
+
+        // 4. Halaman checkout tampil dengan item yang dipilih
+        $this->actingAs($kasir)
+            ->get(route('kasir.menu.checkout'))
+            ->assertOk()
+            ->assertSee('Checkout Pesanan Menu')
+            ->assertSee($menu->nama_menu)
+            ->assertSee($paket->nama_paket);
+
+        $menuPrice = ($menu->harga_promo && $menu->harga_promo > 0 && $menu->harga_promo < $menu->harga)
+            ? (int) $menu->harga_promo
+            : (int) $menu->harga;
+        $paketPrice = ($paket->harga_promo && $paket->harga_promo > 0 && $paket->harga_promo < $paket->harga)
+            ? (int) $paket->harga_promo
+            : (int) $paket->harga;
+        $expectedSubtotal = ($menuPrice * 2) + $paketPrice;
+
+        // 5. Uang tunai kurang -> 422
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => $itemsPayload,
+                'service_type' => 'cafe',
+                'nomor_meja' => 'M4',
+                'nama_tamu' => 'Budi Santoso',
+                'payment_method' => 'tunai',
+                'uang_diterima' => '1.000',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false]);
+
+        // 6. Checkout sukses dengan input nominal berformat titik (.)
+        $cashPaid = $expectedSubtotal + 15000;
+        $cashFormatted = number_format($cashPaid, 0, ',', '.');
+
+        $response = $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => $itemsPayload,
+                'service_type' => 'cafe',
+                'nomor_meja' => 'M4',
+                'nama_tamu' => 'Budi Santoso',
+                'no_hp_tamu' => '081299998888',
+                'payment_method' => 'tunai',
+                'uang_diterima' => $cashFormatted,
+                'catatan' => 'Less ice',
+            ])
+            ->assertStatus(201)
+            ->assertJson([
+                'ok' => true,
+                'total_bayar' => $expectedSubtotal,
+                'kembalian' => 15000,
+                'poin_didapatkan' => 0,
+            ]);
+
+        $trxId = (int) $response->json('id_transaksi');
+        $trx = Transaksi::query()->findOrFail($trxId);
+
+        $this->assertSame('walkin', $trx->sumber_transaksi);
+        $this->assertSame((int) $kasir->id_pengguna, (int) $trx->id_kasir_pencatat);
+        $this->assertSame(0, (int) $trx->subtotal_ruangan);
+        $this->assertSame($expectedSubtotal, (int) $trx->subtotal_menu);
+        $this->assertSame('terkonfirmasi', $trx->status_transaksi);
+        $this->assertSame('Budi Santoso', $trx->nama_tamu);
+        $this->assertSame('Area Cafe · Meja M4', $trx->snapshot_harga['lokasi_antar'] ?? null);
+
+        $this->assertSame(2, DetailTransaksiMenu::query()->where('id_transaksi', $trxId)->count());
+        $this->assertTrue(
+            Pembayaran::query()
+                ->where('id_transaksi', $trxId)
+                ->where('penyedia_pembayaran', 'offline')
+                ->where('metode_pembayaran', 'tunai')
+                ->where('status_pembayaran', 'lunas')
+                ->where('jumlah_dibayar', $expectedSubtotal)
+                ->exists()
+        );
+        $this->assertTrue(
+            RiwayatStatusTransaksi::query()->where('id_transaksi', $trxId)->where('status_sesudahnya', 'terkonfirmasi')->exists()
+        );
+        $this->assertTrue(
+            LogAudit::query()->where('aksi', 'kasir_create_menu_order')->where('id_target', $trxId)->exists()
+        );
+
+        // 7. Halaman struk transaksi dapat dibuka
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx))
+            ->assertOk()
+            ->assertSee($trx->kode_transaksi)
+            ->assertSee('Budi Santoso')
+            ->assertSee('Less ice')
+            ->assertSee('Kembalian');
+    }
+
+    public function test_kasir_menu_checkout_with_registered_member_redeems_and_earns_points(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $member = $this->pelanggan();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+
+        $poin = Poin::query()->firstOrCreate(
+            ['id_pengguna' => $member->id_pengguna],
+            ['total_poin' => 0, 'poin_hutang' => 0]
+        );
+        $poin->update(['total_poin' => 200]);
+
+        // Cari member via endpoint pencarian kasir
+        $this->actingAs($kasir)
+            ->getJson(route('kasir.members.search', ['q' => $member->email]))
+            ->assertOk()
+            ->assertJson(['ok' => true])
+            ->assertJsonFragment(['id' => (int) $member->id_pengguna, 'available_points' => 200]);
+
+        // Tamu walk-in tidak boleh tukar poin -> 422
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 2]],
+                'service_type' => 'takeaway',
+                'payment_method' => 'qris',
+                'poin_digunakan' => 20,
+            ])
+            ->assertStatus(422);
+
+        // Member menukar 20 poin (diskon Rp 2.000) dan membayar sisanya via QRIS
+        $menuPrice = ($menu->harga_promo && $menu->harga_promo > 0 && $menu->harga_promo < $menu->harga)
+            ? (int) $menu->harga_promo
+            : (int) $menu->harga;
+        $subtotal = $menuPrice * 2;
+        $expectedTotal = $subtotal - 2000;
+
+        $res = $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 2]],
+                'service_type' => 'takeaway',
+                'member_id' => $member->id_pengguna,
+                'poin_digunakan' => 20,
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201)
+            ->assertJson([
+                'ok' => true,
+                'total_bayar' => $expectedTotal,
+            ]);
+
+        $trxId = (int) $res->json('id_transaksi');
+        $earned = (int) $res->json('poin_didapatkan');
+
+        $this->assertGreaterThan(0, $earned);
+        $this->assertSame(200 - 20 + $earned, (int) $poin->fresh()->total_poin);
+        $this->assertTrue(MutasiPoin::query()->where('id_transaksi', $trxId)->where('jenis_mutasi', 'tukar')->where('perubahan_poin', -20)->exists());
+        $this->assertTrue(MutasiPoin::query()->where('id_transaksi', $trxId)->where('jenis_mutasi', 'dapat')->where('perubahan_poin', $earned)->exists());
+    }
+
+    public function test_kasir_menu_checkout_rejects_malformed_or_non_scalar_inputs(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => ['nested'], 'qty' => 'invalid']],
+                'service_type' => ['bad'],
+                'payment_method' => ['bad'],
+                'nama_tamu' => ['bad'],
+            ])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false]);
+    }
+
+    public function test_kasir_legacy_room_category_url_redirects_to_dedicated_rooms_page(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.menu', ['kategori' => 'sewa-ruang']))
+            ->assertRedirect(route('kasir.rooms'));
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.rooms'))
+            ->assertOk()
+            ->assertSee('Transaksi Ruangan')
+            ->assertSee('Shared Spot')
+            ->assertSee('Private Space');
+    }
+
+    public function test_kasir_can_book_private_room_with_tiered_pricing_addons_and_cash_payment(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+        $addonMenu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+        $tomorrowYmd = Carbon::now('Asia/Jakarta')->addDay()->toDateString();
+
+        // Cek endpoint availability + server quote (4 jam -> sesi_4_jam)
+        $availRes = $this->actingAs($kasir)
+            ->getJson(route('kasir.rooms.availability', [
+                'ruangan' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 10,
+                'duration' => 4,
+                'participants' => 4,
+            ]))
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'quote' => [
+                    'paket_tarif' => 'sesi_4_jam',
+                ],
+            ]);
+
+        $roomSubtotal = (int) $availRes->json('quote.subtotal_ruangan');
+        $addonPrice = ($addonMenu->harga_promo && $addonMenu->harga_promo > 0 && $addonMenu->harga_promo < $addonMenu->harga)
+            ? (int) $addonMenu->harga_promo
+            : (int) $addonMenu->harga;
+        $expectedTotal = $roomSubtotal + ($addonPrice * 2);
+
+        $storeRes = $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 10,
+                'duration' => 4,
+                'participants' => 4,
+                'addons' => [
+                    ['id_menu' => $addonMenu->id_menu, 'qty' => 2],
+                ],
+                'nama_tamu' => 'Tim Startup Bogor',
+                'no_hp_tamu' => '081355556666',
+                'payment_method' => 'tunai',
+                'uang_diterima' => number_format($expectedTotal + 20000, 0, ',', '.'),
+                'catatan' => 'Butuh proyektor',
+            ])
+            ->assertStatus(201)
+            ->assertJson([
+                'ok' => true,
+                'status_transaksi' => 'terkonfirmasi',
+                'total_bayar' => $expectedTotal,
+                'kembalian' => 20000,
+            ]);
+
+        $trxId = (int) $storeRes->json('id_transaksi');
+        $trx = Transaksi::query()->findOrFail($trxId);
+
+        $this->assertSame('walkin', $trx->sumber_transaksi);
+        $this->assertSame($roomSubtotal, (int) $trx->subtotal_ruangan);
+        $this->assertSame($addonPrice * 2, (int) $trx->subtotal_menu);
+        $this->assertSame(4, (int) $trx->jumlah_orang);
+        $this->assertTrue(LogAudit::query()->where('aksi', 'kasir_create_room_order')->where('id_target', $trxId)->exists());
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx))
+            ->assertOk()
+            ->assertSee('Private Space')
+            ->assertSee('Tim Startup Bogor')
+            ->assertSee('Butuh proyektor');
+    }
+
+    public function test_kasir_can_book_shared_room_with_specific_seats_and_direct_checkin(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $shared = Ruangan::query()->where('slug', 'shared-spot')->firstOrFail();
+
+        $seats = KursiRuangan::query()
+            ->where('id_ruangan', $shared->id_ruangan)
+            ->where('status_aktif', true)
+            ->orderBy('kode_kursi')
+            ->take(2)
+            ->get();
+
+        // Freeze waktu pagi hari jam 09:20 WIB agar slot jam 09:00 hari ini valid untuk walk-in + direct check-in
+        Carbon::setTestNow(Carbon::create(2026, 12, 16, 9, 20, 0, 'Asia/Jakarta'));
+
+        try {
+            $todayYmd = Carbon::now('Asia/Jakarta')->toDateString();
+
+            $res = $this->actingAs($kasir)
+                ->postJson(route('kasir.rooms.store'), [
+                    'ruangan_id' => $shared->id_ruangan,
+                    'date' => $todayYmd,
+                    'start_hour' => 9,
+                    'duration' => 2,
+                    'participants' => 2,
+                    'seat_ids' => $seats->pluck('id_kursi')->all(),
+                    'nama_tamu' => 'Raka Pratama',
+                    'payment_method' => 'qris',
+                    'direct_checkin' => true,
+                ])
+                ->assertStatus(201)
+                ->assertJson([
+                    'ok' => true,
+                    'status_transaksi' => 'checkin',
+                ]);
+
+            $trxId = (int) $res->json('id_transaksi');
+            $this->assertSame(2, DetailTransaksiKursi::query()->where('id_transaksi', $trxId)->count());
+            $this->assertTrue(
+                CheckInOut::query()
+                    ->where('id_transaksi', $trxId)
+                    ->where('id_kasir_check_in', $kasir->id_pengguna)
+                    ->whereNotNull('waktu_check_in')
+                    ->whereNull('waktu_check_out')
+                    ->exists()
+            );
+
+            $this->actingAs($kasir)
+                ->get(route('kasir.receipt', $trxId))
+                ->assertOk()
+                ->assertSee($seats[0]->kode_kursi)
+                ->assertSee($seats[1]->kode_kursi);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_kasir_room_booking_prevents_double_booking_for_private_and_shared_seats(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+        $shared = Ruangan::query()->where('slug', 'shared-spot')->firstOrFail();
+        $seats = KursiRuangan::query()
+            ->where('id_ruangan', $shared->id_ruangan)
+            ->where('status_aktif', true)
+            ->orderBy('kode_kursi')
+            ->take(2)
+            ->get();
+
+        $tomorrowYmd = Carbon::now('Asia/Jakarta')->addDay()->toDateString();
+
+        // Private room booking 10:00-12:00 berhasil
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 10,
+                'duration' => 2,
+                'participants' => 2,
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+
+        // Private room bentrok 11:00-13:00 -> 409 Conflict
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 11,
+                'duration' => 2,
+                'participants' => 2,
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(409)
+            ->assertJson(['ok' => false]);
+
+        // Shared kursi pertama 13:00-15:00 berhasil
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $shared->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 13,
+                'duration' => 2,
+                'participants' => 1,
+                'seat_ids' => [$seats[0]->id_kursi],
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+
+        // Shared kursi sama bentrok 14:00-16:00 -> 409 Conflict
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $shared->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 14,
+                'duration' => 2,
+                'participants' => 1,
+                'seat_ids' => [$seats[0]->id_kursi],
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(409);
+
+        // Shared kursi BERBEDA di jam sama -> 201 berhasil!
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $shared->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 14,
+                'duration' => 2,
+                'participants' => 1,
+                'seat_ids' => [$seats[1]->id_kursi],
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+    }
+
+    public function test_kasir_menu_only_order_does_not_block_room_availability(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+
+        Carbon::setTestNow(Carbon::create(2026, 12, 16, 10, 15, 0, 'Asia/Jakarta'));
+
+        try {
+            // Pesan menu diantar ke Private Space (menu-only, subtotal_ruangan = 0)
+            $this->actingAs($kasir)
+                ->postJson(route('kasir.menu.store'), [
+                    'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+                    'service_type' => 'cowork',
+                    'room_id' => $private->id_ruangan,
+                    'payment_method' => 'qris',
+                ])
+                ->assertStatus(201);
+
+            // Private Space jam 10:00 tetap bisa di-booking!
+            $this->actingAs($kasir)
+                ->postJson(route('kasir.rooms.store'), [
+                    'ruangan_id' => $private->id_ruangan,
+                    'date' => Carbon::now('Asia/Jakarta')->toDateString(),
+                    'start_hour' => 10,
+                    'duration' => 1,
+                    'participants' => 2,
+                    'payment_method' => 'qris',
+                ])
+                ->assertStatus(201);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_kasir_can_update_menu_order_serving_status_and_revert(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+
+        $orderRes = $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+                'service_type' => 'cafe',
+                'nomor_meja' => 'M2',
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+
+        $trx = Transaksi::query()->findOrFail((int) $orderRes->json('id_transaksi'));
+
+        // Tandai Telah Disajikan
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'disajikan'])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'status' => 'Telah Disajikan',
+                'status_transaksi' => 'selesai',
+            ]);
+
+        $this->assertSame('selesai', $trx->fresh()->status_transaksi);
+        $this->assertSame(
+            'disajikan',
+            DetailTransaksiMenu::query()->where('id_transaksi', $trx->id_transaksi)->value('status_penyajian')
+        );
+        $this->assertTrue(
+            LogAudit::query()->where('aksi', 'kasir_update_menu_status')->where('id_target', $trx->id_transaksi)->exists()
+        );
+
+        // Kembalikan ke Sedang Disiapkan
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'diproses'])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'status' => 'Sedang Disiapkan',
+                'status_transaksi' => 'terkonfirmasi',
+            ]);
+
+        $this->assertSame('terkonfirmasi', $trx->fresh()->status_transaksi);
+        $this->assertSame(
+            'diproses',
+            DetailTransaksiMenu::query()->where('id_transaksi', $trx->id_transaksi)->value('status_penyajian')
+        );
+    }
+
+    public function test_kasir_room_status_transitions_checkin_checkout_and_no_show_with_guardrails(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+        $tomorrowYmd = Carbon::now('Asia/Jakarta')->addDay()->toDateString();
+
+        // Booking 1: uji Check-in -> Check-out + guardrail
+        $res1 = $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 9,
+                'duration' => 2,
+                'participants' => 2,
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+        $trx1 = Transaksi::query()->findOrFail((int) $res1->json('id_transaksi'));
+
+        // Tidak boleh Check-out sebelum Check-in -> 422
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx1), ['action' => 'checkout'])
+            ->assertStatus(422);
+
+        // Check-in berhasil
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx1), ['action' => 'checkin'])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'status' => 'Check-in',
+                'status_transaksi' => 'checkin',
+            ]);
+
+        $this->assertSame('checkin', $trx1->fresh()->status_transaksi);
+        $this->assertTrue(
+            CheckInOut::query()
+                ->where('id_transaksi', $trx1->id_transaksi)
+                ->where('id_kasir_check_in', $kasir->id_pengguna)
+                ->whereNotNull('waktu_check_in')
+                ->exists()
+        );
+
+        // Tidak boleh No Show setelah Check-in -> 422
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx1), ['action' => 'no_show'])
+            ->assertStatus(422);
+
+        // Check-out berhasil
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx1), ['action' => 'checkout'])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'status' => 'Check-out',
+                'status_transaksi' => 'selesai',
+            ]);
+
+        $this->assertSame('selesai', $trx1->fresh()->status_transaksi);
+        $this->assertTrue(
+            CheckInOut::query()
+                ->where('id_transaksi', $trx1->id_transaksi)
+                ->where('id_kasir_check_out', $kasir->id_pengguna)
+                ->whereNotNull('waktu_check_out')
+                ->exists()
+        );
+
+        // Booking 2: uji No Show + guardrail
+        $res2 = $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 13,
+                'duration' => 1,
+                'participants' => 2,
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201);
+        $trx2 = Transaksi::query()->findOrFail((int) $res2->json('id_transaksi'));
+
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx2), ['action' => 'no_show'])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'status' => 'No Show',
+                'status_transaksi' => 'no_show',
+            ]);
+
+        // Setelah No Show tidak boleh Check-in atau Check-out -> 422
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx2), ['action' => 'checkin'])
+            ->assertStatus(422);
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx2), ['action' => 'checkout'])
+            ->assertStatus(422);
+
+        $this->assertSame(
+            3,
+            LogAudit::query()->where('aksi', 'kasir_update_room_status')->count()
+        );
+    }
+
+    public function test_kasir_status_and_transactions_pages_reflect_real_checkin_and_receipt_links(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+        $tomorrowYmd = Carbon::now('Asia/Jakarta')->addDay()->toDateString();
+
+        $res = $this->actingAs($kasir)
+            ->postJson(route('kasir.rooms.store'), [
+                'ruangan_id' => $private->id_ruangan,
+                'date' => $tomorrowYmd,
+                'start_hour' => 15,
+                'duration' => 1,
+                'participants' => 3,
+                'nama_tamu' => 'Andi Wijaya',
+                'payment_method' => 'kartu_bank',
+            ])
+            ->assertStatus(201);
+
+        $trx = Transaksi::query()->findOrFail((int) $res->json('id_transaksi'));
+
+        $this->actingAs($kasir)
+            ->patchJson(route('kasir.status.room.update', $trx), ['action' => 'checkin'])
+            ->assertOk();
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.status', ['tab' => 'ruangan']))
+            ->assertOk()
+            ->assertSee($trx->kode_transaksi)
+            ->assertSee('Andi Wijaya')
+            ->assertSee('Check-in');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions'))
+            ->assertOk()
+            ->assertSee($trx->kode_transaksi)
+            ->assertSee('Andi Wijaya')
+            ->assertViewHas('transactions', function (array $rows) use ($trx): bool {
+                foreach ($rows as $row) {
+                    if (($row['code'] ?? null) === $trx->kode_transaksi) {
+                        return ($row['receipt_url'] ?? null) === route('kasir.receipt', $trx)
+                            && ($row['status'] ?? null) === 'Check-in';
+                    }
+                }
+
+                return false;
+            });
+    }
+}

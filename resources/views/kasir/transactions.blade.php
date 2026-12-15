@@ -30,7 +30,7 @@
                 }
             },
             formatRupiah(n) {
-                return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             statusClass(status) {
                 if (status === 'Disiapkan' || status === 'Menunggu Bayar') {
@@ -118,7 +118,8 @@
                         <th class="py-3.5 px-4">Detail Pesanan</th>
                         <th class="py-3.5 px-4">Metode</th>
                         <th class="py-3.5 px-4">Total</th>
-                        <th class="py-3.5 px-5">Status</th>
+                        <th class="py-3.5 px-4">Status</th>
+                        <th class="py-3.5 px-5 text-right">Struk</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 font-body text-xs">
@@ -135,18 +136,27 @@
                             <td class="py-4 px-4 text-[#1B3800] max-w-xs" x-text="row.items"></td>
                             <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="row.method"></td>
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(row.total)"></td>
-                            <td class="py-4 px-5">
+                            <td class="py-4 px-4">
                                 <span
                                     :class="statusClass(row.status)"
                                     class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                                     x-text="row.status"
                                 ></span>
                             </td>
+                            <td class="py-4 px-5 text-right">
+                                <a
+                                    :href="row.receipt_url"
+                                    class="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold whitespace-nowrap transition-colors"
+                                >
+                                    <iconify-icon icon="lucide:receipt" width="12" height="12" class="block"></iconify-icon>
+                                    <span>Struk</span>
+                                </a>
+                            </td>
                         </tr>
                     </template>
 
                     <tr x-cloak x-show="paginated.length === 0">
-                        <td colspan="6" class="py-10 px-5 text-center text-slate-400">
+                        <td colspan="7" class="py-10 px-5 text-center text-slate-400">
                             Belum ada transaksi yang cocok dengan pencarian Anda.
                         </td>
                     </tr>

@@ -44,7 +44,7 @@ class DashboardController extends Controller
 
         $preparingMenus = (int) DetailTransaksiMenu::query()
             ->whereIn('status_penyajian', ['menunggu', 'diproses'])
-            ->whereHas('transaksi', fn ($q) => $q->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'no_show']))
+            ->whereHas('transaksi', fn ($q) => $q->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'no_show', 'menunggu_pembayaran']))
             ->distinct('id_transaksi')
             ->count('id_transaksi');
 
@@ -58,17 +58,17 @@ class DashboardController extends Controller
 
         return view('kasir.dashboard', [
             'kasir' => (object) [
-                'name'        => $user?->nama ?? 'Kasir',
-                'shift'       => $shiftBanner,
+                'name' => $user?->nama ?? 'Kasir',
+                'shift' => $shiftBanner,
                 'shift_label' => $shiftLabel,
-                'date'        => $now->translatedFormat('l, j F Y'),
+                'date' => $now->translatedFormat('l, j F Y'),
             ],
             'pendingStatusBadge' => $preparingMenus + $waitingCheckin,
-            'summary'            => [
+            'summary' => [
                 'transactions_count' => $transactionsCount,
-                'shift_revenue'      => $shiftRevenue,
-                'preparing_menus'    => $preparingMenus,
-                'waiting_checkin'    => $waitingCheckin,
+                'shift_revenue' => $shiftRevenue,
+                'preparing_menus' => $preparingMenus,
+                'waiting_checkin' => $waitingCheckin,
             ],
         ]);
     }

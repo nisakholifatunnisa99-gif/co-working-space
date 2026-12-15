@@ -166,9 +166,24 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
 // ================= ROUTE DASHBOARD KASIR =================
 Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account', 'role:kasir'])->group(function () {
     Route::get('/', [KasirDashboardController::class, 'index'])->name('dashboard');
+
     Route::get('/transaksi-menu', [KasirController::class, 'menu'])->name('menu');
+    Route::post('/transaksi-menu/checkout/draft', [KasirController::class, 'saveMenuCheckoutDraft'])->name('menu.checkout.draft');
+    Route::get('/transaksi-menu/checkout', [KasirController::class, 'menuCheckout'])->name('menu.checkout');
+    Route::post('/transaksi-menu/checkout', [KasirController::class, 'storeMenuOrder'])->name('menu.store');
+
+    Route::get('/transaksi-ruangan', [KasirController::class, 'rooms'])->name('rooms');
+    Route::get('/transaksi-ruangan/{ruangan}/availability', [KasirController::class, 'roomAvailability'])->name('rooms.availability');
+    Route::post('/transaksi-ruangan', [KasirController::class, 'storeRoomOrder'])->name('rooms.store');
+
+    Route::get('/pelanggan/search', [KasirController::class, 'searchMembers'])->name('members.search');
+    Route::get('/struk/{transaksi}', [KasirController::class, 'receipt'])->name('receipt');
+
     Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->name('transactions');
+
     Route::get('/perubahan-status', [KasirController::class, 'status'])->name('status');
+    Route::patch('/perubahan-status/menu/{transaksi}', [KasirController::class, 'updateMenuStatus'])->name('status.menu.update');
+    Route::patch('/perubahan-status/ruangan/{transaksi}', [KasirController::class, 'updateRoomStatus'])->name('status.room.update');
 });
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
