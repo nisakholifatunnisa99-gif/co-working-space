@@ -151,7 +151,6 @@ class KasirController extends Controller
 
         $cafeTables = collect(range(1, 10))->map(fn (int $n): string => 'M'.$n)->all();
         $aturanPoin = $this->customerContext->activeAturanPoin();
-        $initialMembers = $this->posService->searchMembers('');
 
         return view('kasir.menu-checkout', [
             'kasir' => $this->kasirMeta($now),
@@ -162,7 +161,7 @@ class KasirController extends Controller
             'persenPajak' => $this->persenPajak(),
             'cafeTables' => $cafeTables,
             'coworkRooms' => $coworkRooms,
-            'initialMembers' => $initialMembers,
+            'initialMembers' => [],
             'pointConfig' => [
                 'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
                 'min_redeem' => (int) $aturanPoin->minimal_tukar_poin,
@@ -236,7 +235,8 @@ class KasirController extends Controller
         try {
             /** @var Pengguna $kasir */
             $kasir = $request->user();
-            $transaksi = $this->posService->createMenuOrder($kasir, $payload);
+            $idempotencyKey = $this->extractIdempotencyKey($request);
+            $transaksi = $this->posService->createMenuOrder($kasir, $payload, $idempotencyKey);
         } catch (ValidationException $e) {
             if ($request->expectsJson()) {
                 return response()->json([
@@ -402,7 +402,7 @@ class KasirController extends Controller
             'initialAvailability' => $initialAvailability,
             'addonMenus' => $addonMenus,
             'fnbPackages' => $fnbPackages,
-            'initialMembers' => $this->posService->searchMembers(''),
+            'initialMembers' => [],
             'persenPajak' => $this->persenPajak(),
             'todayYmd' => $todayYmd,
             'pointConfig' => [
@@ -563,7 +563,8 @@ class KasirController extends Controller
         try {
             /** @var Pengguna $kasir */
             $kasir = $request->user();
-            $transaksi = $this->posService->createRoomOrder($kasir, $payload);
+            $idempotencyKey = $this->extractIdempotencyKey($request);
+            $transaksi = $this->posService->createRoomOrder($kasir, $payload, $idempotencyKey);
         } catch (ConflictHttpException $e) {
             if ($request->expectsJson()) {
                 return response()->json([
@@ -654,12 +655,28 @@ class KasirController extends Controller
 
     public function searchMembers(Request $request): JsonResponse
     {
-        $query = is_string($request->query('q')) ? (string) $request->query('q') : '';
+        $query = is_string($request->query('q')) ? trim((string) $request->query('q')) : '';
 
         return response()->json([
             'ok' => true,
+            'min_chars' => 2,
             'members' => $this->posService->searchMembers($query),
         ]);
+    }
+
+    private function extractIdempotencyKey(Request $request): ?string
+    {
+        $header = $request->header('Idempotency-Key');
+        if (is_string($header) && trim($header) !== '') {
+            return trim($header);
+        }
+
+        $bodyKey = $request->input('idempotency_key');
+        if (is_string($bodyKey) && trim($bodyKey) !== '') {
+            return trim($bodyKey);
+        }
+
+        return null;
     }
 
     public function transactions(): View

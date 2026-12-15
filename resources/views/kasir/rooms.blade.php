@@ -71,10 +71,18 @@
 
             quote: null,
             quoteError: '',
+            idempotencyKey: '',
             submitting: false,
             errorMessage: '',
 
+            generateIdempotencyKey() {
+                if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                    return 'room-' + window.crypto.randomUUID();
+                }
+                return 'room-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+            },
             init() {
+                this.idempotencyKey = this.generateIdempotencyKey();
                 const el = document.getElementById('kasir-rooms-pos-data');
                 if (!el) return;
                 const data = JSON.parse(el.textContent || '{}');
@@ -322,16 +330,20 @@
             selectMember(member) {
                 this.selectedMember = member;
                 this.namaTamu = member.nama;
-                this.noHpTamu = member.no_hp || '';
-                this.emailTamu = member.email || '';
+                this.noHpTamu = '';
+                this.emailTamu = '';
                 this.usePoints = false;
                 this.redeemPointsText = '';
                 this.refreshAvailability();
             },
             async searchMembers() {
+                if (this.memberQuery.trim().length < 2) {
+                    this.members = [];
+                    return;
+                }
                 this.searchingMember = true;
                 try {
-                    const res = await fetch(`${this.memberSearchUrl}?q=${encodeURIComponent(this.memberQuery)}`, {
+                    const res = await fetch(`${this.memberSearchUrl}?q=${encodeURIComponent(this.memberQuery.trim())}`, {
                         headers: { 'Accept': 'application/json' },
                     });
                     const data = await res.json();
@@ -370,12 +382,16 @@
                 this.submitting = true;
                 try {
                     const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                    if (!this.idempotencyKey) {
+                        this.idempotencyKey = this.generateIdempotencyKey();
+                    }
                     const response = await fetch(this.storeUrl, {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': token,
+                            'Idempotency-Key': this.idempotencyKey,
                         },
                         body: JSON.stringify({
                             ruangan_id: this.selectedRoom.id,
@@ -735,11 +751,17 @@
                                     >
                                         <div class="min-w-0">
                                             <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.nama"></p>
-                                            <p class="font-body text-[11px] text-slate-500 truncate" x-text="`${m.email}${m.no_hp ? ' · ' + m.no_hp : ''}`"></p>
+                                            <p class="font-body text-[11px] text-slate-500 truncate" x-text="`${m.email_masked}${m.no_hp_masked ? ' · ' + m.no_hp_masked : ''}`"></p>
                                         </div>
                                         <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold shrink-0" x-text="`${m.available_points} Poin`"></span>
                                     </button>
                                 </template>
+                                <p x-show="memberQuery.trim().length < 2 && !selectedMember" class="text-xs text-slate-400 py-2 text-center">
+                                    Ketik minimal 2 karakter nama, email, atau no. HP untuk mencari member.
+                                </p>
+                                <p x-show="memberQuery.trim().length >= 2 && members.length === 0 && !searchingMember" class="text-xs text-slate-400 py-2 text-center">
+                                    Member tidak ditemukan.
+                                </p>
                             </div>
 
                             <div x-show="selectedMember" class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-3.5 space-y-2.5">

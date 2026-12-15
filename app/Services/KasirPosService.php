@@ -59,41 +59,75 @@ class KasirPosService
 
     /**
      * Mencari member pelanggan aktif untuk integrasi poin di Kasir POS.
+     * Memerlukan minimal 2 karakter, meng-escape wildcard LIKE, dan menyamarkan PII (email & no. HP).
      *
-     * @return array<int, array{id:int, nama:string, email:string, no_hp:string, available_points:int}>
+     * @return array<int, array{id:int, nama:string, email_masked:string, no_hp_masked:string, available_points:int}>
      */
     public function searchMembers(string $query): array
     {
         $trimmed = trim($query);
+        if (mb_strlen($trimmed) < 2) {
+            return [];
+        }
 
-        $builder = Pengguna::query()
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], Str::lower($trimmed));
+        $pattern = '%'.$escaped.'%';
+
+        return Pengguna::query()
             ->where('peran', Pengguna::PERAN_PELANGGAN)
             ->where('status_aktif', true)
             ->where('status_persetujuan', Pengguna::PERSETUJUAN_DISETUJUI)
-            ->whereRaw('LOWER(email) <> ?', [strtolower(Pengguna::WALKIN_EMAIL)]);
-
-        if ($trimmed !== '') {
-            $pattern = '%'.Str::lower($trimmed).'%';
-            $builder->where(function ($q) use ($pattern): void {
-                $q->whereRaw('LOWER(nama) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
-                    ->orWhereRaw("LOWER(COALESCE(no_hp, '')) LIKE ?", [$pattern]);
-            });
-        }
-
-        return $builder
+            ->whereRaw('LOWER(email) <> ?', [strtolower(Pengguna::WALKIN_EMAIL)])
+            ->where(function ($q) use ($pattern): void {
+                $q->whereRaw("LOWER(nama) LIKE ? ESCAPE '\\'", [$pattern])
+                    ->orWhereRaw("LOWER(email) LIKE ? ESCAPE '\\'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(no_hp, '')) LIKE ? ESCAPE '\\'", [$pattern]);
+            })
             ->orderBy('nama')
-            ->limit(15)
+            ->limit(10)
             ->get()
             ->map(fn (Pengguna $member): array => [
                 'id' => (int) $member->id_pengguna,
                 'nama' => (string) $member->nama,
-                'email' => (string) $member->email,
-                'no_hp' => (string) ($member->no_hp ?? ''),
+                'email_masked' => self::maskEmail((string) $member->email),
+                'no_hp_masked' => self::maskPhone($member->no_hp),
                 'available_points' => $this->pricingService->availablePointsFor($member),
             ])
             ->values()
             ->all();
+    }
+
+    public static function maskEmail(string $email): string
+    {
+        $trimmed = trim($email);
+        if ($trimmed === '' || ! str_contains($trimmed, '@')) {
+            return '***';
+        }
+
+        [$local, $domain] = explode('@', $trimmed, 2);
+        $len = mb_strlen($local);
+        if ($len <= 2) {
+            $maskedLocal = mb_substr($local, 0, 1).'***';
+        } else {
+            $maskedLocal = mb_substr($local, 0, 2).str_repeat('*', min(5, $len - 2));
+        }
+
+        return $maskedLocal.'@'.$domain;
+    }
+
+    public static function maskPhone(?string $phone): string
+    {
+        $digits = preg_replace('/\s+/', '', trim((string) $phone)) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+
+        $len = mb_strlen($digits);
+        if ($len <= 4) {
+            return str_repeat('*', $len);
+        }
+
+        return mb_substr($digits, 0, 4).str_repeat('*', max(3, $len - 6)).mb_substr($digits, -2);
     }
 
     /**
@@ -216,12 +250,21 @@ class KasirPosService
     }
 
     /**
-     * Membuat transaksi pemesanan menu di Kasir POS secara atomik.
+     * Membuat transaksi pemesanan menu di Kasir POS secara atomik (mendukung Idempotency-Key).
      *
      * @param  array<string, mixed>  $data
      */
-    public function createMenuOrder(Pengguna $kasir, array $data): Transaksi
+    public function createMenuOrder(Pengguna $kasir, array $data, ?string $idempotencyKey = null): Transaksi
     {
+        $resolvedIdempotencyKey = $this->resolveIdempotencyKey('ksr-menu', $kasir, $idempotencyKey);
+
+        if ($resolvedIdempotencyKey !== null) {
+            $existing = $this->findExistingIdempotentTransaction($resolvedIdempotencyKey, $kasir);
+            if ($existing !== null) {
+                return $existing->load(['pelanggan', 'kasirPencatat', 'ruangan', 'detailMenu', 'pembayaran']);
+            }
+        }
+
         $cart = $this->resolveMenuCartItems($data['items'] ?? []);
 
         if (empty($cart['items'])) {
@@ -258,8 +301,22 @@ class KasirPosService
             $requestedPoints,
             $paymentMethod,
             $cashReceived,
-            $notes
+            $notes,
+            $resolvedIdempotencyKey
         ): Transaksi {
+            // Lock baris kasir agar request retry bersamaan dengan Idempotency-Key sama tidak pernah menggandakan transaksi
+            if ($resolvedIdempotencyKey !== null) {
+                Pengguna::query()
+                    ->where('id_pengguna', $kasir->id_pengguna)
+                    ->lockForUpdate()
+                    ->first();
+
+                $existing = $this->findExistingIdempotentTransaction($resolvedIdempotencyKey, $kasir);
+                if ($existing !== null) {
+                    return $existing->load(['pelanggan', 'kasirPencatat', 'ruangan', 'detailMenu', 'pembayaran']);
+                }
+            }
+
             $now = now(AvailabilityService::OPERATIONAL_TZ);
             [$pelanggan, $isRegisteredMember] = $this->resolveCustomerForPos($memberId);
             $aturan = $this->customerContext->activeAturanPoin();
@@ -386,7 +443,7 @@ class KasirPosService
                 'status_pembayaran' => 'lunas',
                 'waktu_bayar' => $now,
                 'batas_waktu_bayar' => null,
-                'kunci_idempoten' => 'ksr-menu-'.$kodeTransaksi.'-'.Str::random(8),
+                'kunci_idempoten' => $resolvedIdempotencyKey ?? ('ksr-menu-'.$kodeTransaksi.'-'.Str::random(8)),
                 'id_pencatat' => $kasir->id_pengguna,
             ]);
 
@@ -440,12 +497,29 @@ class KasirPosService
     }
 
     /**
-     * Membuat transaksi pemesanan ruangan walk-in di Kasir POS secara atomik.
+     * Membuat transaksi pemesanan ruangan walk-in di Kasir POS secara atomik (mendukung Idempotency-Key).
      *
      * @param  array<string, mixed>  $data
      */
-    public function createRoomOrder(Pengguna $kasir, array $data): Transaksi
+    public function createRoomOrder(Pengguna $kasir, array $data, ?string $idempotencyKey = null): Transaksi
     {
+        $resolvedIdempotencyKey = $this->resolveIdempotencyKey('ksr-room', $kasir, $idempotencyKey);
+
+        if ($resolvedIdempotencyKey !== null) {
+            $existing = $this->findExistingIdempotentTransaction($resolvedIdempotencyKey, $kasir);
+            if ($existing !== null) {
+                return $existing->load([
+                    'pelanggan',
+                    'kasirPencatat',
+                    'ruangan',
+                    'detailKursi.kursi',
+                    'detailMenu',
+                    'pembayaran',
+                    'checkInOut',
+                ]);
+            }
+        }
+
         $ruanganId = (int) ($data['ruangan_id'] ?? 0);
         $dateYmd = is_string($data['date'] ?? null) ? trim($data['date']) : '';
         $startHour = (int) ($data['start_hour'] ?? -1);
@@ -500,8 +574,29 @@ class KasirPosService
             $paymentMethod,
             $cashReceived,
             $directCheckin,
-            $notes
+            $notes,
+            $resolvedIdempotencyKey
         ): Transaksi {
+            if ($resolvedIdempotencyKey !== null) {
+                Pengguna::query()
+                    ->where('id_pengguna', $kasir->id_pengguna)
+                    ->lockForUpdate()
+                    ->first();
+
+                $existing = $this->findExistingIdempotentTransaction($resolvedIdempotencyKey, $kasir);
+                if ($existing !== null) {
+                    return $existing->load([
+                        'pelanggan',
+                        'kasirPencatat',
+                        'ruangan',
+                        'detailKursi.kursi',
+                        'detailMenu',
+                        'pembayaran',
+                        'checkInOut',
+                    ]);
+                }
+            }
+
             $now = now(AvailabilityService::OPERATIONAL_TZ);
 
             /** @var Ruangan|null $lockedRuangan */
@@ -663,7 +758,7 @@ class KasirPosService
                 'status_pembayaran' => 'lunas',
                 'waktu_bayar' => $now,
                 'batas_waktu_bayar' => null,
-                'kunci_idempoten' => 'ksr-room-'.$kodeTransaksi.'-'.Str::random(8),
+                'kunci_idempoten' => $resolvedIdempotencyKey ?? ('ksr-room-'.$kodeTransaksi.'-'.Str::random(8)),
                 'id_pencatat' => $kasir->id_pengguna,
             ]);
 
@@ -1123,6 +1218,43 @@ class KasirPosService
         }
 
         return $mapped;
+    }
+
+    private function resolveIdempotencyKey(string $prefix, Pengguna $kasir, ?string $rawKey): ?string
+    {
+        if (! is_string($rawKey)) {
+            return null;
+        }
+
+        $trimmed = trim($rawKey);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $safeKey = preg_replace('/[^A-Za-z0-9._:-]/', '', $trimmed) ?? '';
+        if ($safeKey === '') {
+            return null;
+        }
+
+        return Str::limit($prefix.'-'.$kasir->id_pengguna.'-'.$safeKey, 100, '');
+    }
+
+    private function findExistingIdempotentTransaction(string $kunciIdempoten, Pengguna $kasir): ?Transaksi
+    {
+        $existingPayment = Pembayaran::query()
+            ->where('kunci_idempoten', $kunciIdempoten)
+            ->with('transaksi')
+            ->first();
+
+        if (
+            $existingPayment !== null
+            && $existingPayment->transaksi !== null
+            && (int) $existingPayment->id_pencatat === (int) $kasir->id_pengguna
+        ) {
+            return $existingPayment->transaksi;
+        }
+
+        return null;
     }
 
     private function generateUniqueKodeTransaksi(string $prefix): string
