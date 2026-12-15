@@ -207,7 +207,7 @@
                                         x-transition
                                         class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
                                     >
-                                        <template x-for="slot in timeSlots" :key="slot.value">
+                                        <template x-for="slot in displayTimeSlots" :key="slot.value">
                                             <div>
                                                 <template x-if="slot.reserved">
                                                     <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">
@@ -442,7 +442,7 @@
 
             {{-- ================= KOLOM KANAN: RINGKASAN PEMBELIAN ================= --}}
             <aside class="xl:col-span-4 xl:sticky xl:top-6">
-                <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
                     <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">
                         Ringkasan Pembelian
                     </h2>
@@ -553,12 +553,10 @@
                             <span x-text="`Diskon Poin (${appliedPoints} poin)`"></span>
                             <span x-text="`- ${formatRupiah(pointDiscount)}`" class="font-bold"></span>
                         </div>
-                        @if ($persenPajak > 0)
-                            <div class="flex items-center justify-between text-slate-600">
-                                <span>Pajak ({{ $persenPajak }}%)</span>
-                                <span x-text="formatRupiah(taxAmount)" class="font-bold text-[#1B3800]"></span>
-                            </div>
-                        @endif
+                        <div class="flex items-center justify-between text-slate-600">
+                            <span>Pajak ({{ $persenPajak }}%)</span>
+                            <span x-text="formatRupiah(taxAmount)" class="font-bold text-[#1B3800]"></span>
+                        </div>
                     </div>
 
                     <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
@@ -787,14 +785,18 @@
                 return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, Number(this.participants || 1));
             },
 
+            get displayTimeSlots() {
+                return (this.timeSlots || []).filter((s) => Number(s.value) < 21);
+            },
+
             get availableEndHours() {
                 if (!this.startHour) return [];
                 const start = Number(this.startHour);
-                const availableSet = new Set(this.timeSlots.filter((s) => !s.reserved).map((s) => s.value));
+                const availableSet = new Set(this.displayTimeSlots.filter((s) => !s.reserved).map((s) => Number(s.value)));
                 const ends = [];
                 for (let step = 0; step < 8; step++) {
                     const h = start + step;
-                    if (!availableSet.has(h)) break;
+                    if (h >= 21 || !availableSet.has(h)) break;
                     ends.push(h + 1);
                 }
                 return ends;

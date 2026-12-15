@@ -151,7 +151,7 @@
                 }
             }
         }"
-        class="space-y-5"
+        class="space-y-5 pg-calm-catalog"
     >
 
         @if (session('warning'))
@@ -270,11 +270,11 @@
                 </div>
             </div>
 
-            {{-- Panel Keranjang Pesanan Aktif (Kanan) --}}
-            <aside class="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 sticky top-20 space-y-4 shadow-xs">
+            {{-- Panel Rincian Pesanan Aktif (Kanan, Sticky + Internal Scroll) --}}
+            <aside class="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] flex flex-col gap-4 shadow-xs overflow-hidden">
                 <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
-                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Keranjang Pesanan</h2>
+                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Rincian Pesanan</h2>
                         <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="`${orderCode} · ${totalItemsCount} item`"></p>
                     </div>
                     <button
@@ -288,7 +288,7 @@
                 </div>
 
                 {{-- Daftar Item --}}
-                <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                <div class="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1">
                     <template x-for="row in cart" :key="row.id">
                         <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 last:border-0 last:pb-0">
                             <div class="min-w-0">
@@ -322,8 +322,8 @@
                         <span>Subtotal Menu</span>
                         <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotal)"></span>
                     </div>
-                    <div x-show="persenPajak > 0" class="flex items-center justify-between text-slate-600">
-                        <span x-text="`Estimasi Pajak (${persenPajak}%)`"></span>
+                    <div class="flex items-center justify-between text-slate-600">
+                        <span x-text="`Pajak (${persenPajak}%)`"></span>
                         <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(estimatedTax)"></span>
                     </div>
                     <div class="flex items-center justify-between pt-1.5 text-[#1B3800]">

@@ -49,9 +49,14 @@
 
 @section('content')
     @php
+        $pajakMenuCfg = \App\Models\PengaturanSistem::nilai('persen_pajak_menu', null)
+            ?? \App\Models\PengaturanSistem::nilai('persen_pajak', ['nilai' => 0]);
+        $persenPajakMenu = max(0, (float) ($persenPajak ?? ($pajakMenuCfg['nilai'] ?? 0)));
+
         $orderMenuConfig = [
             'serviceData' => $serviceData,
             'pointConfig' => $pointConfig,
+            'persenPajak' => $persenPajakMenu,
             'storeUrl' => route('customer.menu.store'),
             'historyUrl' => route('customer.orders'),
         ];
@@ -62,6 +67,7 @@
         x-data="{
             serviceData: { cafe: { locations: ['Area Cafe Indoor'], tables: [] }, cowork: { enabled: false, rooms: [] } },
             pointConfig: { available: 0, rupiah_per_point: 100, max_discount_pct: 100, nominal_per_point: 10000, points_per_step: 1 },
+            persenPajak: 0,
             storeUrl: '',
             historyUrl: '',
             serviceType: 'cafe',
@@ -98,6 +104,7 @@
                     const cfg = JSON.parse(el.textContent || '{}');
                     if (cfg.serviceData) this.serviceData = cfg.serviceData;
                     if (cfg.pointConfig) this.pointConfig = cfg.pointConfig;
+                    this.persenPajak = Number(cfg.persenPajak) || 0;
                     this.storeUrl = cfg.storeUrl || '';
                     this.historyUrl = cfg.historyUrl || '';
                 }
@@ -182,8 +189,12 @@
                 if (this.appliedPoints <= 0) return 0;
                 return Math.min(this.cartSubtotal, this.appliedPoints * Math.max(1, this.pointConfig.rupiah_per_point));
             },
+            get taxAmount() {
+                const base = Math.max(0, this.cartSubtotal - this.pointDiscount);
+                return Math.round(base * (this.persenPajak / 100));
+            },
             get cartTotal() {
-                return Math.max(0, this.cartSubtotal - this.pointDiscount);
+                return Math.max(0, this.cartSubtotal - this.pointDiscount + this.taxAmount);
             },
             get isFreeOrder() {
                 return this.cart.length > 0 && this.cartTotal === 0 && this.appliedPoints > 0;
@@ -336,6 +347,7 @@
             }
         }"
         @keydown.escape.window="checkoutOpen = false"
+        class="pg-calm-catalog"
     >
     {{-- ================= HEADER & SEARCH BAR ================= --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fade-up">
@@ -575,28 +587,34 @@
             </div>
         </div>
 
-        {{-- KOLOM KANAN (4/12): KERANJANG PESANAN STICKY --}}
-        <aside class="xl:col-span-4 xl:sticky xl:top-6">
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div class="flex items-start justify-between gap-2">
-                    <div>
+        {{-- KOLOM KANAN (4/12): RINCIAN PESANAN STICKY + INTERNAL SCROLL --}}
+        <aside class="xl:col-span-4 xl:sticky xl:top-20">
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col xl:max-h-[calc(100vh-6rem)] overflow-hidden">
+                {{-- Header Rincian (Tetap di Atas) --}}
+                <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
+                    <div class="min-w-0">
                         <h2 class="font-sans text-base font-extrabold text-[#1B3800]">
-                            Keranjang Pesanan
+                            Rincian Pesanan
                         </h2>
-                        <p x-text="`Antar ke ${deliveryLocation} · ${seatLabel}`" class="mt-0.5 font-body text-[11px] text-slate-500"></p>
+                        <div class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F6EE] border border-[#C3E69A]/80 text-[#1B3800]">
+                            <iconify-icon icon="lucide:map-pin" width="13" height="13" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                            <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-sans text-xs font-bold leading-snug"></span>
+                        </div>
                     </div>
 
                     <button
                         @click="cart = []; usePoints = false; pointsInput = 0"
                         type="button"
-                        class="font-body text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
+                        class="font-body text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer shrink-0"
                     >
                         Kosongkan
                     </button>
                 </div>
 
+                {{-- Body Scrollable (Daftar Item, Poin, Metode Bayar) --}}
+                <div class="flex-1 min-h-0 overflow-y-auto pr-1">
                 {{-- Daftar Item Keranjang --}}
-                <div x-show="cart.length > 0" class="mt-4 divide-y divide-slate-100">
+                <div x-show="cart.length > 0" class="mt-2 divide-y divide-slate-100">
                     <template x-for="(item, idx) in cart" :key="item.id">
                         <div class="py-3 flex items-center justify-between gap-3">
                             <div class="min-w-0">
@@ -736,39 +754,45 @@
                     </div>
                 </div>
 
-                {{-- Ringkasan Total Bayar --}}
-                <div class="mt-4 pt-3 border-t border-slate-200 space-y-1.5">
-                    <div x-show="pointDiscount > 0" class="flex items-center justify-between text-xs text-slate-500">
+                </div>
+
+                {{-- Footer Tetap di Bawah: Ringkasan Total Bayar + Tombol Bayar --}}
+                <div class="mt-3 pt-3 border-t border-slate-200 space-y-1.5 shrink-0 bg-white">
+                    <div class="flex items-center justify-between text-xs text-slate-600">
                         <span>Subtotal</span>
-                        <span x-text="formatRupiah(cartSubtotal)"></span>
+                        <span x-text="formatRupiah(cartSubtotal)" class="font-bold text-[#1B3800]"></span>
                     </div>
                     <div x-show="pointDiscount > 0" class="flex items-center justify-between text-xs font-semibold text-[#5b8e09]">
                         <span x-text="`Diskon Poin (${appliedPoints} poin)`"></span>
                         <span x-text="`- ${formatRupiah(pointDiscount)}`"></span>
                     </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-body text-xs font-medium text-slate-500">Total Bayar</span>
+                    <div class="flex items-center justify-between text-xs text-slate-600">
+                        <span x-text="`Pajak (${persenPajak}%)`"></span>
+                        <span x-text="formatRupiah(taxAmount)" class="font-bold text-[#1B3800]"></span>
+                    </div>
+                    <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span class="font-sans text-xs font-extrabold text-[#1B3800]">Total Bayar</span>
                         <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                     </div>
                     <p x-show="estimatedEarnPoints > 0" class="text-right font-body text-[10px] font-semibold text-[#5b8e09]" x-text="`Estimasi perolehan: +${estimatedEarnPoints} Poin`"></p>
-                </div>
 
-                <div x-cloak x-show="isFreeOrder" class="mt-4 p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2">
-                    <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                    <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran Midtrans.</span>
-                </div>
+                    <div x-cloak x-show="isFreeOrder" class="mt-3 p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2">
+                        <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran Midtrans.</span>
+                    </div>
 
-                {{-- Tombol Bayar & Pesan Sekarang --}}
-                <button
-                    @click="openCheckout()"
-                    :disabled="pointError !== ''"
-                    type="button"
-                    :class="cart.length === 0 ? 'bg-[#94DD22]/55 text-[#1B3800]/75 hover:bg-[#94DD22]/75' : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] shadow-sm hover:scale-[1.01]'"
-                    class="mt-4 w-full py-3 px-5 rounded-full font-sans font-bold text-xs sm:text-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                    x-text="isFreeOrder ? 'Pesan Gratis Sekarang (Poin)' : 'Bayar & Pesan Sekarang'"
-                >
-                    Bayar &amp; Pesan Sekarang
-                </button>
+                    {{-- Tombol Bayar & Pesan Sekarang --}}
+                    <button
+                        @click="openCheckout()"
+                        :disabled="pointError !== ''"
+                        type="button"
+                        :class="cart.length === 0 ? 'bg-[#94DD22]/55 text-[#1B3800]/75 hover:bg-[#94DD22]/75' : 'bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] shadow-sm hover:scale-[1.01]'"
+                        class="mt-3 w-full py-3 px-5 rounded-full font-sans font-bold text-xs sm:text-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                        x-text="isFreeOrder ? 'Pesan Gratis Sekarang (Poin)' : 'Bayar & Pesan Sekarang'"
+                    >
+                        Bayar &amp; Pesan Sekarang
+                    </button>
+                </div>
             </div>
         </aside>
 
