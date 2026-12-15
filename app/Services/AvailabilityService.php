@@ -33,7 +33,8 @@ class AvailabilityService
         Ruangan $ruangan,
         string $dateYmd,
         ?int $startHour = null,
-        int $durationHours = 1
+        int $durationHours = 1,
+        bool $allowCurrentHour = false
     ): array {
         $nowWib = now(self::OPERATIONAL_TZ);
         $todayWib = $nowWib->copy()->startOfDay();
@@ -87,7 +88,7 @@ class AvailabilityService
             if (! $isOpen) {
                 $reserved = true;
                 $reason = $outOfRange ? 'diluar_batas_booking' : 'tutup';
-            } elseif ($slotStartWib->lte($nowWib)) {
+            } elseif ($allowCurrentHour ? $slotEndWib->lte($nowWib) : $slotStartWib->lte($nowWib)) {
                 $reserved = true;
                 $reason = 'lewat';
             } elseif ($this->overlapsExceptions($exceptions, $slotStartWib, $slotEndWib)) {
@@ -174,7 +175,8 @@ class AvailabilityService
         Carbon $waktuMulaiWib,
         Carbon $waktuSelesaiWib,
         array $kursiIds,
-        int $jumlahOrang
+        int $jumlahOrang,
+        bool $allowCurrentHour = false
     ): void {
         $nowWib = now(self::OPERATIONAL_TZ);
         $todayWib = $nowWib->copy()->startOfDay();
@@ -199,7 +201,11 @@ class AvailabilityService
             ]);
         }
 
-        if ($waktuMulaiWib->lte($nowWib)) {
+        $isPastSlot = $allowCurrentHour
+            ? $waktuMulaiWib->copy()->addHour()->lte($nowWib)
+            : $waktuMulaiWib->lte($nowWib);
+
+        if ($isPastSlot) {
             throw ValidationException::withMessages([
                 'hours' => 'Jadwal pemesanan tidak boleh di masa lalu.',
             ]);
@@ -308,6 +314,7 @@ class AvailabilityService
     {
         return Transaksi::query()
             ->where('id_ruangan', $ruanganId)
+            ->where('subtotal_ruangan', '>', 0)
             ->where('waktu_mulai', '<', $end->toIso8601String())
             ->where('waktu_selesai', '>', $start->toIso8601String())
             ->where(function ($query): void {

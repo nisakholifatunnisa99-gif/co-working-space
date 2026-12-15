@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureRoleHasPermission;
 use App\Models\Pengguna;
 use App\Models\PermintaanPersetujuan;
 use App\Models\Transaksi;
@@ -24,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app->make('router')->aliasMiddleware('permission', EnsureRoleHasPermission::class);
         $this->registerPoliciesAndGates();
         $this->registerRateLimiters();
     }
@@ -90,6 +92,27 @@ class AppServiceProvider extends ServiceProvider
             $actorKey = $request->user()?->id_pengguna ?? $request->ip();
 
             return Limit::perMinute(20)->by('booking|'.$actorKey);
+        });
+
+        // Pencarian member & cek ketersediaan Kasir: maks 30 permintaan per menit per kasir/IP
+        RateLimiter::for('kasir-search', function (Request $request) {
+            $actorKey = $request->user()?->id_pengguna ?? $request->ip();
+
+            return Limit::perMinute(30)->by('kasir-search|'.$actorKey);
+        });
+
+        // Transaksi & perubahan status POS Kasir: maks 30 permintaan per menit per kasir/IP
+        RateLimiter::for('kasir-pos', function (Request $request) {
+            $actorKey = $request->user()?->id_pengguna ?? $request->ip();
+
+            return Limit::perMinute(30)->by('kasir-pos|'.$actorKey);
+        });
+
+        // Ekspor PDF & Excel (Finance & Owner): maks 15 permintaan per menit per akun/IP
+        RateLimiter::for('report-export', function (Request $request) {
+            $actorKey = $request->user()?->id_pengguna ?? $request->ip();
+
+            return Limit::perMinute(15)->by('report-export|'.$actorKey);
         });
     }
 }

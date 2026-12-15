@@ -48,9 +48,9 @@
         $kasirMenus = [
             ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),    'icon' => 'lucide:home'],
             ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),        'icon' => 'lucide:utensils'],
-            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.spaces'),       'active' => request()->routeIs('kasir.spaces*'),      'icon' => 'lucide:building-2'],
-            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*'),'icon' => 'lucide:receipt-text'],
-            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge],
+            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),       'icon' => 'lucide:door-open'],
+            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text'],
+            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status'],
             ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round'],
         ];
     @endphp
@@ -96,7 +96,14 @@
                         <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
                         <span class="flex-1 truncate">{{ $nav['label'] }}</span>
 
-                        @if (!empty($nav['badge']))
+                        @if (($nav['badge_key'] ?? null) === 'pending_status')
+                            <span
+                                data-pending-status-badge
+                                class="w-5 h-5 rounded-full text-[10px] font-extrabold items-center justify-center bg-[#94DD22] text-[#1B3800] {{ !empty($nav['badge']) ? 'inline-flex' : 'hidden' }}"
+                            >
+                                {{ !empty($nav['badge']) ? $nav['badge'] : '' }}
+                            </span>
+                        @elseif (!empty($nav['badge']))
                             <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center bg-[#94DD22] text-[#1B3800]">
                                 {{ $nav['badge'] }}
                             </span>

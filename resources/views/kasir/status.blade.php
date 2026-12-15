@@ -1,71 +1,168 @@
 @extends('layouts.kasir')
 
 @php
-    $menuOrders = $menuOrders ?? [
-        [
-            'code'     => 'TRX-9045',
-            'time'     => '11:18 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Dina Aulia',
-            'location' => 'Corner #3',
-            'items'    => '2x Kopi Susu Gula Aren (Less Sugar), 1x Butter Croissant',
-            'status'   => 'Sedang Disiapkan',
-        ],
-        [
-            'code'     => 'TRX-9046',
-            'time'     => '11:24 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Fajar Nugroho',
-            'location' => 'Loft #4',
-            'items'    => '1x Pangrango Pour Over (Hot), 1x Truffle Fries',
-            'status'   => 'Sedang Disiapkan',
-        ],
-    ];
+    $menuOrders = $menuOrders ?? [];
+    $roomOrders = $roomOrders ?? [];
+    $initialTab = $initialTab ?? (request('tab', 'menu') === 'ruangan' ? 'ruangan' : 'menu');
 
-    $roomOrders = $roomOrders ?? [
-        [
-            'code'     => 'PGW-2056',
-            'time'     => '10:00 – 18:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Dina Aulia',
-            'room'     => 'Dedicated Desk — Corner #3',
-            'guests'   => '1 Tamu',
-            'status'   => 'Menunggu',
-        ],
-        [
-            'code'     => 'PGW-2057',
-            'time'     => '11:00 – 14:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Raka Pratama',
-            'room'     => 'Private Room — Saga',
-            'guests'   => '6 Tamu',
-            'status'   => 'Menunggu',
-        ],
-        [
-            'code'     => 'PGW-2058',
-            'time'     => '13:00 – 16:00 WIB',
-            'date'     => '2026-12-01',
-            'customer' => 'Clara Sinta',
-            'room'     => 'Chill Corner — Sofa #2',
-            'guests'   => '3 Tamu',
-            'status'   => 'Menunggu',
-        ],
+    $statusPayload = [
+        'initialTab' => $initialTab,
+        'menuOrders' => $menuOrders,
+        'roomOrders' => $roomOrders,
     ];
-
-    $initialTab = request('tab', 'menu') === 'ruangan' ? 'ruangan' : 'menu';
 @endphp
 
 @section('title', 'Perubahan Status Transaksi — Pangrango Space')
 
 @section('content')
-    <div x-data="kasirStatus()" class="space-y-6">
+    <script type="application/json" id="kasir-status-data">@json($statusPayload)</script>
+
+    <div
+        x-data="{
+            activeTab: 'menu',
+            search: '',
+            dateStart: '',
+            dateEnd: '',
+            menuOrders: [],
+            roomOrders: [],
+            loadingMap: {},
+            errorMessage: '',
+            toastMessage: '',
+            toastTimer: null,
+            init() {
+                const el = document.getElementById('kasir-status-data');
+                if (el) {
+                    const data = JSON.parse(el.textContent || '{}');
+                    this.activeTab = data.initialTab === 'ruangan' ? 'ruangan' : 'menu';
+                    this.menuOrders = Array.isArray(data.menuOrders) ? data.menuOrders : [];
+                    this.roomOrders = Array.isArray(data.roomOrders) ? data.roomOrders : [];
+                }
+            },
+            get preparingCount() {
+                return this.menuOrders.filter((m) => m.status === 'Sedang Disiapkan').length;
+            },
+            get waitingRoomsCount() {
+                return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
+            },
+            get filteredMenus() {
+                const q = this.search.trim().toLowerCase();
+                return this.menuOrders.filter((m) =>
+                    (!q || `${m.code} ${m.customer} ${m.location} ${m.items}`.toLowerCase().includes(q)) &&
+                    (!this.dateStart || m.date >= this.dateStart) &&
+                    (!this.dateEnd || m.date <= this.dateEnd)
+                );
+            },
+            get filteredRooms() {
+                const q = this.search.trim().toLowerCase();
+                return this.roomOrders.filter((r) =>
+                    (!q || `${r.code} ${r.customer} ${r.room}`.toLowerCase().includes(q)) &&
+                    (!this.dateStart || r.date >= this.dateStart) &&
+                    (!this.dateEnd || r.date <= this.dateEnd)
+                );
+            },
+            showToast(msg) {
+                this.toastMessage = msg;
+                clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => { this.toastMessage = ''; }, 3500);
+            },
+            syncSidebarBadge(count) {
+                const badge = document.querySelector('[data-pending-status-badge]');
+                if (!badge) return;
+                const val = Number(count) || 0;
+                if (val > 0) {
+                    badge.textContent = String(val);
+                    badge.classList.remove('hidden');
+                    badge.classList.add('inline-flex');
+                } else {
+                    badge.textContent = '';
+                    badge.classList.remove('inline-flex');
+                    badge.classList.add('hidden');
+                }
+            },
+            async updateMenuStatus(order, nextStatus) {
+                const key = `menu-${order.id}`;
+                if (this.loadingMap[key] || !order.update_url) return;
+
+                this.loadingMap[key] = true;
+                this.errorMessage = '';
+
+                try {
+                    const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                    const response = await fetch(order.update_url, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': token,
+                        },
+                        body: JSON.stringify({ status: nextStatus }),
+                    });
+
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        this.errorMessage = payload.message || 'Gagal memperbarui status pesanan menu.';
+                        return;
+                    }
+
+                    order.status = payload.status;
+                    if (typeof payload.pending_status_badge !== 'undefined') {
+                        this.syncSidebarBadge(payload.pending_status_badge);
+                    }
+                    this.showToast(payload.message || `Status ${order.code} diperbarui.`);
+                } catch (e) {
+                    this.errorMessage = 'Terjadi gangguan koneksi saat menyimpan perubahan status menu.';
+                } finally {
+                    this.loadingMap[key] = false;
+                }
+            },
+            async setRoomStatus(room, action) {
+                const key = `room-${room.id}`;
+                if (this.loadingMap[key] || !room.update_url) return;
+
+                this.loadingMap[key] = true;
+                this.errorMessage = '';
+
+                try {
+                    const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                    const response = await fetch(room.update_url, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': token,
+                        },
+                        body: JSON.stringify({ action }),
+                    });
+
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        this.errorMessage = payload.message || 'Gagal memperbarui status tamu ruangan.';
+                        return;
+                    }
+
+                    room.status = payload.status;
+                    if (payload.checkin_time) room.checkin_time = payload.checkin_time;
+                    if (payload.checkout_time) room.checkout_time = payload.checkout_time;
+                    if (typeof payload.pending_status_badge !== 'undefined') {
+                        this.syncSidebarBadge(payload.pending_status_badge);
+                    }
+                    this.showToast(payload.message || `Status ${room.code} diperbarui.`);
+                } catch (e) {
+                    this.errorMessage = 'Terjadi gangguan koneksi saat menyimpan perubahan status ruangan.';
+                } finally {
+                    this.loadingMap[key] = false;
+                }
+            }
+        }"
+        class="space-y-6"
+    >
 
         {{-- Header --}}
         <div class="pb-4 border-b border-slate-200/80 space-y-3">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Perubahan Status Transaksi</h1>
                 <p class="mt-0.5 font-body text-xs text-slate-500">
-                    Perbarui status penyajian pesanan menu serta status kedatangan tamu ruangan (Check-in, Check-out, No Show)
+                    Perbarui status penyajian pesanan menu serta status kedatangan tamu ruangan (Check-in, Check-out, No Show) langsung ke database
                 </p>
             </div>
 
@@ -73,6 +170,17 @@
                 <span class="px-3 py-1 rounded-full bg-orange-100 text-orange-700 font-sans text-[11px] font-bold" x-text="`${preparingCount} Menu Disiapkan`"></span>
                 <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold" x-text="`${waitingRoomsCount} Ruangan Menunggu`"></span>
             </div>
+        </div>
+
+        {{-- Error Banner --}}
+        <div x-cloak x-show="errorMessage !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <iconify-icon icon="lucide:alert-circle" width="16" height="16" class="shrink-0"></iconify-icon>
+                <span x-text="errorMessage"></span>
+            </div>
+            <button @click="errorMessage = ''" type="button" class="text-red-500 hover:text-red-800 cursor-pointer">
+                <iconify-icon icon="lucide:x" width="15" height="15" class="block"></iconify-icon>
+            </button>
         </div>
 
         {{-- Toolbar Filter & Tab --}}
@@ -119,11 +227,11 @@
         <div x-show="activeTab === 'menu'" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Status Penyajian Pesanan Menu</h2>
-                <span class="font-body text-xs text-slate-500">Klik tombol untuk menandai pesanan telah disajikan ke pelanggan</span>
+                <span class="font-body text-xs text-slate-500">Klik tombol untuk menyimpan perubahan status penyajian ke database</span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="order in filteredMenus" :key="order.code">
+                <template x-for="order in filteredMenus" :key="order.id ?? order.code">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -139,22 +247,33 @@
 
                         <p class="font-body text-xs text-slate-600" x-text="order.items"></p>
 
-                        <div class="flex justify-end">
+                        <div class="flex items-center justify-end gap-2">
                             <button
                                 x-show="order.status === 'Sedang Disiapkan'"
-                                @click="markServed(order.code)"
+                                @click="updateMenuStatus(order, 'disajikan')"
+                                :disabled="loadingMap[`menu-${order.id}`]"
                                 type="button"
-                                class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
+                                class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
                             >
-                                Tandai Telah Disajikan
+                                <span x-text="loadingMap[`menu-${order.id}`] ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
                             </button>
-                            <span
-                                x-show="order.status !== 'Sedang Disiapkan'"
-                                class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800]"
-                            >
-                                <iconify-icon icon="lucide:check-circle-2" width="15" height="15" class="text-emerald-600"></iconify-icon>
-                                Selesai Disajikan
-                            </span>
+
+                            <template x-if="order.status !== 'Sedang Disiapkan'">
+                                <div class="flex items-center gap-3">
+                                    <span class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800]">
+                                        <iconify-icon icon="lucide:check-circle-2" width="15" height="15" class="text-emerald-600"></iconify-icon>
+                                        Selesai Disajikan
+                                    </span>
+                                    <button
+                                        @click="updateMenuStatus(order, 'diproses')"
+                                        :disabled="loadingMap[`menu-${order.id}`]"
+                                        type="button"
+                                        class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                    >
+                                        Kembalikan ke Disiapkan
+                                    </button>
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </template>
@@ -169,11 +288,11 @@
         <div x-cloak x-show="activeTab === 'ruangan'" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Status Kedatangan Tamu Ruangan</h2>
-                <span class="font-body text-xs text-slate-500">Perbarui status Check-in, Check-out, atau No Show tamu ruangan</span>
+                <span class="font-body text-xs text-slate-500">Alur status: Menunggu &rarr; Check-in &rarr; Check-out (atau Menunggu &rarr; No Show)</span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="room in filteredRooms" :key="room.code">
+                <template x-for="room in filteredRooms" :key="room.id ?? room.code">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -192,30 +311,40 @@
                             ></span>
                         </div>
 
-                        <p class="font-body text-xs text-slate-600" x-text="`Kapasitas: ${room.guests}`"></p>
+                        <div class="space-y-1 font-body text-xs text-slate-600">
+                            <p x-text="`Kapasitas: ${room.guests}`"></p>
+                            <p x-show="room.checkin_time || room.checkout_time" class="text-[11px] text-slate-500">
+                                <span x-show="room.checkin_time" x-text="`Check-in: ${room.checkin_time}`"></span>
+                                <span x-show="room.checkin_time && room.checkout_time"> &middot; </span>
+                                <span x-show="room.checkout_time" x-text="`Check-out: ${room.checkout_time}`"></span>
+                            </p>
+                        </div>
 
                         <div class="flex flex-wrap items-center justify-end gap-2">
                             <button
-                                @click="setRoomStatus(room.code, 'Check-in')"
+                                @click="setRoomStatus(room, 'checkin')"
+                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Menunggu'"
                                 :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
                                 type="button"
-                                class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
+                                class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
                             >
                                 Check-in
                             </button>
                             <button
-                                @click="setRoomStatus(room.code, 'Check-out')"
+                                @click="setRoomStatus(room, 'checkout')"
+                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Check-in'"
                                 :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
                                 type="button"
-                                class="px-4 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
+                                class="px-4 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
                             >
                                 Check-out
                             </button>
                             <button
-                                @click="setRoomStatus(room.code, 'No Show')"
+                                @click="setRoomStatus(room, 'no_show')"
+                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Menunggu'"
                                 :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
                                 type="button"
-                                class="px-4 py-1.5 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold cursor-pointer"
+                                class="px-4 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
                             >
                                 No Show
                             </button>
@@ -228,48 +357,16 @@
                 Tidak ada booking ruangan yang cocok dengan filter.
             </div>
         </div>
-    </div>
 
-    <script>
-        function kasirStatus() {
-            return {
-                activeTab: @js($initialTab),
-                search: '',
-                dateStart: '',
-                dateEnd: '',
-                menuOrders: @js($menuOrders),
-                roomOrders: @js($roomOrders),
-                get preparingCount() {
-                    return this.menuOrders.filter((m) => m.status === 'Sedang Disiapkan').length;
-                },
-                get waitingRoomsCount() {
-                    return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
-                },
-                get filteredMenus() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.menuOrders.filter((m) =>
-                        (!q || `${m.code} ${m.customer} ${m.location} ${m.items}`.toLowerCase().includes(q)) &&
-                        (!this.dateStart || m.date >= this.dateStart) &&
-                        (!this.dateEnd || m.date <= this.dateEnd)
-                    );
-                },
-                get filteredRooms() {
-                    const q = this.search.trim().toLowerCase();
-                    return this.roomOrders.filter((r) =>
-                        (!q || `${r.code} ${r.customer} ${r.room}`.toLowerCase().includes(q)) &&
-                        (!this.dateStart || r.date >= this.dateStart) &&
-                        (!this.dateEnd || r.date <= this.dateEnd)
-                    );
-                },
-                markServed(code) {
-                    const target = this.menuOrders.find((m) => m.code === code);
-                    if (target) target.status = 'Telah Disajikan';
-                },
-                setRoomStatus(code, status) {
-                    const target = this.roomOrders.find((r) => r.code === code);
-                    if (target) target.status = status;
-                },
-            };
-        }
-    </script>
+        {{-- Toast Notifikasi --}}
+        <div
+            x-cloak
+            x-show="toastMessage !== ''"
+            x-transition
+            class="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-2xl bg-[#1B3800] text-white font-sans text-xs font-bold shadow-lg flex items-center gap-2"
+        >
+            <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#94DD22]"></iconify-icon>
+            <span x-text="toastMessage"></span>
+        </div>
+    </div>
 @endsection

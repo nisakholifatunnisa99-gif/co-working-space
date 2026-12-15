@@ -1,0 +1,661 @@
+@extends('layouts.kasir')
+
+@php
+    $checkoutPayload = [
+        'items' => $cartItems ?? [],
+        'persenPajak' => (float) ($persenPajak ?? 0),
+        'cafeTables' => $cafeTables ?? [],
+        'coworkRooms' => $coworkRooms ?? [],
+        'initialMembers' => $initialMembers ?? [],
+        'pointConfig' => $pointConfig ?? [
+            'rupiah_per_point' => 100,
+            'min_redeem' => 10,
+            'max_discount_pct' => 30,
+            'nominal_per_point' => 10000,
+            'points_per_step' => 1,
+        ],
+        'storeUrl' => route('kasir.menu.store'),
+        'draftUrl' => route('kasir.menu.checkout.draft'),
+        'memberSearchUrl' => route('kasir.members.search'),
+        'menuUrl' => route('kasir.menu'),
+    ];
+@endphp
+
+@section('title', 'Checkout Pemesanan Menu — Pangrango Space')
+
+@section('content')
+    <script type="application/json" id="kasir-menu-checkout-data">@json($checkoutPayload)</script>
+
+    <div
+        x-data="{
+            items: [],
+            persenPajak: 0,
+            cafeTables: [],
+            coworkRooms: [],
+            members: [],
+            pointConfig: { rupiah_per_point: 100, min_redeem: 10, max_discount_pct: 30, nominal_per_point: 10000, points_per_step: 1 },
+            storeUrl: '',
+            draftUrl: '',
+            memberSearchUrl: '',
+            menuUrl: '',
+
+            customerMode: 'walkin',
+            namaTamu: '',
+            noHpTamu: '',
+            memberQuery: '',
+            selectedMember: null,
+            searchingMember: false,
+
+            usePoints: false,
+            redeemPointsText: '',
+
+            serviceType: 'cafe',
+            nomorMeja: 'M1',
+            roomId: '',
+            seatCode: '',
+            catatan: '',
+
+            paymentMethod: 'qris',
+            uangDiterimaText: '',
+            idempotencyKey: '',
+
+            submitting: false,
+            errorMessage: '',
+
+            generateIdempotencyKey() {
+                if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                    return 'menu-' + window.crypto.randomUUID();
+                }
+                return 'menu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+            },
+            init() {
+                this.idempotencyKey = this.generateIdempotencyKey();
+                const el = document.getElementById('kasir-menu-checkout-data');
+                if (!el) return;
+                const data = JSON.parse(el.textContent || '{}');
+                this.items = Array.isArray(data.items) ? data.items : [];
+                this.persenPajak = Number(data.persenPajak) || 0;
+                this.cafeTables = Array.isArray(data.cafeTables) ? data.cafeTables : [];
+                this.coworkRooms = Array.isArray(data.coworkRooms) ? data.coworkRooms : [];
+                this.members = Array.isArray(data.initialMembers) ? data.initialMembers : [];
+                if (data.pointConfig) this.pointConfig = data.pointConfig;
+                this.storeUrl = data.storeUrl || '';
+                this.draftUrl = data.draftUrl || '';
+                this.memberSearchUrl = data.memberSearchUrl || '';
+                this.menuUrl = data.menuUrl || '';
+                if (this.coworkRooms.length > 0) {
+                    this.roomId = String(this.coworkRooms[0].id);
+                    if (this.coworkRooms[0].seats?.length > 0) {
+                        this.seatCode = this.coworkRooms[0].seats[0];
+                    }
+                }
+            },
+            get selectedRoom() {
+                return this.coworkRooms.find((r) => String(r.id) === String(this.roomId)) || null;
+            },
+            onRoomChange() {
+                const room = this.selectedRoom;
+                this.seatCode = room && Array.isArray(room.seats) && room.seats.length > 0 ? room.seats[0] : '';
+            },
+            get subtotal() {
+                return this.items.reduce((sum, row) => sum + (Number(row.harga_satuan_saat_pesan) * Number(row.jumlah)), 0);
+            },
+            get availablePoints() {
+                return this.customerMode === 'member' && this.selectedMember ? Number(this.selectedMember.available_points || 0) : 0;
+            },
+            get maxUsablePoints() {
+                if (this.availablePoints <= 0) return 0;
+                const rate = Math.max(1, Number(this.pointConfig.rupiah_per_point) || 100);
+                const maxPct = Number(this.pointConfig.max_discount_pct) || 30;
+                const maxDiscount = Math.floor(this.subtotal * maxPct / 100);
+                return Math.min(this.availablePoints, Math.floor(maxDiscount / rate));
+            },
+            get requestedPoints() {
+                if (!this.usePoints || this.customerMode !== 'member' || !this.selectedMember) return 0;
+                const raw = parseInt(String(this.redeemPointsText || '').replace(/\D+/g, ''), 10) || 0;
+                return Math.max(0, Math.min(raw, this.maxUsablePoints));
+            },
+            get pointValidationHint() {
+                if (!this.usePoints || this.requestedPoints === 0) return '';
+                if (this.requestedPoints < this.pointConfig.min_redeem) {
+                    return `Minimal penukaran ${this.pointConfig.min_redeem} poin.`;
+                }
+                return '';
+            },
+            get pointDiscount() {
+                if (this.requestedPoints < this.pointConfig.min_redeem) return 0;
+                return this.requestedPoints * (Number(this.pointConfig.rupiah_per_point) || 100);
+            },
+            get taxableBase() {
+                return Math.max(0, this.subtotal - this.pointDiscount);
+            },
+            get taxAmount() {
+                return Math.round(this.taxableBase * (this.persenPajak / 100));
+            },
+            get totalPay() {
+                return Math.max(0, this.taxableBase + this.taxAmount);
+            },
+            get estimatedEarnedPoints() {
+                if (this.customerMode !== 'member' || !this.selectedMember) return 0;
+                const nominal = Math.max(1, Number(this.pointConfig.nominal_per_point) || 10000);
+                const step = Math.max(1, Number(this.pointConfig.points_per_step) || 1);
+                return Math.floor(this.totalPay / nominal) * step;
+            },
+            get cashReceivedNumeric() {
+                return parseInt(String(this.uangDiterimaText || '').replace(/\D+/g, ''), 10) || 0;
+            },
+            get cashChange() {
+                if (this.paymentMethod !== 'tunai' || this.totalPay === 0) return 0;
+                return this.cashReceivedNumeric - this.totalPay;
+            },
+            get cashInsufficient() {
+                return this.paymentMethod === 'tunai' && this.totalPay > 0 && this.uangDiterimaText !== '' && this.cashReceivedNumeric < this.totalPay;
+            },
+            formatRupiah(n) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+            },
+            formatDigits(n) {
+                const v = Number(n) || 0;
+                return v > 0 ? new Intl.NumberFormat('id-ID').format(v) : '';
+            },
+            setCashPreset(amount) {
+                this.uangDiterimaText = this.formatDigits(amount);
+            },
+            incrementQty(key) {
+                const row = this.items.find((i) => i.key === key);
+                if (row && row.jumlah < 99) {
+                    row.jumlah += 1;
+                    row.subtotal = row.harga_satuan_saat_pesan * row.jumlah;
+                    this.syncDraft();
+                }
+            },
+            decrementQty(key) {
+                const idx = this.items.findIndex((i) => i.key === key);
+                if (idx === -1) return;
+                if (this.items[idx].jumlah > 1) {
+                    this.items[idx].jumlah -= 1;
+                    this.items[idx].subtotal = this.items[idx].harga_satuan_saat_pesan * this.items[idx].jumlah;
+                } else {
+                    this.items.splice(idx, 1);
+                }
+                if (this.items.length === 0) {
+                    window.location.href = this.menuUrl;
+                    return;
+                }
+                this.syncDraft();
+            },
+            async syncDraft() {
+                if (!this.draftUrl || this.items.length === 0) return;
+                const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                await fetch(this.draftUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+                    body: JSON.stringify({ items: this.items.map((i) => ({ id: i.key, qty: i.jumlah })) }),
+                }).catch(() => {});
+            },
+            selectCustomerMode(mode) {
+                this.customerMode = mode;
+                if (mode === 'walkin') {
+                    this.selectedMember = null;
+                    this.usePoints = false;
+                    this.redeemPointsText = '';
+                }
+            },
+            selectMember(member) {
+                this.selectedMember = member;
+                this.namaTamu = member.nama;
+                this.noHpTamu = '';
+                this.usePoints = false;
+                this.redeemPointsText = '';
+            },
+            async searchMembers() {
+                if (this.memberQuery.trim().length < 2) {
+                    this.members = [];
+                    return;
+                }
+                this.searchingMember = true;
+                try {
+                    const res = await fetch(`${this.memberSearchUrl}?q=${encodeURIComponent(this.memberQuery.trim())}`, {
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    const data = await res.json();
+                    if (data.ok && Array.isArray(data.members)) {
+                        this.members = data.members;
+                    }
+                } catch (_) {
+                } finally {
+                    this.searchingMember = false;
+                }
+            },
+            useMaxPoints() {
+                this.usePoints = true;
+                this.redeemPointsText = String(this.maxUsablePoints);
+            },
+            async submitCheckout() {
+                if (this.submitting || this.items.length === 0) return;
+                this.errorMessage = '';
+
+                if (this.customerMode === 'member' && !this.selectedMember) {
+                    this.errorMessage = 'Pilih akun member pelanggan terlebih dahulu atau ubah ke Tamu Walk-in.';
+                    return;
+                }
+                if (this.usePoints && this.requestedPoints > 0 && this.requestedPoints < this.pointConfig.min_redeem) {
+                    this.errorMessage = `Minimal penukaran adalah ${this.pointConfig.min_redeem} poin.`;
+                    return;
+                }
+                if (this.paymentMethod === 'tunai' && this.totalPay > 0) {
+                    if (this.uangDiterimaText !== '' && this.cashReceivedNumeric < this.totalPay) {
+                        this.errorMessage = `Uang diterima kurang dari total tagihan (${this.formatRupiah(this.totalPay)}).`;
+                        return;
+                    }
+                }
+
+                this.submitting = true;
+                try {
+                    const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                    if (!this.idempotencyKey) {
+                        this.idempotencyKey = this.generateIdempotencyKey();
+                    }
+                    const response = await fetch(this.storeUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': token,
+                            'Idempotency-Key': this.idempotencyKey,
+                        },
+                        body: JSON.stringify({
+                            items: this.items.map((i) => ({ id: i.key, qty: i.jumlah })),
+                            service_type: this.serviceType,
+                            nomor_meja: this.serviceType === 'cafe' ? this.nomorMeja : '',
+                            room_id: this.serviceType === 'cowork' ? this.roomId : null,
+                            seat_code: this.serviceType === 'cowork' ? this.seatCode : '',
+                            member_id: this.customerMode === 'member' && this.selectedMember ? this.selectedMember.id : null,
+                            nama_tamu: this.namaTamu,
+                            no_hp_tamu: this.noHpTamu,
+                            poin_digunakan: this.usePoints && this.requestedPoints >= this.pointConfig.min_redeem ? this.requestedPoints : 0,
+                            payment_method: this.paymentMethod,
+                            uang_diterima: this.paymentMethod === 'tunai'
+                                ? (this.uangDiterimaText !== '' ? this.cashReceivedNumeric : this.totalPay)
+                                : null,
+                            catatan: this.catatan,
+                        }),
+                    });
+
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        this.errorMessage = payload.message || 'Gagal memproses checkout pesanan menu.';
+                        this.submitting = false;
+                        return;
+                    }
+
+                    window.location.href = payload.receipt_url;
+                } catch (e) {
+                    this.errorMessage = 'Terjadi gangguan koneksi saat menyimpan transaksi.';
+                    this.submitting = false;
+                }
+            }
+        }"
+        class="space-y-6"
+    >
+        {{-- Header --}}
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+            <div>
+                <a
+                    href="{{ route('kasir.menu') }}"
+                    wire:navigate
+                    class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800] hover:underline mb-2"
+                >
+                    <iconify-icon icon="lucide:arrow-left" width="14" height="14" class="block"></iconify-icon>
+                    <span>Kembali ke Katalog Menu</span>
+                </a>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                        Checkout Pesanan Menu
+                    </h1>
+                    <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
+                        Kasir POS
+                    </span>
+                </div>
+                <p class="mt-0.5 font-body text-xs text-slate-500">{{ $kasirDate }}</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {{-- Kolom Kiri: Item, Pelanggan, Lokasi Antar --}}
+            <div class="lg:col-span-7 space-y-5">
+
+                {{-- 1. Daftar Item Pesanan --}}
+                <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">1. Rincian Item Pesanan</h2>
+                        <a href="{{ route('kasir.menu') }}" wire:navigate class="font-sans text-xs font-bold text-[#1B3800] hover:underline">
+                            + Tambah Menu
+                        </a>
+                    </div>
+
+                    <div class="divide-y divide-slate-100">
+                        <template x-for="row in items" :key="row.key">
+                            <div class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <img :src="row.image" :alt="row.nama_item_saat_pesan" class="w-12 h-12 rounded-xl object-cover bg-[#F4F6EE] shrink-0">
+                                    <div class="min-w-0">
+                                        <p class="font-sans text-sm font-bold text-[#1B3800] truncate" x-text="row.nama_item_saat_pesan"></p>
+                                        <p class="font-body text-xs text-slate-500" x-text="`${formatRupiah(row.harga_satuan_saat_pesan)} / porsi`"></p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-4 shrink-0">
+                                    <div class="flex items-center gap-2">
+                                        <button @click="decrementQty(row.key)" type="button" class="w-7 h-7 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] text-xs font-bold inline-flex items-center justify-center cursor-pointer">&minus;</button>
+                                        <span class="font-sans text-xs font-bold text-[#1B3800] w-5 text-center" x-text="row.jumlah"></span>
+                                        <button @click="incrementQty(row.key)" type="button" class="w-7 h-7 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] text-xs font-bold inline-flex items-center justify-center cursor-pointer">+</button>
+                                    </div>
+                                    <span class="font-sans text-sm font-extrabold text-[#1B3800] w-24 text-right" x-text="formatRupiah(row.harga_satuan_saat_pesan * row.jumlah)"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                {{-- 2. Data Pelanggan & Member Poin --}}
+                <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">2. Data Pelanggan</h2>
+
+                    <div class="inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70">
+                        <button
+                            @click="selectCustomerMode('walkin')"
+                            :class="customerMode === 'walkin' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'"
+                            type="button"
+                            class="px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Tamu Walk-in
+                        </button>
+                        <button
+                            @click="selectCustomerMode('member')"
+                            :class="customerMode === 'member' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800]'"
+                            type="button"
+                            class="px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Member Terdaftar (Poin)
+                        </button>
+                    </div>
+
+                    <div x-show="customerMode === 'walkin'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Nama Tamu (opsional)</label>
+                            <input
+                                x-model="namaTamu"
+                                type="text"
+                                placeholder="Default: Tamu Walk-in"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">No. HP Tamu (opsional)</label>
+                            <input
+                                x-model="noHpTamu"
+                                type="text"
+                                placeholder="08xxxxxxxxxx"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
+                    </div>
+
+                    <div x-cloak x-show="customerMode === 'member'" class="space-y-3">
+                        <div class="flex gap-2">
+                            <input
+                                x-model="memberQuery"
+                                @input.debounce.300ms="searchMembers()"
+                                type="search"
+                                placeholder="Cari nama, email, atau no. HP member..."
+                                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
+
+                        <div class="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                            <template x-for="m in members" :key="m.id">
+                                <button
+                                    @click="selectMember(m)"
+                                    type="button"
+                                    :class="selectedMember && selectedMember.id === m.id ? 'border-[#94DD22] bg-[#F4F6EE]' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                                    class="w-full text-left px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="font-sans text-xs font-bold text-[#1B3800] truncate" x-text="m.nama"></p>
+                                        <p class="font-body text-[11px] text-slate-500 truncate" x-text="`${m.email_masked}${m.no_hp_masked ? ' · ' + m.no_hp_masked : ''}`"></p>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold shrink-0" x-text="`${m.available_points} Poin`"></span>
+                                </button>
+                            </template>
+                            <p x-show="memberQuery.trim().length < 2 && !selectedMember" class="text-xs text-slate-400 py-3 text-center">
+                                Ketik minimal 2 karakter nama, email, atau no. HP untuk mencari member.
+                            </p>
+                            <p x-show="memberQuery.trim().length >= 2 && members.length === 0 && !searchingMember" class="text-xs text-slate-400 py-3 text-center">
+                                Member tidak ditemukan.
+                            </p>
+                        </div>
+
+                        {{-- Penukaran Poin Member --}}
+                        <div x-show="selectedMember" class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-4 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="font-sans text-xs font-bold text-[#1B3800]" x-text="`Tukar Poin — ${selectedMember?.nama || ''}`"></p>
+                                    <p class="font-body text-[11px] text-slate-500" x-text="`Saldo ${availablePoints} poin · 1 poin = ${formatRupiah(pointConfig.rupiah_per_point)} · Maks ${maxUsablePoints} poin`"></p>
+                                </div>
+                                <button
+                                    @click="usePoints = !usePoints; if (!usePoints) redeemPointsText = '';"
+                                    :disabled="maxUsablePoints < pointConfig.min_redeem"
+                                    :class="usePoints ? 'bg-[#1B3800] text-white' : 'bg-white text-[#1B3800] border border-slate-200'"
+                                    type="button"
+                                    class="px-3 py-1.5 rounded-full text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                                >
+                                    <span x-text="usePoints ? 'Aktif' : 'Pakai Poin'"></span>
+                                </button>
+                            </div>
+
+                            <div x-show="usePoints" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                                <div class="flex items-center gap-2">
+                                    <input
+                                        x-model="redeemPointsText"
+                                        type="text"
+                                        inputmode="numeric"
+                                        placeholder="Jumlah poin"
+                                        class="w-28 px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-sans text-xs font-bold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                                    >
+                                    <button @click="useMaxPoints()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">
+                                        Maksimal
+                                    </button>
+                                </div>
+                                <span class="font-sans text-xs font-bold text-emerald-700" x-text="`Potongan: -${formatRupiah(pointDiscount)}`"></span>
+                            </div>
+                            <p x-show="pointValidationHint !== ''" class="text-[11px] text-amber-700 font-medium" x-text="pointValidationHint"></p>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- 3. Lokasi Layanan & Catatan --}}
+                <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">3. Lokasi Penyajian / Pengantaran</h2>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <button
+                            @click="serviceType = 'cafe'"
+                            :class="serviceType === 'cafe' ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold' : 'bg-white border-slate-200 text-slate-600'"
+                            type="button"
+                            class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
+                        >
+                            Area Cafe
+                        </button>
+                        <button
+                            @click="serviceType = 'cowork'"
+                            :class="serviceType === 'cowork' ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold' : 'bg-white border-slate-200 text-slate-600'"
+                            type="button"
+                            class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
+                        >
+                            Coworking Space
+                        </button>
+                        <button
+                            @click="serviceType = 'takeaway'"
+                            :class="serviceType === 'takeaway' ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold' : 'bg-white border-slate-200 text-slate-600'"
+                            type="button"
+                            class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
+                        >
+                            Takeaway
+                        </button>
+                    </div>
+
+                    <div x-show="serviceType === 'cafe'" class="space-y-2">
+                        <label class="block font-sans text-xs font-bold text-[#1B3800]">Nomor Meja Cafe</label>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="tbl in cafeTables" :key="tbl">
+                                <button
+                                    @click="nomorMeja = tbl"
+                                    :class="nomorMeja === tbl ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200'"
+                                    type="button"
+                                    class="px-3 py-1.5 rounded-full border font-sans text-xs font-bold cursor-pointer"
+                                    x-text="tbl"
+                                ></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div x-cloak x-show="serviceType === 'cowork'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Pilih Ruangan</label>
+                            <select
+                                x-model="roomId"
+                                @change="onRoomChange()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] bg-white focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                                <template x-for="room in coworkRooms" :key="room.id">
+                                    <option :value="String(room.id)" x-text="`${room.name} (${room.jenis_ruangan === 'shared' ? 'Shared' : 'Private'})`"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div x-show="selectedRoom && selectedRoom.seats && selectedRoom.seats.length > 0">
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Nomor Kursi (Shared)</label>
+                            <select
+                                x-model="seatCode"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] bg-white focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                                <template x-for="seat in (selectedRoom?.seats || [])" :key="seat">
+                                    <option :value="seat" x-text="`Kursi ${seat}`"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Catatan Pesanan (opsional)</label>
+                        <input
+                            x-model="catatan"
+                            type="text"
+                            placeholder="Contoh: Less ice, gula terpisah, bungkus rapi..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
+                </section>
+            </div>
+
+            {{-- Kolom Kanan: Pembayaran & Ringkasan Final --}}
+            <aside class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 sticky top-20 space-y-5 shadow-xs">
+                <h2 class="font-sans text-base font-extrabold text-[#1B3800] pb-3 border-b border-slate-100">
+                    4. Pembayaran &amp; Ringkasan Tagihan
+                </h2>
+
+                <div>
+                    <p class="font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <template x-for="opt in [
+                            { value: 'qris', label: 'QRIS' },
+                            { value: 'tunai', label: 'Tunai (Cash)' },
+                            { value: 'kartu_bank', label: 'Kartu Bank' },
+                            { value: 'e_wallet', label: 'E-Wallet' }
+                        ]" :key="opt.value">
+                            <button
+                                @click="paymentMethod = opt.value"
+                                :class="paymentMethod === opt.value
+                                    ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
+                                    : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                                type="button"
+                                class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
+                                x-text="opt.label"
+                            ></button>
+                        </template>
+                    </div>
+                </div>
+
+                {{-- Kalkulator Tunai --}}
+                <div x-cloak x-show="paymentMethod === 'tunai' && totalPay > 0" class="rounded-2xl bg-[#F4F6EE] p-4 space-y-3 border border-slate-200/70">
+                    <div>
+                        <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1">Uang Tunai Diterima</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 font-sans text-xs font-bold text-slate-500">Rp</span>
+                            <input
+                                x-model="uangDiterimaText"
+                                type="text"
+                                inputmode="numeric"
+                                data-rupiah-input
+                                :placeholder="formatDigits(totalPay)"
+                                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 font-sans text-sm font-bold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        <button @click="setCashPreset(totalPay)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Uang Pas</button>
+                        <button @click="setCashPreset(50000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Rp 50.000</button>
+                        <button @click="setCashPreset(100000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Rp 100.000</button>
+                        <button @click="setCashPreset(200000)" type="button" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-[#D7F59E] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer">Rp 200.000</button>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-200/80 text-xs">
+                        <span class="font-medium text-slate-600">Kembalian</span>
+                        <span
+                            :class="cashInsufficient ? 'text-red-600' : 'text-emerald-700'"
+                            class="font-sans text-sm font-extrabold"
+                            x-text="cashInsufficient ? 'Uang Kurang' : formatRupiah(Math.max(0, cashChange))"
+                        ></span>
+                    </div>
+                </div>
+
+                {{-- Ringkasan Nominal --}}
+                <div class="space-y-2 text-xs pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between text-slate-600">
+                        <span>Subtotal Menu</span>
+                        <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(subtotal)"></span>
+                    </div>
+                    <div x-show="pointDiscount > 0" class="flex items-center justify-between text-emerald-700">
+                        <span x-text="`Potongan Poin (${requestedPoints} poin)`"></span>
+                        <span class="font-sans font-semibold" x-text="`-${formatRupiah(pointDiscount)}`"></span>
+                    </div>
+                    <div x-show="persenPajak > 0" class="flex items-center justify-between text-slate-600">
+                        <span x-text="`Pajak (${persenPajak}%)`"></span>
+                        <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(taxAmount)"></span>
+                    </div>
+                    <div class="flex items-center justify-between pt-2.5 border-t border-slate-200/80 text-[#1B3800]">
+                        <span class="font-sans text-sm font-extrabold">Total Tagihan</span>
+                        <span class="font-sans text-2xl font-extrabold" x-text="formatRupiah(totalPay)"></span>
+                    </div>
+                    <div x-show="estimatedEarnedPoints > 0" class="flex items-center justify-between text-[11px] text-emerald-700 pt-1">
+                        <span>Estimasi Poin Diperoleh Member</span>
+                        <span class="font-bold" x-text="`+${estimatedEarnedPoints} Poin`"></span>
+                    </div>
+                </div>
+
+                <div x-cloak x-show="errorMessage !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 font-medium" x-text="errorMessage"></div>
+
+                <button
+                    @click="submitCheckout()"
+                    :disabled="submitting || items.length === 0 || cashInsufficient"
+                    type="button"
+                    class="w-full py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 text-[#1B3800] font-sans text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
+                >
+                    <iconify-icon icon="lucide:check-circle-2" width="18" height="18" class="block"></iconify-icon>
+                    <span x-text="submitting ? 'Memproses Transaksi...' : 'Konfirmasi & Bayar Lunas'"></span>
+                </button>
+            </aside>
+        </div>
+    </div>
+@endsection

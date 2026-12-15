@@ -71,7 +71,7 @@
                     Buka Transaksi Menu
                 </a>
                 <a
-                    href="{{ route('kasir.menu', ['kategori' => 'sewa-ruang']) }}"
+                    href="{{ route('kasir.rooms') }}"
                     class="px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all"
                 >
                     Buka Transaksi Ruangan
