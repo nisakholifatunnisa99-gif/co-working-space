@@ -8,7 +8,7 @@
 @section('title', 'Pesan Ruangan — Pangrango Space')
 
 @section('content')
-    <div x-data="{ filter: 'all' }" class="space-y-6 animate-fade-up">
+    <div x-data="{ filter: 'all' }" class="space-y-6 animate-fade-up pg-calm-catalog">
 
         @if (session('success'))
             <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs sm:text-sm font-body text-[#1B3800] flex items-center gap-2.5">

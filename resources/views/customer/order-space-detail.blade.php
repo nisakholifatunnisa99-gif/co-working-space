@@ -443,7 +443,7 @@
 
             {{-- ================= KOLOM KANAN: RINGKASAN PEMBELIAN ================= --}}
             <aside class="xl:col-span-4 xl:sticky xl:top-6">
-                <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
                     <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">
                         Ringkasan Pembelian
                     </h2>
@@ -550,12 +550,10 @@
                             <span x-text="`Diskon Poin (${appliedPoints} poin)`"></span>
                             <span x-text="`- ${formatRupiah(pointDiscount)}`" class="font-bold"></span>
                         </div>
-                        @if ($persenPajak > 0)
-                            <div class="flex items-center justify-between text-slate-600">
-                                <span>Pajak ({{ $persenPajak }}%)</span>
-                                <span x-text="formatRupiah(taxAmount)" class="font-bold text-[#1B3800]"></span>
-                            </div>
-                        @endif
+                        <div class="flex items-center justify-between text-slate-600">
+                            <span>Pajak ({{ $persenPajak }}%)</span>
+                            <span x-text="formatRupiah(taxAmount)" class="font-bold text-[#1B3800]"></span>
+                        </div>
                     </div>
 
                     <div class="pt-3 border-t border-slate-200 flex items-center justify-between">

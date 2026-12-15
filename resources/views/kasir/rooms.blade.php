@@ -512,7 +512,7 @@
                 }
             }
         }"
-        class="space-y-6"
+        class="space-y-6 pg-calm-catalog"
     >
         @if (empty($rooms))
             <div class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/60 p-10 text-center">
@@ -1087,7 +1087,7 @@
                     </div>
 
                     {{-- ================= KOLOM KANAN: RINGKASAN PEMBELIAN (STICKY) ================= --}}
-                    <aside class="lg:col-span-4 lg:sticky lg:top-20 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
+                    <aside class="lg:col-span-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
                         <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
                             Ringkasan Pembelian
                         </h2>
@@ -1180,7 +1180,7 @@
                                 <span>Potongan Poin</span>
                                 <span class="font-sans font-semibold" x-text="`-${formatRupiah(pointDiscount)}`"></span>
                             </div>
-                            <div x-show="taxAmount > 0" class="flex items-center justify-between">
+                            <div class="flex items-center justify-between">
                                 <span class="text-slate-500" x-text="`Pajak (${persenPajak}%)`"></span>
                                 <span class="font-sans font-semibold text-[#1B3800]" x-text="formatRupiah(taxAmount)"></span>
                             </div>
