@@ -17,6 +17,7 @@ use App\Http\Controllers\Customer\OrderHistoryController;
 use App\Http\Controllers\Customer\OrderMenuController;
 use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
+use App\Http\Controllers\FaqContactController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
 use App\Http\Controllers\Kasir\KasirController;
@@ -37,6 +38,9 @@ Route::get('/coworking', [PublicCoworkingController::class, 'index'])->name('cow
 Route::get('/coworking/{id}', [PublicCoworkingController::class, 'show'])->name('coworking.show');
 Route::get('/about', fn () => view('pages.about'))->name('about');
 Route::get('/faq', fn () => view('pages.faq'))->name('faq');
+Route::post('/faq/kontak', [FaqContactController::class, 'store'])
+    ->middleware('throttle:faq-contact')
+    ->name('faq.contact.store');
 Route::get('/syarat-ketentuan', fn () => view('pages.terms'))->name('terms');
 
 Route::get('/booking', function () {

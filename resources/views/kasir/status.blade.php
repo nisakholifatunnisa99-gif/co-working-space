@@ -73,6 +73,12 @@
                 clearTimeout(this.toastTimer);
                 this.toastTimer = setTimeout(() => { this.toastMessage = ''; }, 3500);
             },
+            isMenuLoading(id) {
+                return Boolean(this.loadingMap['menu-' + id]);
+            },
+            isRoomLoading(id) {
+                return Boolean(this.loadingMap['room-' + id]);
+            },
             syncSidebarBadge(count) {
                 const badge = document.querySelector('[data-pending-status-badge]');
                 if (!badge) return;
@@ -261,11 +267,11 @@
                             <button
                                 x-show="order.status === 'Sedang Disiapkan'"
                                 @click="updateMenuStatus(order, 'disajikan')"
-                                :disabled="loadingMap[`menu-${order.id}`]"
+                                :disabled="isMenuLoading(order.id)"
                                 type="button"
                                 class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
                             >
-                                <span x-text="loadingMap[`menu-${order.id}`] ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
+                                <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
                             </button>
 
                             <template x-if="order.status !== 'Sedang Disiapkan'">
@@ -276,7 +282,7 @@
                                     </span>
                                     <button
                                         @click="updateMenuStatus(order, 'diproses')"
-                                        :disabled="loadingMap[`menu-${order.id}`]"
+                                        :disabled="isMenuLoading(order.id)"
                                         type="button"
                                         class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
                                     >
@@ -333,7 +339,7 @@
                         <div class="flex flex-wrap items-center justify-end gap-2">
                             <button
                                 @click="setRoomStatus(room, 'checkin')"
-                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Menunggu'"
+                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
                                 :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
                                 type="button"
                                 class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
@@ -342,7 +348,7 @@
                             </button>
                             <button
                                 @click="setRoomStatus(room, 'checkout')"
-                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Check-in'"
+                                :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
                                 :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
                                 type="button"
                                 class="px-4 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
@@ -351,7 +357,7 @@
                             </button>
                             <button
                                 @click="setRoomStatus(room, 'no_show')"
-                                :disabled="loadingMap[`room-${room.id}`] || room.status !== 'Menunggu'"
+                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
                                 :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
                                 type="button"
                                 class="px-4 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
