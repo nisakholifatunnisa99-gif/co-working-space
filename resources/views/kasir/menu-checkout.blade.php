@@ -341,7 +341,7 @@
                 {{-- 1. Daftar Item Pesanan --}}
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">1. Rincian Item Pesanan</h2>
+                        <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Rincian Item Pesanan</h2>
                         <a href="{{ route('kasir.menu') }}" wire:navigate class="font-sans text-xs font-bold text-[#1B3800] hover:underline">
                             + Tambah Menu
                         </a>
@@ -373,7 +373,7 @@
 
                 {{-- 2. Data Pelanggan & Member Poin --}}
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">2. Data Pelanggan</h2>
+                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Data Pelanggan</h2>
 
                     <div class="inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/70">
                         <button
@@ -489,7 +489,7 @@
 
                 {{-- 3. Lokasi Layanan & Catatan --}}
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">3. Lokasi Penyajian / Pengantaran</h2>
+                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Lokasi Penyajian / Pengantaran</h2>
 
                     <div class="grid grid-cols-3 gap-2">
                         <button
@@ -574,7 +574,7 @@
             {{-- Kolom Kanan: Pembayaran & Ringkasan Final --}}
             <aside class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 sticky top-20 space-y-5 shadow-xs">
                 <h2 class="font-sans text-base font-extrabold text-[#1B3800] pb-3 border-b border-slate-100">
-                    4. Pembayaran &amp; Ringkasan Tagihan
+                     Pembayaran &amp; Ringkasan Tagihan
                 </h2>
 
                 <div>

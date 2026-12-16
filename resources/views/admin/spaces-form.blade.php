@@ -55,7 +55,7 @@
                 this.bonuses.push({ id_menu: menu.id, name: menu.name, qty: 1 });
             }
         }"
-        class="max-w-3xl space-y-6"
+        class="w-full space-y-6"
     >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>

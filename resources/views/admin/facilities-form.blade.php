@@ -8,7 +8,7 @@
 @section('title', ($isEdit ? 'Edit Fasilitas' : 'Tambah Fasilitas') . ' — Admin Pangrango Space')
 
 @section('content')
-    <div class="max-w-3xl space-y-6">
+    <div class="w-full space-y-6">
         <div class="pb-4 border-b border-slate-200">
             <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
                 {{ $isEdit ? 'Edit Fasilitas' : 'Tambah Fasilitas' }}

@@ -59,7 +59,7 @@
                 this.packageItems.push({ id_menu: found.id, name: found.name, qty: 1 });
             }
         }"
-        class="max-w-3xl space-y-6"
+        class="w-full space-y-6"
     >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -68,12 +68,12 @@
             </div>
 
             @if (!$isEdit)
-                <div class="inline-flex items-center gap-1.5 p-1 rounded-full border border-slate-200 bg-white self-start">
+                <div class="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 rounded-full border border-slate-200 bg-white w-full sm:w-auto shrink-0">
                     <button
                         type="button"
                         @click="type = 'menu'"
                         :class="type === 'menu' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800] hover:bg-[#F4F6EE]'"
-                        class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors"
+                        class="px-4 py-2 sm:py-1.5 rounded-full text-xs font-bold text-center whitespace-nowrap cursor-pointer transition-colors"
                     >
                         Menu Satuan
                     </button>
@@ -81,7 +81,7 @@
                         type="button"
                         @click="type = 'paket'"
                         :class="type === 'paket' ? 'bg-[#1B3800] text-white' : 'text-[#1B3800] hover:bg-[#F4F6EE]'"
-                        class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors"
+                        class="px-4 py-2 sm:py-1.5 rounded-full text-xs font-bold text-center whitespace-nowrap cursor-pointer transition-colors"
                     >
                         Paket Menu
                     </button>

@@ -105,15 +105,7 @@
                 <p class="mt-0.5 font-body text-xs text-slate-500">Atur PPN ruangan, PPN menu, rasio reward poin, serta aturan perolehan &amp; penukaran poin di database</p>
             </div>
 
-            <button
-                @click="saveSettings()"
-                :disabled="submitting"
-                type="button"
-                class="self-start sm:self-auto px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-60 text-[#1B3800] font-sans text-xs font-extrabold transition-all shadow-xs cursor-pointer shrink-0"
-                x-text="submitting ? 'Menyimpan...' : 'Simpan Pengaturan'"
-            >
-                Simpan Pengaturan
-            </button>
+            
         </div>
 
         @if (session('success'))

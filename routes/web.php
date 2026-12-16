@@ -37,6 +37,7 @@ Route::get('/coworking', [PublicCoworkingController::class, 'index'])->name('cow
 Route::get('/coworking/{id}', [PublicCoworkingController::class, 'show'])->name('coworking.show');
 Route::get('/about', fn () => view('pages.about'))->name('about');
 Route::get('/faq', fn () => view('pages.faq'))->name('faq');
+Route::get('/syarat-ketentuan', fn () => view('pages.terms'))->name('terms');
 
 Route::get('/booking', function () {
     if (auth()->check()) {

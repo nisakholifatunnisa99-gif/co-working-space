@@ -2,6 +2,18 @@
 
 @section('title', 'FAQ — Pangrango Space')
 
+@push('styles')
+<style>
+    html.faq-jump-pending body { opacity: 0 !important; }
+</style>
+<script>
+    if (window.location.hash === '#kontak') {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        document.documentElement.classList.add('faq-jump-pending');
+    }
+</script>
+@endpush
+
 @php
     // =========================================================================
     // DATA FALLBACK DUMMY FAQ (Nantinya bisa dikirim dari Controller / Database)
@@ -330,7 +342,7 @@
     </section>
 
     {{-- ================= SECTION 3: KONTAK & KIRIM PESAN ================= --}}
-    <section class="bg-white pb-20 pt-4">
+    <section id="kontak" class="scroll-mt-24 bg-white pb-20 pt-4">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
             <div class="reveal">
@@ -538,4 +550,38 @@
         </div>
     </section>
     </div>
+
+    <script>
+        (() => {
+            if (window.location.hash !== '#kontak') return;
+
+            let revealed = false;
+            const jumpAndReveal = () => {
+                const target = document.getElementById('kontak');
+                if (target) {
+                    target.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-visible'));
+                    const top = target.getBoundingClientRect().top + window.scrollY - 88;
+                    window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+                }
+                if (!revealed) {
+                    revealed = true;
+                    document.documentElement.classList.remove('faq-jump-pending');
+                }
+            };
+
+            const finish = () => {
+                requestAnimationFrame(() => {
+                    jumpAndReveal();
+                    setTimeout(jumpAndReveal, 60);
+                });
+            };
+
+            if (document.readyState === 'complete') {
+                finish();
+            } else {
+                window.addEventListener('load', finish, { once: true });
+                setTimeout(finish, 350);
+            }
+        })();
+    </script>
 @endsection

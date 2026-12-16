@@ -18,7 +18,7 @@
 @section('content')
     <div
         x-data="paymentCountdown(@js($expiresAtIso), @js($isWaiting))"
-        class="max-w-4xl mx-auto space-y-6 animate-fade-up"
+        class="w-full space-y-6 animate-fade-up"
     >
         {{-- Header & Navigasi Kembali --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

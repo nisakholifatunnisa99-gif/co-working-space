@@ -3,7 +3,7 @@
 @section('title', 'Edit Menu — Admin Pangrango Space')
 
 @section('content')
-    <div x-data="{ photoPreview: @js($currentImage) }" class="max-w-3xl space-y-6">
+    <div x-data="{ photoPreview: @js($currentImage) }" class="w-full space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">Edit Menu</h1>

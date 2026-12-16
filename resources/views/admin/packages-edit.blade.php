@@ -37,7 +37,7 @@
                 this.items.splice(idx, 1);
             }
         }"
-        class="max-w-3xl space-y-6"
+        class="w-full space-y-6"
     >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
