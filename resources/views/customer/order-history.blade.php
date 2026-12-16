@@ -119,7 +119,7 @@
                     Riwayat Pesanan (Ruangan &amp; Menu)
                 </h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk QR E-Ticket.
+                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk booking.
                 </p>
             </div>
 
@@ -321,8 +321,8 @@
                                         target="_blank"
                                         class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
                                     >
-                                        <iconify-icon icon="lucide:qr-code" width="14" height="14"></iconify-icon>
-                                        <span>Struk &amp; QR E-Ticket</span>
+                                        <iconify-icon icon="lucide:receipt-text" width="14" height="14"></iconify-icon>
+                                        <span>Lihat Struk</span>
                                     </a>
                                 </template>
                             </div>

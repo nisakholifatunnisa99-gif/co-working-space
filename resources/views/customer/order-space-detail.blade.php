@@ -661,7 +661,7 @@
                                 target="_blank"
                                 class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
                             >
-                                Lihat Struk &amp; QR E-Ticket
+                                Lihat Struk Booking
                             </a>
                         </template>
                         <a

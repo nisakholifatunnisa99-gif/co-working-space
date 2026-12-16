@@ -356,7 +356,7 @@
                             </span>
                         @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Booking Anda sudah berstatus <strong>Terkonfirmasi</strong>. Silakan cetak struk atau tunjukkan QR E-Ticket ke kasir saat check-in.
+                            Booking Anda sudah berstatus <strong>Terkonfirmasi</strong>. Silakan cetak struk atau tunjukkan kode booking ke kasir saat tiba di lokasi.
                         </p>
 
                         <div class="pt-2 space-y-2.5">
@@ -365,8 +365,8 @@
                                 target="_blank"
                                 class="w-full py-3 px-5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all"
                             >
-                                <iconify-icon icon="lucide:qr-code" width="16" height="16"></iconify-icon>
-                                <span>Lihat Struk &amp; QR E-Ticket</span>
+                                <iconify-icon icon="lucide:receipt-text" width="16" height="16"></iconify-icon>
+                                <span>Lihat Struk Booking</span>
                             </a>
                             <a
                                 href="{{ route('customer.orders') }}"
