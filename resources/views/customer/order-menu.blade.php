@@ -78,20 +78,6 @@
             pointsInput: '',
             category: 'semua',
             search: '',
-            paymentMethod: 'e_wallet',
-            paymentChannel: 'GoPay',
-            paymentOptions: {
-                kartu_bank: {
-                    label: 'Kartu Bank',
-                    desc: 'Debit, Kredit & Virtual Account via Midtrans',
-                    channels: ['BCA', 'Mandiri', 'BNI', 'BRI', 'Visa / Mastercard']
-                },
-                e_wallet: {
-                    label: 'E-Wallet',
-                    desc: 'Dompet digital & QRIS via Midtrans',
-                    channels: ['GoPay', 'QRIS', 'DANA', 'OVO', 'ShopeePay']
-                }
-            },
             checkoutOpen: false,
             submitting: false,
             errorMsg: '',
@@ -203,7 +189,6 @@
                 if (this.cartTotal < this.pointConfig.nominal_per_point) return 0;
                 return Math.floor(this.cartTotal / this.pointConfig.nominal_per_point) * this.pointConfig.points_per_step;
             },
-            get currentPaymentMeta() { return this.paymentOptions[this.paymentMethod] || this.paymentOptions.e_wallet; },
             get visibleMenusCount() {
                 const q = this.search.trim().toLowerCase();
                 return Array.from(this.$refs.menuGrid?.querySelectorAll('[data-category]') || [])
@@ -246,12 +231,6 @@
             applyMaxPoints() {
                 this.usePoints = true;
                 this.pointsInput = this.maxRedeemablePoints > 0 ? String(this.maxRedeemablePoints) : '';
-            },
-            selectPaymentMethod(method) {
-                if (!this.paymentOptions[method]) return;
-                this.paymentMethod = method;
-                this.paymentChannel = this.paymentOptions[method].channels[0];
-                this.errorMsg = '';
             },
             matches(cat, searchText) {
                 const q = this.search.trim().toLowerCase();
@@ -314,8 +293,6 @@
                             location: this.deliveryLocation,
                             seat: this.seat || null,
                             poin_digunakan: this.appliedPoints,
-                            payment_method: this.isFreeOrder ? 'internal_zero' : this.paymentMethod,
-                            payment_channel: this.isFreeOrder ? 'Gratis (Poin)' : this.paymentChannel,
                             items: this.cart.map((i) => ({ id: String(i.id), qty: Number(i.qty) }))
                         })
                     });
@@ -333,7 +310,7 @@
                     this.pointsInput = '';
                     this.checkoutOpen = false;
                     if (data.requires_payment && data.pay_url) {
-                        window.location.href = data.pay_url;
+                        window.location.href = data.pay_url + (data.pay_url.includes('?') ? '&' : '?') + 'auto_pay=1';
                         return;
                     }
                     this.lastOrderCode = data.kode_transaksi || '';
@@ -694,63 +671,18 @@
                     </div>
                 </div>
 
-                {{-- Metode Pembayaran (Midtrans Ready) — disembunyikan bila Total Rp0 / Gratis --}}
-                <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]">Metode Pembayaran</span>
-                        <span class="px-2 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[10px] font-semibold text-[#1B3800]">
-                            Midtrans Ready
+                {{-- Info Pembayaran via Midtrans Snap — disembunyikan bila Total Rp0 / Gratis --}}
+                <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200">
+                    <div class="rounded-xl border border-[#C3E69A] bg-[#F7FAF1] p-3 flex items-start gap-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 mt-0.5">
+                            <iconify-icon icon="lucide:shield-check" width="15" height="15"></iconify-icon>
                         </span>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('kartu_bank')"
-                            :class="paymentMethod === 'kartu_bank' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2"
-                        >
-                            <span
-                                :class="paymentMethod === 'kartu_bank' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-                            >
-                                <iconify-icon icon="lucide:credit-card" width="14" height="14"></iconify-icon>
-                            </span>
-                            <div class="min-w-0">
-                                <span class="block font-sans text-[11px] font-bold text-[#1B3800] truncate">Kartu Bank</span>
-                                <span class="block font-body text-[10px] text-slate-500 truncate">Debit / VA</span>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('e_wallet')"
-                            :class="paymentMethod === 'e_wallet' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2"
-                        >
-                            <span
-                                :class="paymentMethod === 'e_wallet' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-                            >
-                                <iconify-icon icon="lucide:wallet" width="14" height="14"></iconify-icon>
-                            </span>
-                            <div class="min-w-0">
-                                <span class="block font-sans text-[11px] font-bold text-[#1B3800] truncate">E-Wallet</span>
-                                <span class="block font-body text-[10px] text-slate-500 truncate">GoPay / QRIS</span>
-                            </div>
-                        </button>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        <template x-for="ch in currentPaymentMeta.channels" :key="ch">
-                            <button
-                                type="button"
-                                @click="paymentChannel = ch"
-                                :class="paymentChannel === ch ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-slate-600 border-slate-200 hover:border-[#94DD22]'"
-                                class="px-2.5 py-1 rounded-lg border font-body text-[10px] font-semibold transition-all cursor-pointer"
-                                x-text="ch"
-                            ></button>
-                        </template>
+                        <div class="min-w-0">
+                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Pembayaran via Midtrans</span>
+                            <p class="mt-0.5 font-body text-[11px] text-slate-600 leading-snug">
+                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank) dipilih langsung di pop-up Midtrans setelah konfirmasi.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -860,62 +792,10 @@
                     </div>
                 </div>
 
-                {{-- Pilih Metode Pembayaran di Modal (disembunyikan bila Gratis Rp0) --}}
-                <div x-show="!isFreeOrder" class="mt-4 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]">Pilih Metode Pembayaran</span>
-                        <span class="font-body text-[10px] font-semibold text-[#5b8e09]">Gateway Midtrans</span>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('kartu_bank')"
-                            :class="paymentMethod === 'kartu_bank' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-3 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5"
-                        >
-                            <span
-                                :class="paymentMethod === 'kartu_bank' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                            >
-                                <iconify-icon icon="lucide:credit-card" width="16" height="16"></iconify-icon>
-                            </span>
-                            <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Kartu Bank</span>
-                                <span class="block font-body text-[10px] text-slate-500">Debit / Kredit / VA</span>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('e_wallet')"
-                            :class="paymentMethod === 'e_wallet' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-3 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5"
-                        >
-                            <span
-                                :class="paymentMethod === 'e_wallet' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                            >
-                                <iconify-icon icon="lucide:wallet" width="16" height="16"></iconify-icon>
-                            </span>
-                            <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">E-Wallet</span>
-                                <span class="block font-body text-[10px] text-slate-500">GoPay / QRIS / DANA</span>
-                            </div>
-                        </button>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        <template x-for="ch in currentPaymentMeta.channels" :key="ch">
-                            <button
-                                type="button"
-                                @click="paymentChannel = ch"
-                                :class="paymentChannel === ch ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#94DD22]'"
-                                class="px-3 py-1 rounded-full border font-body text-[11px] font-semibold transition-all cursor-pointer"
-                                x-text="ch"
-                            ></button>
-                        </template>
-                    </div>
+                {{-- Info Midtrans Snap di Modal (disembunyikan bila Gratis Rp0) --}}
+                <div x-show="!isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-start gap-2.5">
+                    <iconify-icon icon="lucide:shield-check" width="16" height="16" class="text-[#5b8e09] shrink-0 mt-0.5"></iconify-icon>
+                    <span>Setelah konfirmasi, pop-up <strong>Midtrans Snap</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank).</span>
                 </div>
 
                 <div x-cloak x-show="isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
@@ -928,7 +808,7 @@
                 <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
                     <div>
                         <span class="block font-body text-xs font-semibold text-slate-600">Total Pembayaran</span>
-                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Tanpa Midtrans' : `${currentPaymentMeta.label} · ${paymentChannel}`"></span>
+                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Tanpa Midtrans' : 'Pilih metode di pop-up Midtrans Snap'"></span>
                     </div>
                     <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                 </div>

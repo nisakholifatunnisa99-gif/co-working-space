@@ -409,6 +409,8 @@
         (function () {
             const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const snapToken = @json($snap['token_snap']);
+            const autoPay = @json(request()->boolean('auto_pay'));
 
             async function syncThenReload() {
                 try {
@@ -423,15 +425,31 @@
                 window.location.reload();
             }
 
-            document.getElementById('midtrans-pay-btn')?.addEventListener('click', () => {
-                if (typeof window.snap !== 'undefined') {
-                    window.snap.pay(@json($snap['token_snap']), {
+            function openMidtransSnap() {
+                if (typeof window.snap !== 'undefined' && snapToken) {
+                    window.snap.pay(snapToken, {
                         onSuccess: () => syncThenReload(),
                         onPending: () => syncThenReload(),
                         onError: () => window.location.reload(),
                     });
                 }
-            });
+            }
+
+            document.getElementById('midtrans-pay-btn')?.addEventListener('click', openMidtransSnap);
+
+            if (autoPay) {
+                try {
+                    const cleanUrl = new URL(window.location.href);
+                    cleanUrl.searchParams.delete('auto_pay');
+                    window.history.replaceState({}, '', cleanUrl.toString());
+                } catch (e) {}
+
+                if (typeof window.snap !== 'undefined') {
+                    openMidtransSnap();
+                } else {
+                    window.addEventListener('load', openMidtransSnap, { once: true });
+                }
+            }
         })();
     </script>
 @endif

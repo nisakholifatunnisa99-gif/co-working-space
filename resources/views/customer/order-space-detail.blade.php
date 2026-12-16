@@ -649,7 +649,7 @@
                     <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
                         <template x-if="createdBooking?.status_transaksi === 'menunggu_pembayaran'">
                             <a
-                                :href="createdBooking?.pay_url"
+                                :href="createdBooking?.pay_url ? `${createdBooking.pay_url}?auto_pay=1` : '#'"
                                 class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
                             >
                                 Bayar Sekarang (Hold 15 Mnt) &rarr;

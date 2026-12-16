@@ -152,7 +152,7 @@ class OrderMenuController extends Controller
             'location' => ['required', 'string', 'max:150'],
             'seat' => ['nullable', 'string', 'max:20'],
             'poin_digunakan' => ['nullable', 'integer', 'min:0'],
-            'payment_method' => ['nullable', 'in:kartu_bank,e_wallet,internal_zero,poin'],
+            'payment_method' => ['nullable', 'in:midtrans,kartu_bank,e_wallet,internal_zero,poin'],
             'payment_channel' => ['nullable', 'string', 'max:40'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'string'],
@@ -321,22 +321,14 @@ class OrderMenuController extends Controller
                 $holdMinutes = max(1, (int) ($holdMinutesCfg['nilai'] ?? 15));
                 $batasWaktuBayar = $isZeroTotal ? null : $now->copy()->addMinutes($holdMinutes);
 
-                $rawMethod = (string) ($validated['payment_method'] ?? '');
-                if (! $isZeroTotal && $rawMethod === '') {
-                    $rawMethod = 'e_wallet';
-                }
-
                 if ($isZeroTotal) {
                     $paymentMethod = 'internal_zero';
                     $paymentChannel = 'Gratis (Poin)';
                     $paymentLabel = 'Poin Loyalitas (Gratis Rp0 · Tanpa Midtrans)';
                 } else {
-                    $paymentMethod = in_array($rawMethod, ['kartu_bank', 'e_wallet'], true) ? $rawMethod : 'e_wallet';
-                    $paymentChannel = trim((string) ($validated['payment_channel'] ?? ''));
-                    if ($paymentChannel === '') {
-                        $paymentChannel = $paymentMethod === 'kartu_bank' ? 'BCA' : 'GoPay';
-                    }
-                    $paymentLabel = 'Midtrans Snap ('.($paymentMethod === 'kartu_bank' ? 'Kartu Bank' : 'E-Wallet').' · '.$paymentChannel.')';
+                    $paymentMethod = 'midtrans';
+                    $paymentChannel = 'Midtrans Snap';
+                    $paymentLabel = 'Midtrans Snap';
                 }
 
                 $effectiveSeat = ($serviceType === 'cowork' && $ruangan->jenis_ruangan === 'private')
