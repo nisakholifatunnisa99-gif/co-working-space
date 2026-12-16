@@ -5,6 +5,12 @@
     $packages = $packages ?? [];
     $categoryNames = $categoryNames ?? [];
     $activeTab = $activeTab ?? 'menus';
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
+    $canCreateCategory = $permService->hasPermission($userRole, 'manajemen_kategori', 'C');
+    $canCreateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'C');
+    $canUpdateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'U');
+    $canDeleteMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'D');
 @endphp
 
 @section('title', 'Manajemen Menu dan Paket — Admin Pangrango Space')
@@ -105,15 +111,19 @@
             </div>
 
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-                <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
-                    + Tambah Kategori
-                </button>
-                <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
-                    + Tambah Menu
-                </a>
-                <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold">
-                    + Tambah Paket
-                </a>
+                @if ($canCreateCategory)
+                    <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
+                        + Tambah Kategori
+                    </button>
+                @endif
+                @if ($canCreateMenu)
+                    <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
+                        + Tambah Menu
+                    </a>
+                    <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold">
+                        + Tambah Paket
+                    </a>
+                @endif
             </div>
         </div>
 
@@ -156,8 +166,15 @@
                                 ></span>
                             </td>
                             <td class="py-3.5 px-5 space-x-1.5 whitespace-nowrap">
-                                <a :href="item.edit_url" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-xs font-bold text-[#1B3800]">Edit</a>
-                                <button @click="deleteItem = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-xs font-bold text-red-600 cursor-pointer">Hapus</button>
+                                @if ($canUpdateMenu)
+                                    <a :href="item.edit_url" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-xs font-bold text-[#1B3800]">Edit</a>
+                                @endif
+                                @if ($canDeleteMenu)
+                                    <button @click="deleteItem = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-xs font-bold text-red-600 cursor-pointer">Hapus</button>
+                                @endif
+                                @if (! $canUpdateMenu && ! $canDeleteMenu)
+                                    <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                @endif
                             </td>
                         </tr>
                     </template>

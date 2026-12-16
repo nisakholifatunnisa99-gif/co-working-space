@@ -427,7 +427,110 @@ class FinanceRefundAndReportExportTest extends TestCase
             $this->flushSession()->actingAs($user)->patchJson(route('finance.refunds.reject', $refund), ['alasan_ditolak' => 'Test'])->assertStatus(403);
             $this->flushSession()->actingAs($user)->get(route('finance.reports.export.pdf'))->assertStatus(403);
             $this->flushSession()->actingAs($user)->get(route('finance.reports.export.excel'))->assertStatus(403);
+            $this->flushSession()->actingAs($user)->get(route('finance.transactions.export.pdf'))->assertStatus(403);
+            $this->flushSession()->actingAs($user)->get(route('finance.transactions.export.excel'))->assertStatus(403);
         }
+    }
+
+    public function test_finance_can_view_polished_transactions_and_export_pdf_and_xlsx(): void
+    {
+        $finance = Pengguna::factory()->peran(Pengguna::PERAN_FINANCE)->create();
+        $pelanggan = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create(['nama' => 'Siti Rahma']);
+        $ruangan = $this->createRuangan('Chill Corner', 'chill-corner-tx');
+
+        $trxPaid = Transaksi::query()->create([
+            'kode_transaksi' => 'PGW-HIST-001',
+            'id_pelanggan' => $pelanggan->id_pengguna,
+            'id_ruangan' => $ruangan->id_ruangan,
+            'sumber_transaksi' => 'online',
+            'nama_tamu' => 'Siti Rahma',
+            'waktu_mulai' => Carbon::parse('2026-12-10 10:00:00', 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::parse('2026-12-10 12:00:00', 'Asia/Jakarta'),
+            'jumlah_orang' => 2,
+            'subtotal_ruangan' => 120000,
+            'subtotal_menu' => 0,
+            'total_bayar' => 120000,
+            'snapshot_harga' => ['tarif' => 60000],
+            'status_transaksi' => 'terkonfirmasi',
+        ]);
+        Pembayaran::query()->create([
+            'id_transaksi' => $trxPaid->id_transaksi,
+            'kode_order' => 'ORD-HIST-001',
+            'penyedia_pembayaran' => 'midtrans',
+            'metode_pembayaran' => 'qris',
+            'jumlah_dibayar' => 120000,
+            'status_pembayaran' => 'lunas',
+            'waktu_bayar' => Carbon::parse('2026-12-10 09:50:00', 'Asia/Jakarta'),
+            'kunci_idempoten' => 'IDEMP-HIST-001',
+        ]);
+
+        Transaksi::query()->create([
+            'kode_transaksi' => 'PGW-HIST-002',
+            'id_pelanggan' => $pelanggan->id_pengguna,
+            'id_ruangan' => $ruangan->id_ruangan,
+            'sumber_transaksi' => 'online',
+            'nama_tamu' => '=HYPERLINK("http://evil")',
+            'waktu_mulai' => Carbon::parse('2026-12-11 13:00:00', 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::parse('2026-12-11 14:00:00', 'Asia/Jakarta'),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 60000,
+            'subtotal_menu' => 0,
+            'total_bayar' => 60000,
+            'snapshot_harga' => ['tarif' => 60000],
+            'status_transaksi' => 'menunggu_pembayaran',
+        ]);
+
+        $page = $this->actingAs($finance)->get(route('finance.transactions'));
+        $page->assertOk()
+            ->assertSee('Riwayat Transaksi Finance')
+            ->assertSee('PGW-HIST-001')
+            ->assertSee('finance\/transaksi\/export\/pdf', false)
+            ->assertSee('finance\/transaksi\/export\/excel', false)
+            ->assertDontSee('window.print()', false);
+
+        // Export PDF dengan filter status
+        $pdfRes = $this->actingAs($finance)->get(route('finance.transactions.export.pdf', [
+            'status' => 'terkonfirmasi',
+        ]));
+        $pdfRes->assertOk();
+        $pdfRes->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('riwayat-transaksi-finance-', (string) $pdfRes->headers->get('Content-Disposition'));
+        $pdfBinary = (string) $pdfRes->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdfBinary);
+        $this->assertGreaterThan(1500, strlen($pdfBinary));
+
+        // Export Excel (.xlsx) semua transaksi & verifikasi XML + formula injection neutralization
+        $xlsxRes = $this->actingAs($finance)->get(route('finance.transactions.export.excel'));
+        $xlsxRes->assertOk();
+        $xlsxRes->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $entries = $this->extractZipEntries((string) $xlsxRes->getContent());
+        foreach (['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml'] as $part) {
+            $this->assertArrayHasKey($part, $entries);
+            $this->assertNotFalse(simplexml_load_string($entries[$part]), "Invalid XML on {$part}");
+        }
+        $sheetXml = $entries['xl/worksheets/sheet1.xml'];
+        $this->assertStringContainsString('PGW-HIST-001', $sheetXml);
+        $this->assertStringContainsString('PGW-HIST-002', $sheetXml);
+        $this->assertStringContainsString('&apos;=HYPERLINK', $sheetXml);
+        $this->assertStringContainsString('orientation="landscape"', $sheetXml);
+        $this->assertStringContainsString('wrapText="1"', $entries['xl/styles.xml']);
+
+        // Validasi filter status tidak valid -> 422
+        $this->actingAs($finance)
+            ->getJson(route('finance.transactions.export.pdf', ['status' => 'status_ngawur']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+
+        $this->assertDatabaseHas('log_audit', [
+            'id_pelaku' => $finance->id_pengguna,
+            'aksi' => 'ekspor_riwayat_transaksi_pdf',
+            'modul' => 'riwayat_transaksi',
+        ]);
+        $this->assertDatabaseHas('log_audit', [
+            'id_pelaku' => $finance->id_pengguna,
+            'aksi' => 'ekspor_riwayat_transaksi_excel',
+            'modul' => 'riwayat_transaksi',
+        ]);
     }
 
     /**

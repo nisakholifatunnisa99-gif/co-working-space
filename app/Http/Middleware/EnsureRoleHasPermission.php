@@ -29,7 +29,10 @@ class EnsureRoleHasPermission
             return redirect()->route('login');
         }
 
-        if (! $this->rolePermissionService->hasPermission((string) $user->peran, $moduleCode, $action)) {
+        $modules = array_values(array_filter(array_map('trim', explode('|', $moduleCode))));
+        $actions = array_values(array_filter(array_map('trim', explode('|', $action))));
+
+        if (! $this->rolePermissionService->hasAnyPermission((string) $user->peran, $modules, $actions)) {
             $message = 'Akses ditolak: peran Anda tidak memiliki hak akses pada modul ini.';
 
             if ($request->expectsJson() || $request->is('api/*')) {

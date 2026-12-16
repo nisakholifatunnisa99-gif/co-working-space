@@ -55,31 +55,39 @@
     @php
         $userName = auth()->user()->nama ?? ($customer->name ?? 'Dina Aulia');
         $userMeta = $customer->membership ?? 'Member Dedicated · Bogor';
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_PELANGGAN)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
 
-        $sidebarMenus = [
+        $sidebarMenus = array_values(array_filter([
             [
                 'label' => 'Beranda',
                 'href' => route('dashboard'),
                 'active' => request()->routeIs('dashboard'),
                 'icon' => 'lucide:home',
+                'visible' => true,
             ],
             [
                 'label' => 'Pesan Menu',
                 'href' => route('customer.menu'),
                 'active' => request()->routeIs('customer.menu*'),
                 'icon' => 'lucide:utensils',
+                'visible' => $canAccess('katalog_pemesanan_mandiri', 'R'),
             ],
             [
                 'label' => 'Pesan Ruangan',
                 'href' => route('customer.spaces'),
                 'active' => request()->routeIs('customer.spaces*'),
                 'icon' => 'lucide:calendar',
+                'visible' => $canAccess('katalog_pemesanan_mandiri', 'R'),
             ],
             [
                 'label' => 'Riwayat Pesanan',
                 'href' => route('customer.orders'),
                 'active' => request()->routeIs('customer.orders*'),
                 'icon' => 'lucide:receipt-text',
+                'visible' => $canAccess('riwayat_transaksi_pribadi', 'R'),
             ],
             [
                 'label' => 'Riwayat Point',
@@ -87,14 +95,16 @@
                 'active' => request()->routeIs('customer.points*'),
                 'icon' => 'lucide:award',
                 'badge' => auth()->user()?->poin?->total_poin ?? ($customer->points ?? 0),
+                'visible' => $canAccess('riwayat_transaksi_pribadi', 'R'),
             ],
             [
                 'label' => 'Ubah Password',
                 'href' => route('password.change'),
                 'active' => request()->routeIs('password.change'),
                 'icon' => 'lucide:key-round',
+                'visible' => $canAccess('registrasi_profil', 'U'),
             ],
-        ];
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Overlay Backdrop --}}

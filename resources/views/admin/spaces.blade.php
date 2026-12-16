@@ -2,6 +2,11 @@
 
 @php
     $spaces = $spaces ?? [];
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
+    $canCreateSpace = $permService->hasPermission($userRole, 'manajemen_ruangan', 'C');
+    $canUpdateSpace = $permService->hasPermission($userRole, 'manajemen_ruangan', 'U');
+    $canDeleteSpace = $permService->hasPermission($userRole, 'manajemen_ruangan', 'D');
 @endphp
 
 @section('title', 'Manajemen Ruangan — Admin Pangrango Space')
@@ -64,9 +69,11 @@
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Manajemen Ruangan</h1>
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola daftar ruangan coworking, foto ruangan, kapasitas, dan tarif per jam</p>
             </div>
-            <a href="{{ route('admin.spaces.create') }}" class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0">
-                + Tambah Ruangan
-            </a>
+            @if ($canCreateSpace)
+                <a href="{{ route('admin.spaces.create') }}" class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0">
+                    + Tambah Ruangan
+                </a>
+            @endif
         </div>
 
         {{-- Filter Bar --}}
@@ -150,28 +157,34 @@
                     </div>
 
                     {{-- Footer Aksi: Edit Ruangan + Ikon Hapus --}}
-                    <div class="px-5 pb-5">
-                        <div class="pt-4 border-t border-slate-200/80 flex items-center gap-2.5">
-                            <a
-                                :href="space.edit_url"
-                                :class="space.status_aktif && space.status_persetujuan === 'disetujui'
-                                    ? 'border-[#1B3800]/25 hover:border-[#1B3800] hover:bg-[#F4F6EE] text-[#1B3800]'
-                                    : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-[#4A4E48]'"
-                                class="flex-1 py-2.5 px-4 rounded-full border inline-flex items-center justify-center gap-1.5 font-sans text-xs font-bold transition-colors"
-                            >
-                                <iconify-icon icon="lucide:pencil" width="14" height="14" class="shrink-0"></iconify-icon>
-                                <span>Edit Ruangan</span>
-                            </a>
-                            <button
-                                @click="deleteItem = space"
-                                type="button"
-                                aria-label="Hapus ruangan"
-                                class="w-10 h-10 rounded-full border border-slate-200 hover:border-red-300 hover:bg-red-50 text-slate-600 hover:text-red-600 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                            >
-                                <iconify-icon icon="lucide:trash-2" width="15" height="15" class="block"></iconify-icon>
-                            </button>
+                    @if ($canUpdateSpace || $canDeleteSpace)
+                        <div class="px-5 pb-5">
+                            <div class="pt-4 border-t border-slate-200/80 flex items-center gap-2.5">
+                                @if ($canUpdateSpace)
+                                    <a
+                                        :href="space.edit_url"
+                                        :class="space.status_aktif && space.status_persetujuan === 'disetujui'
+                                            ? 'border-[#1B3800]/25 hover:border-[#1B3800] hover:bg-[#F4F6EE] text-[#1B3800]'
+                                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-[#4A4E48]'"
+                                        class="flex-1 py-2.5 px-4 rounded-full border inline-flex items-center justify-center gap-1.5 font-sans text-xs font-bold transition-colors"
+                                    >
+                                        <iconify-icon icon="lucide:pencil" width="14" height="14" class="shrink-0"></iconify-icon>
+                                        <span>Edit Ruangan</span>
+                                    </a>
+                                @endif
+                                @if ($canDeleteSpace)
+                                    <button
+                                        @click="deleteItem = space"
+                                        type="button"
+                                        aria-label="Hapus ruangan"
+                                        class="w-10 h-10 rounded-full border border-slate-200 hover:border-red-300 hover:bg-red-50 text-slate-600 hover:text-red-600 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                    >
+                                        <iconify-icon icon="lucide:trash-2" width="15" height="15" class="block"></iconify-icon>
+                                    </button>
+                                @endif
+                            </div>
                         </div>
-                    </div>
+                    @endif
                 </div>
             </template>
         </div>

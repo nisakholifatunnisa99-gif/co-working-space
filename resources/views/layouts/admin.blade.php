@@ -51,15 +51,20 @@
             })
             ->count();
 
-        $adminMenus = [
-            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),                          'icon' => 'lucide:home'],
-            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2'],
-            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee'],
-            ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'), 'icon' => 'lucide:sliders-horizontal'],
-            ['label' => 'Daftar Pesanan',         'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),     'icon' => 'lucide:clipboard-list', 'badge' => $pendingOrdersBadge],
-            ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),'icon' => 'lucide:history'],
-            ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),   'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $adminMenus = array_values(array_filter([
+            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),                          'icon' => 'lucide:home',               'visible' => true],
+            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2',         'visible' => $canAccess('manajemen_ruangan', 'R')],
+            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee',             'visible' => $canAccess('manajemen_menu_paket', 'R')],
+            ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'),                        'icon' => 'lucide:sliders-horizontal', 'visible' => $canAccess('manajemen_fasilitas', 'R')],
+            ['label' => 'Daftar Pesanan',         'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),                            'icon' => 'lucide:clipboard-list',     'badge' => $pendingOrdersBadge, 'visible' => $canAccess('manajemen_pesanan', 'R')],
+            ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),                       'icon' => 'lucide:history',            'visible' => $canAccess('manajemen_ruangan', 'R') || $canAccess('manajemen_menu_paket', 'R') || $canAccess('manajemen_fasilitas', 'R') || $canAccess('laporan_operasional', 'R')],
+            ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),                          'icon' => 'lucide:key-round',          'visible' => $canAccess('registrasi_profil', 'U')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}

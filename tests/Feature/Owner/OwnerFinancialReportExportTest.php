@@ -139,11 +139,16 @@ class OwnerFinancialReportExportTest extends TestCase
         $this->assertStringContainsString('RF-FIN1 (FIN-001)', $sheetXml);
         $this->assertStringContainsString('RF-FIN2 (FIN-002)', $sheetXml);
 
-        // KPI cells: C5 = 550000, C6 = 180000, C7 = formula C5-C6 (370000), C8 = 270000
+        // KPI cells: C5 = 550000, C6 = 180000 (red currency style 14), C7 = formula C5-C6 (370000), C8 = 270000
         $this->assertStringContainsString('<c r="C5" s="7"><v>550000</v></c>', $sheetXml);
-        $this->assertStringContainsString('<c r="C6" s="7"><v>180000</v></c>', $sheetXml);
+        $this->assertStringContainsString('<c r="C6" s="14"><v>180000</v></c>', $sheetXml);
         $this->assertStringContainsString('<c r="C7" s="10"><f>C5-C6</f><v>370000</v></c>', $sheetXml);
         $this->assertStringContainsString('<c r="C8" s="7"><v>270000</v></c>', $sheetXml);
+        // Layout & print polish assertions
+        $this->assertStringContainsString('<mergeCell ref="A4:G4"/>', $sheetXml);
+        $this->assertStringContainsString('orientation="landscape"', $sheetXml);
+        $this->assertStringContainsString('fitToPage="1"', $sheetXml);
+        $this->assertStringContainsString('wrapText="1"', $entries['xl/styles.xml']);
         // Transaction total formula & Refund total formula
         $this->assertStringContainsString('SUM(G12:G13)', $sheetXml);
         $this->assertStringContainsString('SUM(G18:G19)', $sheetXml);

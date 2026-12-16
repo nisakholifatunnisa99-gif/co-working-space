@@ -48,14 +48,22 @@
             ->where('status_persetujuan', 'menunggu')
             ->count();
 
-        $ownerMenus = [
-            ['label' => 'Beranda',               'href' => route('owner.dashboard'),   'active' => request()->routeIs('owner.dashboard'),   'icon' => 'lucide:home'],
-            ['label' => 'Persetujuan Perubahan', 'href' => route('owner.approvals'),   'active' => request()->routeIs('owner.approvals*'),  'icon' => 'lucide:clipboard-check', 'badge' => $pendingApprovalsBadge, 'badge_attr' => 'data-pending-approval-badge'],
-            ['label' => 'Audit Log',             'href' => route('owner.audit'),       'active' => request()->routeIs('owner.audit*'),      'icon' => 'lucide:history'],
-            ['label' => 'Laporan Operasional',   'href' => route('owner.operational'), 'active' => request()->routeIs('owner.operational*'),'icon' => 'lucide:bar-chart-3'],
-            ['label' => 'Laporan Keuangan',      'href' => route('owner.financial'),   'active' => request()->routeIs('owner.financial*'),  'icon' => 'lucide:landmark'],
-            ['label' => 'Ubah Password',         'href' => route('password.change'),   'active' => request()->routeIs('password.change'),   'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_OWNER)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+        $canApprove = $canAccess('manajemen_ruangan', 'R') || $canAccess('manajemen_ruangan', 'A')
+            || $canAccess('manajemen_menu_paket', 'R') || $canAccess('manajemen_menu_paket', 'A')
+            || $canAccess('manajemen_fasilitas', 'R') || $canAccess('manajemen_fasilitas', 'A');
+
+        $ownerMenus = array_values(array_filter([
+            ['label' => 'Beranda',               'href' => route('owner.dashboard'),   'active' => request()->routeIs('owner.dashboard'),    'icon' => 'lucide:home',            'visible' => true],
+            ['label' => 'Persetujuan Perubahan', 'href' => route('owner.approvals'),   'active' => request()->routeIs('owner.approvals*'),   'icon' => 'lucide:clipboard-check', 'badge' => $pendingApprovalsBadge, 'badge_attr' => 'data-pending-approval-badge', 'visible' => $canApprove],
+            ['label' => 'Audit Log',             'href' => route('owner.audit'),       'active' => request()->routeIs('owner.audit*'),       'icon' => 'lucide:history',         'visible' => $canAccess('pengaturan_sistem', 'R')],
+            ['label' => 'Laporan Operasional',   'href' => route('owner.operational'), 'active' => request()->routeIs('owner.operational*'), 'icon' => 'lucide:bar-chart-3',     'visible' => $canAccess('laporan_operasional', 'R')],
+            ['label' => 'Laporan Keuangan',      'href' => route('owner.financial'),   'active' => request()->routeIs('owner.financial*'),   'icon' => 'lucide:landmark',        'visible' => $canAccess('laporan_keuangan', 'R')],
+            ['label' => 'Ubah Password',         'href' => route('password.change'),   'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round',       'visible' => $canAccess('registrasi_profil', 'U')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}

@@ -14,23 +14,21 @@ class FinanceReportExportService
      */
     public function buildPdfBinary(array $reportData): string
     {
-        $html = view('finance.reports-pdf', $reportData)->render();
-
-        $options = new Options;
-        $options->set('isHtml5ParserEnabled', true);
-        $options->set('isRemoteEnabled', false);
-        $options->set('defaultFont', 'DejaVu Sans');
-
-        $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-
-        return $dompdf->output();
+        return $this->renderLandscapePdf('finance.reports-pdf', $reportData);
     }
 
     /**
-     * Menghasilkan file Excel OpenXML (.xlsx) biner tanpa bergantung pada ekstensi ext-zip.
+     * Menghasilkan file PDF biner dari data riwayat transaksi Finance.
+     *
+     * @param  array<string, mixed>  $reportData
+     */
+    public function buildTransactionsPdfBinary(array $reportData): string
+    {
+        return $this->renderLandscapePdf('finance.transactions-pdf', $reportData);
+    }
+
+    /**
+     * Menghasilkan file Excel OpenXML (.xlsx) biner untuk laporan keuangan Finance.
      *
      * @param  array<string, mixed>  $reportData
      */
@@ -41,13 +39,60 @@ class FinanceReportExportService
         $files = [
             '[Content_Types].xml' => $this->contentTypesXml(),
             '_rels/.rels' => $this->rootRelsXml(),
-            'xl/workbook.xml' => $this->workbookXml(),
+            'xl/workbook.xml' => $this->workbookXml('Laporan Keuangan'),
             'xl/_rels/workbook.xml.rels' => $this->workbookRelsXml(),
             'xl/styles.xml' => $this->stylesXml(),
             'xl/worksheets/sheet1.xml' => $sheetXml,
         ];
 
         return $this->createZipBinary($files);
+    }
+
+    /**
+     * Menghasilkan file Excel OpenXML (.xlsx) biner untuk riwayat transaksi Finance.
+     *
+     * @param  array<string, mixed>  $reportData
+     */
+    public function buildTransactionsExcelBinary(array $reportData): string
+    {
+        $sheetXml = $this->buildTransactionsWorksheetXml($reportData);
+
+        $files = [
+            '[Content_Types].xml' => $this->contentTypesXml(),
+            '_rels/.rels' => $this->rootRelsXml(),
+            'xl/workbook.xml' => $this->workbookXml('Riwayat Transaksi'),
+            'xl/_rels/workbook.xml.rels' => $this->workbookRelsXml(),
+            'xl/styles.xml' => $this->stylesXml(),
+            'xl/worksheets/sheet1.xml' => $sheetXml,
+        ];
+
+        return $this->createZipBinary($files);
+    }
+
+    /**
+     * @param  array<string, mixed>  $viewData
+     */
+    private function renderLandscapePdf(string $viewName, array $viewData): string
+    {
+        $html = view($viewName, $viewData)->render();
+
+        $options = new Options;
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+
+        $canvas = $dompdf->getCanvas();
+        $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
+        $width = $canvas->get_width();
+        $height = $canvas->get_height();
+        $canvas->page_text($width - 115, $height - 20, 'Halaman {PAGE_NUM} dari {PAGE_COUNT}', $font, 7.5, [0.42, 0.45, 0.50]);
+
+        return $dompdf->output();
     }
 
     /**
@@ -70,13 +115,13 @@ class FinanceReportExportService
         $merges = [];
 
         // Row 1: Judul
-        $rows[] = '<row r="1" ht="26" customHeight="1">'
+        $rows[] = '<row r="1" ht="28" customHeight="1">'
             .$this->stringCell('A1', 'LAPORAN KEUANGAN FINANCE — PANGRANGO SPACE', 1)
             .'</row>';
         $merges[] = 'A1:G1';
 
         // Row 2: Metadata periode & filter
-        $rows[] = '<row r="2" ht="19" customHeight="1">'
+        $rows[] = '<row r="2" ht="20" customHeight="1">'
             .$this->stringCell('A2', "{$periodLabel} | Filter: {$filterSummary} | Diekspor: {$exportedAt}", 2)
             .'</row>';
         $merges[] = 'A2:G2';
@@ -86,28 +131,38 @@ class FinanceReportExportService
             .$this->stringCell('A4', 'REKAP PEMASUKAN', 3)
             .$this->emptyStyledCell('B4', 3)
             .$this->emptyStyledCell('C4', 3)
+            .$this->emptyStyledCell('D4', 3)
+            .$this->emptyStyledCell('E4', 3)
+            .$this->emptyStyledCell('F4', 3)
+            .$this->emptyStyledCell('G4', 3)
             .'</row>';
-        $merges[] = 'A4:C4';
+        $merges[] = 'A4:G4';
 
         $summaryItems = [
-            [5, 'Booking Ruangan', $booking, 11, 7],
-            [6, 'Pesanan Makanan Online', $foodOnline, 11, 7],
-            [7, 'Pesanan Makanan Offline', $foodOffline, 11, 7],
-            [8, 'Total Pemasukan', $total, 9, 10],
+            [5, 'Booking Ruangan', $booking, 'Pendapatan dari reservasi ruang kerja & kursi', 11, 7],
+            [6, 'Pesanan Makanan Online', $foodOnline, 'Pesanan F&B melalui aplikasi / dashboard pelanggan', 11, 7],
+            [7, 'Pesanan Makanan Offline', $foodOffline, 'Pesanan F&B langsung di meja kasir (POS / walk-in)', 11, 7],
+            [8, 'Total Pemasukan', $total, 'Akumulasi seluruh transaksi pemasukan terverifikasi', 9, 10],
         ];
 
-        foreach ($summaryItems as [$rowNum, $label, $val, $labelStyle, $valStyle]) {
-            $rows[] = '<row r="'.$rowNum.'" ht="20" customHeight="1">'
+        foreach ($summaryItems as [$rowNum, $label, $val, $note, $labelStyle, $valStyle]) {
+            $noteStyle = $rowNum === 8 ? 9 : 5;
+            $rows[] = '<row r="'.$rowNum.'" ht="21" customHeight="1">'
                 .$this->stringCell('A'.$rowNum, $label, $labelStyle)
                 .$this->emptyStyledCell('B'.$rowNum, $labelStyle)
                 .$this->numberCell('C'.$rowNum, $val, $valStyle)
+                .$this->stringCell('D'.$rowNum, $note, $noteStyle)
+                .$this->emptyStyledCell('E'.$rowNum, $noteStyle)
+                .$this->emptyStyledCell('F'.$rowNum, $noteStyle)
+                .$this->emptyStyledCell('G'.$rowNum, $noteStyle)
                 .'</row>';
             $merges[] = "A{$rowNum}:B{$rowNum}";
+            $merges[] = "D{$rowNum}:G{$rowNum}";
         }
 
         // Row 10: Section Rincian Transaksi
         $rows[] = '<row r="10" ht="22" customHeight="1">'
-            .$this->stringCell('A10', 'RINCIAN TRANSAKSI PEMASUKAN', 3)
+            .$this->stringCell('A10', 'RINCIAN TRANSAKSI PEMASUKAN ('.count($incomes).' TRANSAKSI)', 3)
             .$this->emptyStyledCell('B10', 3)
             .$this->emptyStyledCell('C10', 3)
             .$this->emptyStyledCell('D10', 3)
@@ -131,13 +186,13 @@ class FinanceReportExportService
         foreach ($headers as $col => $title) {
             $headerCells .= $this->stringCell($col.'11', $title, 4);
         }
-        $rows[] = '<row r="11" ht="24" customHeight="1">'.$headerCells.'</row>';
+        $rows[] = '<row r="11" ht="25" customHeight="1">'.$headerCells.'</row>';
 
         $currentRow = 12;
         $firstDataRow = $currentRow;
 
         if (count($incomes) === 0) {
-            $rows[] = '<row r="'.$currentRow.'" ht="22" customHeight="1">'
+            $rows[] = '<row r="'.$currentRow.'" ht="24" customHeight="1">'
                 .$this->stringCell('A'.$currentRow, 'Tidak ada transaksi pemasukan pada periode/filter yang dipilih.', 12)
                 .$this->emptyStyledCell('B'.$currentRow, 12)
                 .$this->emptyStyledCell('C'.$currentRow, 12)
@@ -155,12 +210,21 @@ class FinanceReportExportService
                 $centerStyle = $isStriped ? 13 : 12;
                 $currStyle = $isStriped ? 8 : 7;
 
-                $rows[] = '<row r="'.$currentRow.'" ht="20" customHeight="1">'
+                $roomText = (string) ($row['room'] ?? '-');
+                $buyerText = (string) ($row['buyer'] ?? '-');
+                $methodText = (string) ($row['method'] ?? '-');
+                $rowHeight = $this->estimateRowHeight([
+                    [$roomText, 40],
+                    [$buyerText, 22],
+                    [$methodText, 18],
+                ]);
+
+                $rows[] = '<row r="'.$currentRow.'" ht="'.$rowHeight.'" customHeight="1">'
                     .$this->numberCell('A'.$currentRow, $index + 1, $centerStyle)
                     .$this->stringCell('B'.$currentRow, (string) ($row['code'] ?? '-'), $textStyle)
-                    .$this->stringCell('C'.$currentRow, (string) ($row['room'] ?? '-'), $textStyle)
-                    .$this->stringCell('D'.$currentRow, (string) ($row['buyer'] ?? '-'), $textStyle)
-                    .$this->stringCell('E'.$currentRow, (string) ($row['method'] ?? '-'), $textStyle)
+                    .$this->stringCell('C'.$currentRow, $roomText, $textStyle)
+                    .$this->stringCell('D'.$currentRow, $buyerText, $textStyle)
+                    .$this->stringCell('E'.$currentRow, $methodText, $textStyle)
                     .$this->stringCell('F'.$currentRow, (string) ($row['date_label'] ?? '-'), $centerStyle)
                     .$this->numberCell('G'.$currentRow, (int) ($row['amount'] ?? 0), $currStyle)
                     .'</row>';
@@ -168,7 +232,7 @@ class FinanceReportExportService
             }
 
             $lastDataRow = $currentRow - 1;
-            $rows[] = '<row r="'.$currentRow.'" ht="23" customHeight="1">'
+            $rows[] = '<row r="'.$currentRow.'" ht="24" customHeight="1">'
                 .$this->stringCell('A'.$currentRow, 'TOTAL PEMASUKAN ('.count($incomes).' Transaksi)', 9)
                 .$this->emptyStyledCell('B'.$currentRow, 9)
                 .$this->emptyStyledCell('C'.$currentRow, 9)
@@ -179,6 +243,214 @@ class FinanceReportExportService
                 .'</row>';
             $merges[] = "A{$currentRow}:F{$currentRow}";
         }
+
+        return $this->wrapWorksheetXml(
+            cols: [
+                [1, 6],
+                [2, 24],
+                [3, 44],
+                [4, 24],
+                [5, 20],
+                [6, 18],
+                [7, 20],
+            ],
+            rows: $rows,
+            merges: $merges
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $reportData
+     */
+    private function buildTransactionsWorksheetXml(array $reportData): string
+    {
+        $periodLabel = (string) ($reportData['periodLabel'] ?? 'Riwayat Transaksi Finance');
+        $exportedAt = (string) ($reportData['exportedAt'] ?? now()->format('d M Y, H:i').' WIB');
+        $exportedBy = (string) ($reportData['exportedBy'] ?? 'Finance');
+        $filterSummary = (string) ($reportData['filterSummary'] ?? 'Semua Data');
+        $summary = (array) ($reportData['summary'] ?? []);
+        $transactions = (array) ($reportData['transactions'] ?? []);
+
+        $totalCount = (int) ($summary['total_count'] ?? count($transactions));
+        $paidCount = (int) ($summary['paid_count'] ?? 0);
+        $paidAmount = (int) ($summary['paid_amount'] ?? 0);
+        $pendingCount = (int) ($summary['pending_count'] ?? 0);
+        $pendingAmount = (int) ($summary['pending_amount'] ?? 0);
+        $cancelledCount = (int) ($summary['cancelled_count'] ?? 0);
+        $totalAmount = (int) ($summary['total_amount'] ?? 0);
+
+        $rows = [];
+        $merges = [];
+
+        // Row 1: Judul
+        $rows[] = '<row r="1" ht="28" customHeight="1">'
+            .$this->stringCell('A1', 'LAPORAN RIWAYAT TRANSAKSI FINANCE — PANGRANGO SPACE', 1)
+            .'</row>';
+        $merges[] = 'A1:H1';
+
+        // Row 2: Metadata
+        $rows[] = '<row r="2" ht="20" customHeight="1">'
+            .$this->stringCell('A2', "{$periodLabel} | Filter: {$filterSummary} | Dicetak: {$exportedBy} ({$exportedAt})", 2)
+            .'</row>';
+        $merges[] = 'A2:H2';
+
+        // Row 4: Section Ringkasan
+        $rows[] = '<row r="4" ht="22" customHeight="1">'
+            .$this->stringCell('A4', 'RINGKASAN RIWAYAT TRANSAKSI', 3)
+            .$this->emptyStyledCell('B4', 3)
+            .$this->emptyStyledCell('C4', 3)
+            .$this->emptyStyledCell('D4', 3)
+            .$this->emptyStyledCell('E4', 3)
+            .$this->emptyStyledCell('F4', 3)
+            .$this->emptyStyledCell('G4', 3)
+            .$this->emptyStyledCell('H4', 3)
+            .'</row>';
+        $merges[] = 'A4:H4';
+
+        $summaryRows = [
+            [5, 'Total Nilai Seluruh Transaksi', $totalAmount, "{$totalCount} transaksi sesuai filter", 11, 7, 5],
+            [6, 'Transaksi Terbayar / Aktif', $paidAmount, "{$paidCount} transaksi (Booked / Check-in / Selesai)", 9, 10, 9],
+            [7, 'Menunggu Pembayaran', $pendingAmount, "{$pendingCount} transaksi menunggu pembayaran", 11, 7, 5],
+            [8, 'Batal / Kedaluwarsa / No Show', $cancelledCount, 'Jumlah transaksi tidak selesai / dibatalkan', 11, 12, 5],
+        ];
+
+        foreach ($summaryRows as [$rowNum, $label, $val, $note, $labelStyle, $valStyle, $noteStyle]) {
+            $rows[] = '<row r="'.$rowNum.'" ht="21" customHeight="1">'
+                .$this->stringCell('A'.$rowNum, $label, $labelStyle)
+                .$this->emptyStyledCell('B'.$rowNum, $labelStyle)
+                .$this->emptyStyledCell('C'.$rowNum, $labelStyle)
+                .$this->numberCell('D'.$rowNum, $val, $valStyle)
+                .$this->stringCell('E'.$rowNum, $note, $noteStyle)
+                .$this->emptyStyledCell('F'.$rowNum, $noteStyle)
+                .$this->emptyStyledCell('G'.$rowNum, $noteStyle)
+                .$this->emptyStyledCell('H'.$rowNum, $noteStyle)
+                .'</row>';
+            $merges[] = "A{$rowNum}:C{$rowNum}";
+            $merges[] = "E{$rowNum}:H{$rowNum}";
+        }
+
+        // Row 10: Section Daftar Transaksi
+        $rows[] = '<row r="10" ht="22" customHeight="1">'
+            .$this->stringCell('A10', 'DAFTAR RIWAYAT TRANSAKSI ('.$totalCount.' TRANSAKSI)', 3)
+            .$this->emptyStyledCell('B10', 3)
+            .$this->emptyStyledCell('C10', 3)
+            .$this->emptyStyledCell('D10', 3)
+            .$this->emptyStyledCell('E10', 3)
+            .$this->emptyStyledCell('F10', 3)
+            .$this->emptyStyledCell('G10', 3)
+            .$this->emptyStyledCell('H10', 3)
+            .'</row>';
+        $merges[] = 'A10:H10';
+
+        // Row 11: Table Header
+        $headers = [
+            'A' => 'No',
+            'B' => 'Kode Transaksi',
+            'C' => 'Tanggal & Waktu',
+            'D' => 'Nama Pelanggan',
+            'E' => 'Nama Ruangan / Pesanan',
+            'F' => 'Metode Bayar',
+            'G' => 'Status',
+            'H' => 'Total Bayar',
+        ];
+        $headerCells = '';
+        foreach ($headers as $col => $title) {
+            $headerCells .= $this->stringCell($col.'11', $title, 4);
+        }
+        $rows[] = '<row r="11" ht="25" customHeight="1">'.$headerCells.'</row>';
+
+        $currentRow = 12;
+        $firstDataRow = $currentRow;
+
+        if ($totalCount === 0) {
+            $rows[] = '<row r="'.$currentRow.'" ht="24" customHeight="1">'
+                .$this->stringCell('A'.$currentRow, 'Tidak ada riwayat transaksi yang cocok dengan filter yang dipilih.', 12)
+                .$this->emptyStyledCell('B'.$currentRow, 12)
+                .$this->emptyStyledCell('C'.$currentRow, 12)
+                .$this->emptyStyledCell('D'.$currentRow, 12)
+                .$this->emptyStyledCell('E'.$currentRow, 12)
+                .$this->emptyStyledCell('F'.$currentRow, 12)
+                .$this->emptyStyledCell('G'.$currentRow, 12)
+                .$this->emptyStyledCell('H'.$currentRow, 12)
+                .'</row>';
+            $merges[] = "A{$currentRow}:H{$currentRow}";
+        } else {
+            foreach ($transactions as $index => $row) {
+                $isStriped = ($index % 2) === 1;
+                $textStyle = $isStriped ? 6 : 5;
+                $centerStyle = $isStriped ? 13 : 12;
+                $currStyle = $isStriped ? 8 : 7;
+
+                $statusKey = (string) ($row['status_key'] ?? '');
+                $statusStyle = match (true) {
+                    in_array($statusKey, ['terkonfirmasi', 'checkin', 'selesai'], true) => 14,
+                    $statusKey === 'menunggu_pembayaran' => 15,
+                    default => 16,
+                };
+
+                $roomText = (string) ($row['room'] ?? '-');
+                $customerText = (string) ($row['customer'] ?? '-');
+                $methodText = (string) ($row['method'] ?? '-');
+                $rowHeight = $this->estimateRowHeight([
+                    [$roomText, 40],
+                    [$customerText, 22],
+                    [$methodText, 18],
+                ]);
+
+                $rows[] = '<row r="'.$currentRow.'" ht="'.$rowHeight.'" customHeight="1">'
+                    .$this->numberCell('A'.$currentRow, $index + 1, $centerStyle)
+                    .$this->stringCell('B'.$currentRow, (string) ($row['code'] ?? '-'), $textStyle)
+                    .$this->stringCell('C'.$currentRow, (string) ($row['date_label'] ?? '-'), $centerStyle)
+                    .$this->stringCell('D'.$currentRow, $customerText, $textStyle)
+                    .$this->stringCell('E'.$currentRow, $roomText, $textStyle)
+                    .$this->stringCell('F'.$currentRow, $methodText, $textStyle)
+                    .$this->stringCell('G'.$currentRow, (string) ($row['status'] ?? '-'), $statusStyle)
+                    .$this->numberCell('H'.$currentRow, (int) ($row['total'] ?? 0), $currStyle)
+                    .'</row>';
+                $currentRow++;
+            }
+
+            $lastDataRow = $currentRow - 1;
+            $rows[] = '<row r="'.$currentRow.'" ht="24" customHeight="1">'
+                .$this->stringCell('A'.$currentRow, 'TOTAL NILAI TRANSAKSI ('.$totalCount.' Transaksi)', 9)
+                .$this->emptyStyledCell('B'.$currentRow, 9)
+                .$this->emptyStyledCell('C'.$currentRow, 9)
+                .$this->emptyStyledCell('D'.$currentRow, 9)
+                .$this->emptyStyledCell('E'.$currentRow, 9)
+                .$this->emptyStyledCell('F'.$currentRow, 9)
+                .$this->emptyStyledCell('G'.$currentRow, 9)
+                .$this->formulaNumberCell('H'.$currentRow, "SUM(H{$firstDataRow}:H{$lastDataRow})", $totalAmount, 10)
+                .'</row>';
+            $merges[] = "A{$currentRow}:G{$currentRow}";
+        }
+
+        return $this->wrapWorksheetXml(
+            cols: [
+                [1, 6],
+                [2, 23],
+                [3, 22],
+                [4, 24],
+                [5, 42],
+                [6, 19],
+                [7, 17],
+                [8, 19],
+            ],
+            rows: $rows,
+            merges: $merges
+        );
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int}>  $cols
+     * @param  list<string>  $rows
+     * @param  list<string>  $merges
+     */
+    private function wrapWorksheetXml(array $cols, array $rows, array $merges): string
+    {
+        $colXml = implode('', array_map(
+            static fn (array $col): string => '<col min="'.$col[0].'" max="'.$col[0].'" width="'.$col[1].'" customWidth="1"/>',
+            $cols
+        ));
 
         $mergeXml = '';
         if ($merges !== []) {
@@ -191,18 +463,33 @@ class FinanceReportExportService
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            .'<cols>'
-            .'<col min="1" max="1" width="7" customWidth="1"/>'
-            .'<col min="2" max="2" width="22" customWidth="1"/>'
-            .'<col min="3" max="3" width="38" customWidth="1"/>'
-            .'<col min="4" max="4" width="24" customWidth="1"/>'
-            .'<col min="5" max="5" width="20" customWidth="1"/>'
-            .'<col min="6" max="6" width="18" customWidth="1"/>'
-            .'<col min="7" max="7" width="20" customWidth="1"/>'
-            .'</cols>'
+            .'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+            .'<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+            .'<cols>'.$colXml.'</cols>'
             .'<sheetData>'.implode('', $rows).'</sheetData>'
             .$mergeXml
+            .'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'
+            .'<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
             .'</worksheet>';
+    }
+
+    /**
+     * @param  list<array{0: string, 1: int}>  $cells
+     */
+    private function estimateRowHeight(array $cells): int
+    {
+        $maxLines = 1;
+        foreach ($cells as [$text, $charsPerLine]) {
+            $len = mb_strlen(trim($text));
+            if ($len > 0 && $charsPerLine > 0) {
+                $lines = (int) ceil($len / $charsPerLine);
+                if ($lines > $maxLines) {
+                    $maxLines = $lines;
+                }
+            }
+        }
+
+        return max(22, min(90, ($maxLines * 15) + 8));
     }
 
     private function stringCell(string $ref, string $value, int $styleIndex): string
@@ -274,12 +561,14 @@ class FinanceReportExportService
             .'</Relationships>';
     }
 
-    private function workbookXml(): string
+    private function workbookXml(string $sheetName = 'Laporan Keuangan'): string
     {
+        $escapedName = htmlspecialchars(mb_substr($sheetName, 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             .'<sheets>'
-            .'<sheet name="Laporan Keuangan" sheetId="1" r:id="rId1"/>'
+            .'<sheet name="'.$escapedName.'" sheetId="1" r:id="rId1"/>'
             .'</sheets>'
             .'</workbook>';
     }
@@ -298,21 +587,27 @@ class FinanceReportExportService
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             .'<numFmts count="1">'
-            .'<numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0"/>'
+            .'<numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0;&quot;-Rp &quot;#,##0;&quot;Rp &quot;0"/>'
             .'</numFmts>'
-            .'<fonts count="5">'
+            .'<fonts count="8">'
             .'<font><sz val="10"/><color rgb="FF1F2937"/><name val="Calibri"/></font>'
             .'<font><b/><sz val="14"/><color rgb="FF1B3800"/><name val="Calibri"/></font>'
             .'<font><sz val="10"/><color rgb="FF555555"/><name val="Calibri"/></font>'
             .'<font><b/><sz val="10"/><color rgb="FF1B3800"/><name val="Calibri"/></font>'
             .'<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="9"/><color rgb="FF1B3800"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="9"/><color rgb="FF92400E"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="9"/><color rgb="FFB91C1C"/><name val="Calibri"/></font>'
             .'</fonts>'
-            .'<fills count="5">'
+            .'<fills count="8">'
             .'<fill><patternFill patternType="none"/></fill>'
             .'<fill><patternFill patternType="gray125"/></fill>'
             .'<fill><patternFill patternType="solid"><fgColor rgb="FF1B3800"/><bgColor indexed="64"/></patternFill></fill>'
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFD7F59E"/><bgColor indexed="64"/></patternFill></fill>'
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFF4F6EE"/><bgColor indexed="64"/></patternFill></fill>'
+            .'<fill><patternFill patternType="solid"><fgColor rgb="FFE9F9D2"/><bgColor indexed="64"/></patternFill></fill>'
+            .'<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>'
+            .'<fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/><bgColor indexed="64"/></patternFill></fill>'
             .'</fills>'
             .'<borders count="2">'
             .'<border><left/><right/><top/><bottom/><diagonal/></border>'
@@ -325,21 +620,24 @@ class FinanceReportExportService
             .'</border>'
             .'</borders>'
             .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="14">'
+            .'<cellXfs count="17">'
             .'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             .'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
             .'<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            .'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
+            .'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
             .'<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
             .'<xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
             .'<xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            .'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
+            .'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            .'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            .'<xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            .'<xf numFmtId="0" fontId="7" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             .'</cellXfs>'
             .'</styleSheet>';
     }

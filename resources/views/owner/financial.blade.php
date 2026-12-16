@@ -365,7 +365,7 @@
                     }
                     const baseUrl = type === 'pdf' ? this.exportPdfUrl : this.exportExcelUrl;
                     if (!baseUrl) return;
-                    window.location.href = this.buildExportUrl(baseUrl);
+                    window.location.assign(this.buildExportUrl(baseUrl));
                 },
             };
         }

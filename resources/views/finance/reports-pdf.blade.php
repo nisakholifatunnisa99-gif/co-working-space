@@ -5,7 +5,7 @@
     <title>Laporan Keuangan Finance — Pangrango Space</title>
     <style>
         @page {
-            margin: 22px 24px 28px 24px;
+            margin: 18px 22px 30px 22px;
         }
         body {
             font-family: "DejaVu Sans", sans-serif;
@@ -104,7 +104,11 @@
         table.data-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
             margin-top: 4px;
+        }
+        table.data-table thead {
+            display: table-header-group;
         }
         table.data-table th {
             background-color: #1B3800;
@@ -114,12 +118,15 @@
             text-align: left;
             padding: 7px 6px;
             border: 1px solid #1B3800;
+            word-wrap: break-word;
         }
         table.data-table td {
             font-size: 8.5px;
             padding: 6px;
             border: 1px solid #e5e7eb;
             vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         table.data-table tbody tr {
             page-break-inside: avoid;
@@ -212,13 +219,13 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th class="text-center" style="width: 5%;">No</th>
-                <th style="width: 17%;">Kode Transaksi</th>
-                <th style="width: 27%;">Nama Ruangan / Pesanan</th>
-                <th style="width: 15%;">Pembeli</th>
+                <th class="text-center" style="width: 4%;">No</th>
+                <th style="width: 15%;">Kode Transaksi</th>
+                <th style="width: 31%;">Nama Ruangan / Pesanan</th>
+                <th style="width: 16%;">Pembeli</th>
                 <th style="width: 12%;">Metode Bayar</th>
-                <th class="text-center" style="width: 11%;">Tanggal</th>
-                <th class="text-right" style="width: 13%;">Nominal</th>
+                <th class="text-center" style="width: 10%;">Tanggal</th>
+                <th class="text-right" style="width: 12%;">Nominal</th>
             </tr>
         </thead>
         <tbody>

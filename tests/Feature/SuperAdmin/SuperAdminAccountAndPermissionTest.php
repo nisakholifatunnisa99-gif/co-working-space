@@ -346,6 +346,74 @@ class SuperAdminAccountAndPermissionTest extends TestCase
             $this->flushSession()->actingAs($user)->deleteJson(route('superadmin.accounts.destroy', $target))->assertStatus(403);
             $this->flushSession()->actingAs($user)->get(route('superadmin.permissions'))->assertStatus(403);
             $this->flushSession()->actingAs($user)->putJson(route('superadmin.permissions.update'), [])->assertStatus(403);
+            $this->flushSession()->actingAs($user)->postJson(route('superadmin.permissions.reset'))->assertStatus(403);
         }
+    }
+
+    public function test_permission_changes_immediately_enforce_routes_sidebars_and_prevent_self_lockout(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $customer = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
+        $owner = Pengguna::factory()->peran(Pengguna::PERAN_OWNER)->create();
+
+        // 1. Self-lockout guard: Superadmin tidak boleh menghapus R atau U dari pengaturan_sistem
+        $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'pengaturan_sistem',
+            'role' => 'superadmin',
+            'perms' => ['C', 'D', 'A'],
+        ])->assertStatus(422)->assertJsonValidationErrors('perms');
+
+        // 2. Cabut izin katalog_pemesanan_mandiri dari Customer -> route diblokir 403 & menu sidebar hilang
+        $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'katalog_pemesanan_mandiri',
+            'role' => 'pelanggan',
+            'perms' => [],
+        ])->assertOk();
+
+        $this->flushSession()->actingAs($customer)->get(route('customer.menu'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('customer.spaces'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('customer.menu'), false);
+
+        // 3. Cabut C & D (sisakan R) pada manajemen_ruangan untuk Admin -> halaman tetap bisa dibuka tanpa tombol Tambah, tapi /tambah -> 403
+        $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'manajemen_ruangan',
+            'role' => 'admin',
+            'perms' => ['R'],
+        ])->assertOk();
+
+        $this->flushSession()->actingAs($admin)->get(route('admin.spaces'))
+            ->assertOk()
+            ->assertDontSee('+ Tambah Ruangan');
+        $this->flushSession()->actingAs($admin)->get(route('admin.spaces.create'))->assertStatus(403);
+
+        // 4. Cabut laporan_keuangan dari Owner -> /owner/laporan-keuangan -> 403 & hilang dari sidebar Owner
+        $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'laporan_keuangan',
+            'role' => 'owner',
+            'perms' => [],
+        ])->assertOk();
+
+        $this->flushSession()->actingAs($owner)->get(route('owner.financial'))->assertStatus(403);
+        $this->flushSession()->actingAs($owner)->get(route('owner.dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('owner.financial'), false);
+
+        // 5. Reset ke default -> semua izin kembali pulih!
+        $this->flushSession()->actingAs($superadmin)->postJson(route('superadmin.permissions.reset'))
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->flushSession()->actingAs($customer)->get(route('customer.menu'))->assertOk();
+        $this->flushSession()->actingAs($admin)->get(route('admin.spaces.create'))->assertOk();
+        $this->flushSession()->actingAs($owner)->get(route('owner.financial'))->assertOk();
+
+        $this->assertDatabaseHas('log_audit', [
+            'id_pelaku' => $superadmin->id_pengguna,
+            'aksi' => 'reset_hak_akses',
+            'modul' => 'hak_akses',
+        ]);
     }
 }

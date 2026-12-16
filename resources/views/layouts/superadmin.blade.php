@@ -44,13 +44,18 @@
         $superAdminName = auth()->user()->nama ?? ($superAdmin->name ?? 'Aldi Pratama');
         $superAdminMeta = $superAdmin->role_label ?? 'Super Admin · Pusat';
 
-        $superAdminMenus = [
-            ['label' => 'Beranda',             'href' => route('superadmin.dashboard'),   'active' => request()->routeIs('superadmin.dashboard'),   'icon' => 'lucide:home'],
-            ['label' => 'Manajemen Akun',      'href' => route('superadmin.accounts'),    'active' => request()->routeIs('superadmin.accounts*'),    'icon' => 'lucide:user-cog'],
-            ['label' => 'Manajemen Hak Akses', 'href' => route('superadmin.permissions'), 'active' => request()->routeIs('superadmin.permissions*'), 'icon' => 'lucide:shield-check'],
-            ['label' => 'Poin dan Pajak',      'href' => route('superadmin.settings'),    'active' => request()->routeIs('superadmin.settings*'),    'icon' => 'lucide:percent'],
-            ['label' => 'Ubah Password',       'href' => route('password.change'),        'active' => request()->routeIs('password.change'),        'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_SUPERADMIN)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $superAdminMenus = array_values(array_filter([
+            ['label' => 'Beranda',             'href' => route('superadmin.dashboard'),   'active' => request()->routeIs('superadmin.dashboard'),   'icon' => 'lucide:home',         'visible' => true],
+            ['label' => 'Manajemen Akun',      'href' => route('superadmin.accounts'),    'active' => request()->routeIs('superadmin.accounts*'),    'icon' => 'lucide:user-cog',     'visible' => $canAccess('pengaturan_sistem', 'R')],
+            ['label' => 'Manajemen Hak Akses', 'href' => route('superadmin.permissions'), 'active' => request()->routeIs('superadmin.permissions*'), 'icon' => 'lucide:shield-check', 'visible' => $canAccess('pengaturan_sistem', 'R')],
+            ['label' => 'Poin dan Pajak',      'href' => route('superadmin.settings'),    'active' => request()->routeIs('superadmin.settings*'),    'icon' => 'lucide:percent',      'visible' => $canAccess('pengaturan_sistem', 'R')],
+            ['label' => 'Ubah Password',       'href' => route('password.change'),        'active' => request()->routeIs('password.change'),        'icon' => 'lucide:key-round',    'visible' => $canAccess('registrasi_profil', 'U')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}

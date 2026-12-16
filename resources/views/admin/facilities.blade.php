@@ -2,6 +2,11 @@
 
 @php
     $facilities = $facilities ?? [];
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
+    $canCreateFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'C');
+    $canUpdateFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'U');
+    $canDeleteFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'D');
     $facilitiesConfig = [
         'facilities' => $facilities,
         'storeUrl' => route('admin.facilities.store'),
@@ -62,8 +67,8 @@
         {{-- Split Layout: Kiri Daftar Fasilitas, Kanan Form Tambah/Edit --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-            {{-- Kolom Kiri (8/12): Search + Tabel Ringkas --}}
-            <div class="lg:col-span-8 space-y-3.5">
+            {{-- Kolom Kiri: Search + Tabel Ringkas --}}
+            <div class="{{ ($canCreateFacility || $canUpdateFacility) ? 'lg:col-span-8' : 'lg:col-span-12' }} space-y-3.5">
                 <div class="relative">
                     <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
                         <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
@@ -114,20 +119,27 @@
                                     <td class="py-3 px-4 text-slate-600 leading-relaxed" x-text="fac.desc"></td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
                                         <div class="inline-flex items-center gap-1.5">
-                                            <button
-                                                @click="startEdit(fac)"
-                                                type="button"
-                                                class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer transition-colors"
-                                            >
-                                                Edit
-                                            </button>
-                                            <button
-                                                @click="deleteItem = fac"
-                                                type="button"
-                                                class="px-3 py-1 rounded-full border border-red-200 hover:bg-red-50 font-sans text-[11px] font-bold text-red-600 cursor-pointer transition-colors"
-                                            >
-                                                Hapus
-                                            </button>
+                                            @if ($canUpdateFacility)
+                                                <button
+                                                    @click="startEdit(fac)"
+                                                    type="button"
+                                                    class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer transition-colors"
+                                                >
+                                                    Edit
+                                                </button>
+                                            @endif
+                                            @if ($canDeleteFacility)
+                                                <button
+                                                    @click="deleteItem = fac"
+                                                    type="button"
+                                                    class="px-3 py-1 rounded-full border border-red-200 hover:bg-red-50 font-sans text-[11px] font-bold text-red-600 cursor-pointer transition-colors"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            @endif
+                                            @if (! $canUpdateFacility && ! $canDeleteFacility)
+                                                <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
@@ -142,7 +154,8 @@
             </div>
 
             {{-- Kolom Kanan (4/12): Panel Form Tambah / Edit Langsung --}}
-            <div class="lg:col-span-4 lg:sticky lg:top-20">
+            @if ($canCreateFacility || $canUpdateFacility)
+            <div x-show="{{ $canCreateFacility ? 'true' : 'Boolean(editingId)' }}" class="lg:col-span-4 lg:sticky lg:top-20">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 shadow-xs">
                     <div class="pb-3 border-b border-slate-200/80 flex items-center justify-between gap-2">
                         <div>
@@ -278,6 +291,7 @@
                     </form>
                 </div>
             </div>
+            @endif
         </div>
 
         {{-- Modal Konfirmasi Hapus --}}

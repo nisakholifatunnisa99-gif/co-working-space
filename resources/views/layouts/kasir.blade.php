@@ -45,14 +45,19 @@
         $kasirMeta = $kasir->shift_label ?? 'Shift Pagi · Bogor';
         $pendingStatusBadge = $pendingStatusBadge ?? 0;
 
-        $kasirMenus = [
-            ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),    'icon' => 'lucide:home'],
-            ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),        'icon' => 'lucide:utensils'],
-            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),       'icon' => 'lucide:door-open'],
-            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text'],
-            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status'],
-            ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_KASIR)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $kasirMenus = array_values(array_filter([
+            ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),                    'icon' => 'lucide:home',            'visible' => true],
+            ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),                        'icon' => 'lucide:utensils',        'visible' => $canAccess('transaksi_pos', 'R')],
+            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),                       'icon' => 'lucide:door-open',       'visible' => $canAccess('transaksi_pos', 'R')],
+            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text',    'visible' => $canAccess('transaksi_pos', 'R')],
+            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),                      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status', 'visible' => $canAccess('manajemen_pesanan', 'R')],
+            ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),                    'icon' => 'lucide:key-round',       'visible' => $canAccess('registrasi_profil', 'U')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}

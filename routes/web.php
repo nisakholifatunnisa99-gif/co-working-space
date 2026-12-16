@@ -85,6 +85,7 @@ Route::middleware(['auth', 'active.account'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/profil/ubah-password', [PasswordPageController::class, 'show'])
+        ->middleware('permission:registrasi_profil,U')
         ->name('password.change');
 
     Route::post('/staff/{pengguna}/reset-password', [StaffPasswordResetController::class, 'update'])
@@ -95,30 +96,50 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 // ================= ROUTE DASHBOARD CUSTOMER (PELANGGAN) =================
 Route::middleware(['auth', 'active.account', 'role:pelanggan'])->group(function () {
     Route::get('/dashboard', [CustomerDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/dashboard/pesan-menu', [OrderMenuController::class, 'index'])->name('customer.menu');
-    Route::post('/dashboard/pesan-menu', [OrderMenuController::class, 'store'])->name('customer.menu.store');
-    Route::get('/dashboard/pesan-ruangan', [OrderSpaceController::class, 'index'])->name('customer.spaces');
-    Route::get('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'show'])->name('customer.spaces.detail');
-    Route::get('/dashboard/pesan-ruangan/{id}/availability', [OrderSpaceController::class, 'availability'])->name('customer.spaces.availability');
+    Route::get('/dashboard/pesan-menu', [OrderMenuController::class, 'index'])
+        ->middleware('permission:katalog_pemesanan_mandiri,R')
+        ->name('customer.menu');
+    Route::post('/dashboard/pesan-menu', [OrderMenuController::class, 'store'])
+        ->middleware('permission:katalog_pemesanan_mandiri,C')
+        ->name('customer.menu.store');
+    Route::get('/dashboard/pesan-ruangan', [OrderSpaceController::class, 'index'])
+        ->middleware('permission:katalog_pemesanan_mandiri,R')
+        ->name('customer.spaces');
+    Route::get('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'show'])
+        ->middleware('permission:katalog_pemesanan_mandiri,R')
+        ->name('customer.spaces.detail');
+    Route::get('/dashboard/pesan-ruangan/{id}/availability', [OrderSpaceController::class, 'availability'])
+        ->middleware('permission:katalog_pemesanan_mandiri,R')
+        ->name('customer.spaces.availability');
     Route::post('/dashboard/pesan-ruangan/{id}', [OrderSpaceController::class, 'store'])
-        ->middleware('throttle:booking')
+        ->middleware(['permission:katalog_pemesanan_mandiri,C', 'throttle:booking'])
         ->name('customer.spaces.store');
-    Route::get('/dashboard/pesan-ruangan/{id}/add-on', [OrderSpaceController::class, 'addons'])->name('customer.spaces.addon');
+    Route::get('/dashboard/pesan-ruangan/{id}/add-on', [OrderSpaceController::class, 'addons'])
+        ->middleware('permission:katalog_pemesanan_mandiri,R')
+        ->name('customer.spaces.addon');
     Route::post('/dashboard/pesan-ruangan/hold/{transaksi}/cancel', [OrderSpaceController::class, 'cancelHold'])
+        ->middleware('permission:riwayat_transaksi_pribadi,U')
         ->name('customer.spaces.cancel-hold');
     Route::get('/bookings/{transaksi}/pay', [BookingPaymentController::class, 'pay'])
+        ->middleware('permission:riwayat_transaksi_pribadi,R')
         ->name('customer.bookings.pay');
     Route::post('/bookings/{transaksi}/apply-points', [BookingPaymentController::class, 'applyPoints'])
+        ->middleware('permission:riwayat_transaksi_pribadi,U')
         ->name('customer.bookings.apply-points');
     Route::post('/bookings/{transaksi}/sync-status', [BookingPaymentController::class, 'syncStatus'])
+        ->middleware('permission:riwayat_transaksi_pribadi,U')
         ->name('customer.bookings.sync-status');
     Route::post('/bookings/{transaksi}/simulate', [BookingPaymentController::class, 'simulate'])
+        ->middleware('permission:riwayat_transaksi_pribadi,U')
         ->name('customer.bookings.simulate');
     Route::get('/dashboard/bookings/{transaksi}/receipt', [BookingPaymentController::class, 'receipt'])
+        ->middleware('permission:riwayat_transaksi_pribadi,R')
         ->name('customer.bookings.receipt');
     Route::get('/dashboard/riwayat-pesanan', [OrderHistoryController::class, 'index'])
+        ->middleware('permission:riwayat_transaksi_pribadi,R')
         ->name('customer.orders');
     Route::get('/dashboard/riwayat-point', [PointHistoryController::class, 'index'])
+        ->middleware('permission:riwayat_transaksi_pribadi,R')
         ->name('customer.points');
 });
 
@@ -155,7 +176,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
     Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->middleware('permission:manajemen_fasilitas,D')->name('facilities.destroy');
 
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->middleware('permission:manajemen_pesanan,R')->name('orders');
-    Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])->name('submissions');
+    Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])
+        ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas|laporan_operasional,R')
+        ->name('submissions');
 });
 
 // ================= ROUTE DASHBOARD FINANCE =================
@@ -165,6 +188,12 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
     Route::patch('/refund/{refund}/approve', [FinanceController::class, 'approveRefund'])->middleware('permission:verifikasi_pembayaran_refund,A')->name('refunds.approve');
     Route::patch('/refund/{refund}/reject', [FinanceController::class, 'rejectRefund'])->middleware('permission:verifikasi_pembayaran_refund,A')->name('refunds.reject');
     Route::get('/transaksi', [FinanceController::class, 'transactions'])->middleware('permission:verifikasi_pembayaran_refund,R')->name('transactions');
+    Route::get('/transaksi/export/pdf', [FinanceController::class, 'exportTransactionsPdf'])
+        ->middleware(['permission:verifikasi_pembayaran_refund,R', 'throttle:report-export'])
+        ->name('transactions.export.pdf');
+    Route::get('/transaksi/export/excel', [FinanceController::class, 'exportTransactionsExcel'])
+        ->middleware(['permission:verifikasi_pembayaran_refund,R', 'throttle:report-export'])
+        ->name('transactions.export.excel');
     Route::get('/laporan', [FinanceController::class, 'reports'])->middleware('permission:laporan_keuangan,R')->name('reports');
     Route::get('/laporan/export/pdf', [FinanceController::class, 'exportReportsPdf'])
         ->middleware(['permission:laporan_keuangan,R', 'throttle:report-export'])
@@ -219,6 +248,7 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
     Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])->middleware('permission:pengaturan_sistem,D')->name('accounts.destroy');
     Route::get('/hak-akses', [SuperAdminController::class, 'permissions'])->middleware('permission:pengaturan_sistem,R')->name('permissions');
     Route::put('/hak-akses', [SuperAdminController::class, 'updatePermissions'])->middleware('permission:pengaturan_sistem,U')->name('permissions.update');
+    Route::post('/hak-akses/reset', [SuperAdminController::class, 'resetPermissions'])->middleware('permission:pengaturan_sistem,U')->name('permissions.reset');
     Route::get('/poin-pajak', [SuperAdminController::class, 'settings'])->middleware('permission:pengaturan_sistem,R')->name('settings');
     Route::put('/poin-pajak', [SuperAdminController::class, 'updateSettings'])->middleware('permission:pengaturan_sistem,U')->name('settings.update');
 });
@@ -226,10 +256,18 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
 // ================= ROUTE DASHBOARD OWNER =================
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account', 'role:owner'])->group(function () {
     Route::get('/', [OwnerController::class, 'dashboard'])->name('dashboard');
-    Route::get('/persetujuan', [OwnerApprovalController::class, 'index'])->name('approvals');
-    Route::patch('/persetujuan/{permintaanPersetujuan}/approve', [OwnerApprovalController::class, 'approve'])->name('approvals.approve');
-    Route::patch('/persetujuan/{permintaanPersetujuan}/reject', [OwnerApprovalController::class, 'reject'])->name('approvals.reject');
-    Route::get('/audit-log', [OwnerController::class, 'audit'])->name('audit');
+    Route::get('/persetujuan', [OwnerApprovalController::class, 'index'])
+        ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas,R|A')
+        ->name('approvals');
+    Route::patch('/persetujuan/{permintaanPersetujuan}/approve', [OwnerApprovalController::class, 'approve'])
+        ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas,R|A')
+        ->name('approvals.approve');
+    Route::patch('/persetujuan/{permintaanPersetujuan}/reject', [OwnerApprovalController::class, 'reject'])
+        ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas,R|A')
+        ->name('approvals.reject');
+    Route::get('/audit-log', [OwnerController::class, 'audit'])
+        ->middleware('permission:pengaturan_sistem,R')
+        ->name('audit');
     Route::get('/laporan-operasional', [OwnerOperationalReportController::class, 'index'])
         ->middleware('permission:laporan_operasional,R')
         ->name('operational');

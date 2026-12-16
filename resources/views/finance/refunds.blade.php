@@ -2,6 +2,9 @@
 
 @php
     $refunds = $refunds ?? [];
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_FINANCE);
+    $canApproveRefund = $permService->hasPermission($userRole, 'verifikasi_pembayaran_refund', 'A');
     $refundsConfig = [
         'refunds' => $refunds,
     ];
@@ -261,12 +264,14 @@
                                         <span>Detail</span>
                                     </button>
 
-                                    <template x-if="r.status === 'Menunggu'">
-                                        <div class="inline-flex items-center gap-1.5">
-                                            <button @click="openModal('approve', r)" type="button" class="px-3.5 py-1 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold cursor-pointer">Setuju</button>
-                                            <button @click="openModal('reject', r)" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[11px] font-bold cursor-pointer">Tolak</button>
-                                        </div>
-                                    </template>
+                                    @if ($canApproveRefund)
+                                        <template x-if="r.status === 'Menunggu'">
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button @click="openModal('approve', r)" type="button" class="px-3.5 py-1 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-bold cursor-pointer">Setuju</button>
+                                                <button @click="openModal('reject', r)" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[11px] font-bold cursor-pointer">Tolak</button>
+                                            </div>
+                                        </template>
+                                    @endif
                                     <template x-if="r.status !== 'Menunggu'">
                                         <span class="font-sans text-[11px] font-bold text-slate-500 pl-1">Selesai</span>
                                     </template>
@@ -404,22 +409,24 @@
                 <p x-show="selectedRefund?.reviewer || selectedRefund?.decided_at" class="text-[11px] text-slate-600" x-text="`Diputuskan oleh ${selectedRefund?.reviewer || 'Finance'}${selectedRefund?.decided_at ? ' · ' + selectedRefund.decided_at : ''}`"></p>
             </div>
 
-            <div x-show="selectedRefund?.status === 'Menunggu'" class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                <button
-                    @click="openModal('reject', selectedRefund)"
-                    type="button"
-                    class="px-5 py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold cursor-pointer"
-                >
-                    Tolak Pengajuan
-                </button>
-                <button
-                    @click="openModal('approve', selectedRefund)"
-                    type="button"
-                    class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
-                >
-                    Setujui Refund
-                </button>
-            </div>
+            @if ($canApproveRefund)
+                <div x-show="selectedRefund?.status === 'Menunggu'" class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                    <button
+                        @click="openModal('reject', selectedRefund)"
+                        type="button"
+                        class="px-5 py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold cursor-pointer"
+                    >
+                        Tolak Pengajuan
+                    </button>
+                    <button
+                        @click="openModal('approve', selectedRefund)"
+                        type="button"
+                        class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
+                    >
+                        Setujui Refund
+                    </button>
+                </div>
+            @endif
         </section>
 
         {{-- Toast Notifikasi --}}

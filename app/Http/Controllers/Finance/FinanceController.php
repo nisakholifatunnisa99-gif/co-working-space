@@ -372,24 +372,188 @@ class FinanceController extends Controller
         return redirect()->route('finance.refunds')->with('success', $message);
     }
 
-    public function transactions(): View
+    public function transactions(Request $request): View
     {
-        $tz = config('app.timezone', 'Asia/Jakarta');
-
         $pendingRefunds = Refund::query()
             ->where('status_refund', 'diajukan')
             ->count();
 
+        $txData = $this->buildTransactionsData(
+            exportedBy: (string) ($request->user()?->nama ?? 'Finance')
+        );
+
+        return view('finance.transactions', [
+            'periodLabel' => $txData['periodLabel'],
+            'summary' => $txData['summary'],
+            'transactions' => $txData['transactions'],
+            'pendingRefundBadge' => $pendingRefunds,
+            'exportPdfUrl' => route('finance.transactions.export.pdf'),
+            'exportExcelUrl' => route('finance.transactions.export.excel'),
+        ]);
+    }
+
+    public function exportTransactionsPdf(Request $request): Response
+    {
+        $filters = $this->validateTransactionFilters($request);
+        $txData = $this->buildTransactionsData(
+            search: $filters['search'],
+            status: $filters['status'],
+            dateStart: $filters['date_start'],
+            dateEnd: $filters['date_end'],
+            exportedBy: (string) ($request->user()?->nama ?? 'Finance')
+        );
+
+        $binary = $this->reportExport->buildTransactionsPdfBinary($txData);
+        $dateSuffix = Carbon::now(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d');
+        $filename = "riwayat-transaksi-finance-{$dateSuffix}.pdf";
+
+        $this->auditLog->record(
+            aksi: 'ekspor_riwayat_transaksi_pdf',
+            modul: 'riwayat_transaksi',
+            pelaku: $request->user(),
+            tabelTarget: 'transaksi',
+            nilaiBaru: [
+                'format' => 'pdf',
+                'search' => $filters['search'],
+                'status' => $filters['status'],
+                'date_start' => $filters['date_start'],
+                'date_end' => $filters['date_end'],
+                'jumlah_row' => count($txData['transactions']),
+                'total' => $txData['summary']['total_amount'],
+            ],
+            alamatIp: $request->ip()
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function exportTransactionsExcel(Request $request): Response
+    {
+        $filters = $this->validateTransactionFilters($request);
+        $txData = $this->buildTransactionsData(
+            search: $filters['search'],
+            status: $filters['status'],
+            dateStart: $filters['date_start'],
+            dateEnd: $filters['date_end'],
+            exportedBy: (string) ($request->user()?->nama ?? 'Finance')
+        );
+
+        $binary = $this->reportExport->buildTransactionsExcelBinary($txData);
+        $dateSuffix = Carbon::now(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d');
+        $filename = "riwayat-transaksi-finance-{$dateSuffix}.xlsx";
+
+        $this->auditLog->record(
+            aksi: 'ekspor_riwayat_transaksi_excel',
+            modul: 'riwayat_transaksi',
+            pelaku: $request->user(),
+            tabelTarget: 'transaksi',
+            nilaiBaru: [
+                'format' => 'xlsx',
+                'search' => $filters['search'],
+                'status' => $filters['status'],
+                'date_start' => $filters['date_start'],
+                'date_end' => $filters['date_end'],
+                'jumlah_row' => count($txData['transactions']),
+                'total' => $txData['summary']['total_amount'],
+            ],
+            alamatIp: $request->ip()
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * @return array{search: string, status: string, date_start: ?string, date_end: ?string}
+     */
+    private function validateTransactionFilters(Request $request): array
+    {
+        $rawSearch = $request->query('search');
+        if (is_string($rawSearch)) {
+            $request->merge(['search' => trim($rawSearch)]);
+        }
+
+        $rawStatus = $request->query('status');
+        if (is_string($rawStatus)) {
+            $request->merge(['status' => trim($rawStatus)]);
+        }
+
+        $rules = [
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'string', 'in:semua,terkonfirmasi,checkin,selesai,menunggu_pembayaran,dibatalkan,kedaluwarsa,no_show'],
+            'date_start' => ['nullable', 'date_format:Y-m-d'],
+            'date_end' => ['nullable', 'date_format:Y-m-d'],
+        ];
+
+        if ($request->filled('date_start') && $request->filled('date_end')) {
+            $rules['date_end'][] = 'after_or_equal:date_start';
+        }
+
+        $validated = $request->validate($rules, [
+            'status.in' => 'Filter status transaksi tidak valid.',
+            'date_start.date_format' => 'Format tanggal mulai tidak valid (YYYY-MM-DD).',
+            'date_end.date_format' => 'Format tanggal akhir tidak valid (YYYY-MM-DD).',
+            'date_end.after_or_equal' => 'Tanggal akhir harus sama atau setelah tanggal mulai.',
+        ]);
+
+        return [
+            'search' => trim((string) ($validated['search'] ?? '')),
+            'status' => (string) ($validated['status'] ?? 'semua'),
+            'date_start' => $validated['date_start'] ?? null,
+            'date_end' => $validated['date_end'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildTransactionsData(
+        string $search = '',
+        string $status = 'semua',
+        ?string $dateStart = null,
+        ?string $dateEnd = null,
+        string $exportedBy = 'Finance'
+    ): array {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
+        $searchLower = mb_strtolower($search);
+        $statusFilter = $status !== '' ? $status : 'semua';
+
         $transaksis = Transaksi::query()
-            ->with(['pelanggan', 'ruangan', 'detailKursi.kursi', 'detailMenu', 'pembayaran'])
+            ->with([
+                'pelanggan',
+                'ruangan' => fn ($q) => $q->withTrashed(),
+                'detailKursi.kursi',
+                'detailMenu',
+                'pembayaran',
+            ])
             ->latest('tanggal_dibuat')
             ->get();
 
-        $transactions = $transaksis->map(function (Transaksi $trx) use ($tz): array {
-            $latestPayment = $trx->pembayaran->sortByDesc('id_pembayaran')->first();
-            $created = ($latestPayment?->waktu_bayar ?? $trx->tanggal_dibuat)?->copy()->timezone($tz);
+        $paidCount = 0;
+        $paidAmount = 0;
+        $pendingCount = 0;
+        $pendingAmount = 0;
+        $cancelledCount = 0;
+        $totalAmount = 0;
 
-            $statusLabel = match ((string) $trx->status_transaksi) {
+        $transactions = [];
+
+        foreach ($transaksis as $trx) {
+            $latestPayment = $trx->pembayaran->sortByDesc('id_pembayaran')->first();
+            $created = ($latestPayment?->waktu_bayar ?? $trx->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
+            $dateStr = $created ? $created->format('Y-m-d') : '';
+            $dateLabel = $created ? $created->translatedFormat('j M Y · H:i').' WIB' : '-';
+
+            $statusKey = (string) $trx->status_transaksi;
+            $statusLabel = match ($statusKey) {
                 'menunggu_pembayaran' => 'Menunggu Bayar',
                 'terkonfirmasi' => 'Booked',
                 'checkin' => 'Check-in',
@@ -397,24 +561,113 @@ class FinanceController extends Controller
                 'dibatalkan' => 'Dibatalkan',
                 'kedaluwarsa' => 'Kedaluwarsa',
                 'no_show' => 'No Show',
-                default => ucfirst((string) $trx->status_transaksi),
+                default => ucfirst($statusKey),
             };
 
-            return [
-                'code' => (string) $trx->kode_transaksi,
-                'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu')),
-                'room' => $this->formatTransactionItem($trx),
-                'method' => $this->formatPaymentMethod($latestPayment, $trx),
-                'date' => $created ? $created->format('Y-m-d') : '',
-                'total' => (int) $trx->total_bayar,
-                'status' => $statusLabel,
-            ];
-        })->values()->all();
+            $code = (string) $trx->kode_transaksi;
+            $customer = (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu'));
+            $room = $this->formatTransactionItem($trx);
+            $method = $this->formatPaymentMethod($latestPayment, $trx);
+            $total = (int) $trx->total_bayar;
 
-        return view('finance.transactions', [
+            if ($statusFilter !== 'semua' && $statusKey !== $statusFilter) {
+                continue;
+            }
+
+            if ($searchLower !== '') {
+                $haystack = mb_strtolower("{$code} {$customer} {$room} {$method} {$statusLabel}");
+                if (! str_contains($haystack, $searchLower)) {
+                    continue;
+                }
+            }
+
+            if ($dateStart !== null && ($dateStr === '' || $dateStr < $dateStart)) {
+                continue;
+            }
+
+            if ($dateEnd !== null && ($dateStr === '' || $dateStr > $dateEnd)) {
+                continue;
+            }
+
+            $isPaid = in_array($statusKey, ['terkonfirmasi', 'checkin', 'selesai'], true);
+            $totalAmount += $total;
+
+            if ($isPaid) {
+                $paidCount++;
+                $paidAmount += $total;
+            } elseif ($statusKey === 'menunggu_pembayaran') {
+                $pendingCount++;
+                $pendingAmount += $total;
+            } else {
+                $cancelledCount++;
+            }
+
+            $transactions[] = [
+                'code' => $code,
+                'customer' => $customer,
+                'room' => $room,
+                'method' => $method,
+                'date' => $dateStr,
+                'date_label' => $dateLabel,
+                'total' => $total,
+                'status' => $statusLabel,
+                'status_key' => $statusKey,
+                'is_paid' => $isPaid,
+            ];
+        }
+
+        $periodLabel = 'Periode '.$now->translatedFormat('F Y');
+        if ($dateStart !== null && $dateEnd !== null) {
+            $startLbl = Carbon::createFromFormat('Y-m-d', $dateStart, $tz)->locale('id')->translatedFormat('d M Y');
+            $endLbl = Carbon::createFromFormat('Y-m-d', $dateEnd, $tz)->locale('id')->translatedFormat('d M Y');
+            $periodLabel = "{$startLbl} – {$endLbl}";
+        } elseif ($dateStart !== null) {
+            $startLbl = Carbon::createFromFormat('Y-m-d', $dateStart, $tz)->locale('id')->translatedFormat('d M Y');
+            $periodLabel = "Mulai {$startLbl}";
+        } elseif ($dateEnd !== null) {
+            $endLbl = Carbon::createFromFormat('Y-m-d', $dateEnd, $tz)->locale('id')->translatedFormat('d M Y');
+            $periodLabel = "Sampai {$endLbl}";
+        }
+
+        $statusLabelMap = [
+            'terkonfirmasi' => 'Booked',
+            'checkin' => 'Check-in',
+            'selesai' => 'Selesai',
+            'menunggu_pembayaran' => 'Menunggu Bayar',
+            'dibatalkan' => 'Dibatalkan',
+            'kedaluwarsa' => 'Kedaluwarsa',
+            'no_show' => 'No Show',
+        ];
+
+        $filterParts = [];
+        if ($dateStart !== null || $dateEnd !== null) {
+            $startLabel = $dateStart ? Carbon::createFromFormat('Y-m-d', $dateStart, $tz)->locale('id')->translatedFormat('d M Y') : 'Awal';
+            $endLabel = $dateEnd ? Carbon::createFromFormat('Y-m-d', $dateEnd, $tz)->locale('id')->translatedFormat('d M Y') : 'Sekarang';
+            $filterParts[] = "Tanggal: {$startLabel} s/d {$endLabel}";
+        }
+        if ($statusFilter !== 'semua') {
+            $filterParts[] = 'Status: '.($statusLabelMap[$statusFilter] ?? ucfirst($statusFilter));
+        }
+        if ($search !== '') {
+            $filterParts[] = "Pencarian: \"{$search}\"";
+        }
+
+        return [
+            'periodLabel' => $periodLabel,
+            'exportedAt' => $now->translatedFormat('d M Y, H:i').' WIB',
+            'exportedBy' => $exportedBy,
+            'filterSummary' => $filterParts !== [] ? implode(' · ', $filterParts) : 'Semua Transaksi',
+            'summary' => [
+                'total_count' => count($transactions),
+                'paid_count' => $paidCount,
+                'paid_amount' => $paidAmount,
+                'pending_count' => $pendingCount,
+                'pending_amount' => $pendingAmount,
+                'cancelled_count' => $cancelledCount,
+                'total_amount' => $totalAmount,
+            ],
             'transactions' => $transactions,
-            'pendingRefundBadge' => $pendingRefunds,
-        ]);
+        ];
     }
 
     public function reports(Request $request): View

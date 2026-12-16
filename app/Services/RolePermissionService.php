@@ -13,6 +13,13 @@ class RolePermissionService
     public const CRUDA_ORDER = ['C', 'R', 'U', 'D', 'A'];
 
     /**
+     * Izin wajib Superadmin pada modul `pengaturan_sistem` agar tidak terkunci dari sistem.
+     *
+     * @var list<string>
+     */
+    public const REQUIRED_SUPERADMIN_SYSTEM_PERMS = ['R', 'U'];
+
+    /**
      * Kolom peran pada matriks hak akses, disinkronkan dengan `pengguna.peran`.
      *
      * @var list<array{key: string, label: string}>
@@ -308,28 +315,91 @@ class RolePermissionService
         ));
     }
 
-    public function hasPermission(string $peran, string $moduleCode, string $aksi): bool
+    /**
+     * Mengembalikan peta hak akses per kode modul untuk satu peran tertentu.
+     *
+     * @return array<string, list<string>>
+     */
+    public function permissionsForRole(string $peran): array
     {
-        $code = match (strtoupper(trim($aksi))) {
-            'C', 'CREATE' => 'C',
-            'R', 'READ' => 'R',
-            'U', 'UPDATE' => 'U',
-            'D', 'DELETE' => 'D',
-            'A', 'APPROVE' => 'A',
-            default => null,
-        };
+        $map = [];
+        foreach ($this->getMatrix() as $mod) {
+            $map[$mod['code']] = $mod['perms'][$peran] ?? [];
+        }
 
-        if ($code === null) {
+        return $map;
+    }
+
+    /**
+     * Memeriksa apakah peran memiliki minimal satu dari daftar aksi pada minimal satu modul.
+     *
+     * @param  list<string>  $moduleCodes
+     * @param  list<string>  $actions
+     */
+    public function hasAnyPermission(string $peran, array $moduleCodes, array $actions): bool
+    {
+        $normalizedActions = array_values(array_filter(array_map(
+            static fn (string $aksi): ?string => match (strtoupper(trim($aksi))) {
+                'C', 'CREATE' => 'C',
+                'R', 'READ' => 'R',
+                'U', 'UPDATE' => 'U',
+                'D', 'DELETE' => 'D',
+                'A', 'APPROVE' => 'A',
+                default => null,
+            },
+            $actions
+        )));
+
+        if ($normalizedActions === [] || $moduleCodes === []) {
             return false;
         }
 
-        foreach ($this->getMatrix() as $mod) {
-            if ($mod['code'] === $moduleCode) {
-                return in_array($code, $mod['perms'][$peran] ?? [], true);
+        $roleMap = $this->permissionsForRole($peran);
+        foreach ($moduleCodes as $moduleCode) {
+            $granted = $roleMap[trim($moduleCode)] ?? [];
+            foreach ($normalizedActions as $code) {
+                if (in_array($code, $granted, true)) {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    /**
+     * Mengembalikan matriks hak akses ke definisi default di database.
+     *
+     * @return array{setting_id: int, version: int, matrix: list<array{code: string, module: string, urutan: int, perms: array<string, list<string>>}>}
+     */
+    public function resetToDefault(): array
+    {
+        $record = self::ensureSeeded();
+
+        /** @var PengaturanSistem $locked */
+        $locked = PengaturanSistem::query()
+            ->where('id_pengaturan', $record->id_pengaturan)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $defaults = $this->normalizeMatrix(self::defaultMatrixDefinition());
+        $nextVersion = ((int) $locked->versi) + 1;
+
+        $locked->update([
+            'nilai_pengaturan' => ['modules' => $defaults],
+            'versi' => $nextVersion,
+        ]);
+
+        return [
+            'setting_id' => (int) $locked->id_pengaturan,
+            'version' => $nextVersion,
+            'matrix' => $defaults,
+        ];
+    }
+
+    public function hasPermission(string $peran, string $moduleCode, string $aksi): bool
+    {
+        return $this->hasAnyPermission($peran, [$moduleCode], [$aksi]);
     }
 
     /**
@@ -407,6 +477,13 @@ class RolePermissionService
                 'urutan' => (int) ($item['urutan'] ?? ($idx + 1)),
                 'perms' => $perms,
             ];
+        }
+
+        $existingCodes = array_column($normalized, 'code');
+        foreach (self::defaultMatrixDefinition() as $defaultMod) {
+            if (! in_array($defaultMod['code'], $existingCodes, true)) {
+                $normalized[] = $defaultMod;
+            }
         }
 
         usort($normalized, static fn (array $a, array $b): int => $a['urutan'] <=> $b['urutan']);

@@ -458,6 +458,7 @@ class SuperAdminController extends Controller
             'roleColumns' => RolePermissionService::ROLE_COLUMNS,
             'matrix' => $this->rolePermissions->getMatrix(),
             'updateUrl' => route('superadmin.permissions.update'),
+            'resetUrl' => route('superadmin.permissions.reset'),
         ]);
     }
 
@@ -502,6 +503,31 @@ class SuperAdminController extends Controller
 
         $actor = $request->user();
 
+        // Cegah Super Admin mengunci dirinya sendiri dari modul Pengaturan Sistem
+        if (
+            $validated['role'] === Pengguna::PERAN_SUPERADMIN
+            && $validated['module_code'] === 'pengaturan_sistem'
+        ) {
+            $missingRequired = array_values(array_diff(
+                RolePermissionService::REQUIRED_SUPERADMIN_SYSTEM_PERMS,
+                $validated['perms']
+            ));
+
+            if ($missingRequired !== []) {
+                $lockMessage = 'Hak akses Read (R) dan Update (U) Superadmin pada modul Pengaturan Sistem wajib aktif agar tidak terkunci dari sistem.';
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'ok' => false,
+                        'message' => $lockMessage,
+                        'errors' => ['perms' => [$lockMessage]],
+                    ], 422);
+                }
+
+                return redirect()->route('superadmin.permissions')->withErrors(['perms' => $lockMessage]);
+            }
+        }
+
         $updated = DB::transaction(function () use ($validated, $actor, $request): array {
             $result = $this->rolePermissions->updateRoleModulePermission(
                 moduleCode: $validated['module_code'],
@@ -545,6 +571,42 @@ class SuperAdminController extends Controller
                 'module_name' => $updated['module_name'],
                 'role' => $updated['role'],
                 'perms' => $updated['new_perms'],
+            ]);
+        }
+
+        return redirect()->route('superadmin.permissions')->with('success', $message);
+    }
+
+    public function resetPermissions(Request $request): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        $result = DB::transaction(function () use ($actor, $request): array {
+            $reset = $this->rolePermissions->resetToDefault();
+
+            $this->auditLog->record(
+                aksi: 'reset_hak_akses',
+                modul: 'hak_akses',
+                pelaku: $actor,
+                tabelTarget: 'pengaturan_sistem',
+                idTarget: $reset['setting_id'],
+                nilaiBaru: [
+                    'versi' => $reset['version'],
+                    'jumlah_modul' => count($reset['matrix']),
+                ],
+                alamatIp: $request->ip()
+            );
+
+            return $reset;
+        });
+
+        $message = 'Matriks hak akses berhasil dikembalikan ke pengaturan default.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'matrix' => $result['matrix'],
             ]);
         }
 

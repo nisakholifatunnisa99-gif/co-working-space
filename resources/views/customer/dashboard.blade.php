@@ -22,6 +22,10 @@
     $bookings = $bookings ?? [];
 
     $todayFormatted = \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y');
+    $permService = app(\App\Services\RolePermissionService::class);
+    $customerRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_PELANGGAN);
+    $canSelfOrder = $permService->hasPermission($customerRole, 'katalog_pemesanan_mandiri', 'R');
+    $canSelfHistory = $permService->hasPermission($customerRole, 'riwayat_transaksi_pribadi', 'R');
 @endphp
 
 @section('content')
@@ -46,12 +50,14 @@
                 <span>Jelajahi Website</span>
             </a>
 
-            <a
-                href="{{ route('customer.spaces') }}"
-                class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95 text-center"
-            >
-                <span>+ Booking Ruang Baru</span>
-            </a>
+            @if ($canSelfOrder)
+                <a
+                    href="{{ route('customer.spaces') }}"
+                    class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95 text-center"
+                >
+                    <span>+ Booking Ruang Baru</span>
+                </a>
+            @endif
         </div>
     </div>
 
@@ -139,7 +145,7 @@
     <div id="riwayat-pesanan" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {{-- Kiri: Tabel Booking & Riwayat Kunjungan --}}
-        <div class="lg:col-span-8 animate-fade-up">
+        <div class="{{ $canSelfOrder ? 'lg:col-span-8' : 'lg:col-span-12' }} animate-fade-up">
             <div class="flex items-baseline justify-between gap-4">
                 <div>
                     <h2 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
@@ -149,13 +155,15 @@
                         {{ count($bookings) }} transaksi terakhir
                     </span>
                 </div>
-                <a
-                    href="{{ route('customer.orders') }}"
-                    wire:navigate
-                    class="font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0 transition-colors"
-                >
-                    Lihat Semua Riwayat &rarr;
-                </a>
+                @if ($canSelfHistory)
+                    <a
+                        href="{{ route('customer.orders') }}"
+                        wire:navigate
+                        class="font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0 transition-colors"
+                    >
+                        Lihat Semua Riwayat &rarr;
+                    </a>
+                @endif
             </div>
 
             <div class="mt-3 rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
@@ -211,33 +219,35 @@
         </div>
 
         {{-- Kanan: Kartu CTA Pesan Kopi & Camilan --}}
-        <div class="lg:col-span-4 animate-fade-up">
-            <div class="rounded-3xl bg-[#1B3800] p-6 sm:p-7 text-white shadow-lg">
-                <div class="w-11 h-11 rounded-2xl bg-[#94DD22] text-[#1B3800] flex items-center justify-center">
-                    <iconify-icon icon="lucide:utensils" width="20" height="20"></iconify-icon>
+        @if ($canSelfOrder)
+            <div class="lg:col-span-4 animate-fade-up">
+                <div class="rounded-3xl bg-[#1B3800] p-6 sm:p-7 text-white shadow-lg">
+                    <div class="w-11 h-11 rounded-2xl bg-[#94DD22] text-[#1B3800] flex items-center justify-center">
+                        <iconify-icon icon="lucide:utensils" width="20" height="20"></iconify-icon>
+                    </div>
+
+                    <h3 class="mt-5 font-sans text-xl font-extrabold text-white">
+                        Pesan Kopi &amp; Camilan?
+                    </h3>
+
+                    <p class="mt-2.5 font-body text-xs text-slate-200/90 leading-[1.6]">
+                        Pesan kopi spesialti, minuman non-kopi, pastry hangat, hingga makanan berat langsung dari katalog menu dan pantau pengantarannya ke meja Anda.
+                    </p>
+
+                    <a
+                        href="{{ route('customer.menu') }}"
+                        class="mt-6 w-full py-3 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95"
+                    >
+                        <span>Pesan Menu Sekarang</span>
+                        <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
+                    </a>
+
+                    <p class="mt-3 text-center font-body text-[10px] text-slate-300">
+                        Setiap transaksi menu juga menambah Reward Poin
+                    </p>
                 </div>
-
-                <h3 class="mt-5 font-sans text-xl font-extrabold text-white">
-                    Pesan Kopi &amp; Camilan?
-                </h3>
-
-                <p class="mt-2.5 font-body text-xs text-slate-200/90 leading-[1.6]">
-                    Pesan kopi spesialti, minuman non-kopi, pastry hangat, hingga makanan berat langsung dari katalog menu dan pantau pengantarannya ke meja Anda.
-                </p>
-
-                <a
-                    href="{{ route('customer.menu') }}"
-                    class="mt-6 w-full py-3 px-5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95"
-                >
-                    <span>Pesan Menu Sekarang</span>
-                    <iconify-icon icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
-                </a>
-
-                <p class="mt-3 text-center font-body text-[10px] text-slate-300">
-                    Setiap transaksi menu juga menambah Reward Poin
-                </p>
             </div>
-        </div>
+        @endif
 
     </div>
 
