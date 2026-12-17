@@ -107,14 +107,25 @@
             </form>
         @endif
 
-        <p class="mt-4 text-center font-body text-xs text-[#333333]">
-            <a href="{{ route('password.request') }}" wire:navigate class="font-bold text-[#1B3800] hover:text-[#5b8e09] hover:underline">
-                Ganti alamat email
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
+            <a
+                href="{{ route('password.request') }}"
+                wire:navigate
+                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-[#F4F6EE] hover:border-[#C3E69A] font-sans font-semibold text-slate-700 hover:text-[#1B3800] transition-all"
+            >
+                <iconify-icon icon="lucide:mail" width="12" height="12" class="block"></iconify-icon>
+                <span>Ganti Email</span>
             </a>
-            &middot;
-            <a href="{{ route('login') }}" wire:navigate class="font-bold text-[#1B3800] hover:text-[#5b8e09] hover:underline">
-                Kembali ke Masuk
+            <a
+                href="{{ route('login') }}"
+                wire:navigate
+                class="group inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95"
+            >
+                <span class="w-5 h-5 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                    <iconify-icon icon="lucide:arrow-left" width="12" height="12" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                </span>
+                <span>Kembali ke Masuk</span>
             </a>
-        </p>
+        </div>
     </div>
 @endsection

@@ -127,25 +127,67 @@ class PricingService
             ];
         }
 
-        // 4. Menu Add-on satuan berbayar opsional
-        $normalizedAddons = [];
+        // 4. Add-on berbayar opsional (Menu satuan & Paket menu)
+        $normalizedMenuAddons = [];
+        $normalizedPaketAddons = [];
         foreach ($addonItems as $row) {
-            $menuId = (int) ($row['id_menu'] ?? 0);
             $qty = (int) ($row['qty'] ?? 0);
-            if ($menuId > 0 && $qty > 0) {
-                $normalizedAddons[$menuId] = ($normalizedAddons[$menuId] ?? 0) + $qty;
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $paketId = (int) ($row['id_paket_menu'] ?? 0);
+            $menuId = (int) ($row['id_menu'] ?? 0);
+
+            if ($paketId > 0) {
+                $normalizedPaketAddons[$paketId] = ($normalizedPaketAddons[$paketId] ?? 0) + $qty;
+            } elseif ($menuId > 0) {
+                $normalizedMenuAddons[$menuId] = ($normalizedMenuAddons[$menuId] ?? 0) + $qty;
             }
         }
 
-        if (count($normalizedAddons) > 0) {
+        if (count($normalizedPaketAddons) > 0) {
+            $pakets = PaketMenu::query()
+                ->whereIn('id_paket_menu', array_keys($normalizedPaketAddons))
+                ->where('status_persetujuan', 'disetujui')
+                ->where('status_tersedia', true)
+                ->get()
+                ->keyBy('id_paket_menu');
+
+            foreach ($normalizedPaketAddons as $paketId => $qty) {
+                $paket = $pakets->get($paketId);
+                if ($paket === null) {
+                    throw ValidationException::withMessages([
+                        'addons' => 'Salah satu paket add-on yang dipilih sedang tidak tersedia.',
+                    ]);
+                }
+
+                $unitPrice = (int) ($paket->harga_promo ?? $paket->harga);
+                $lineSubtotal = $unitPrice * $qty;
+                $subtotalMenu += $lineSubtotal;
+
+                $detailMenuRows[] = [
+                    'id_menu' => null,
+                    'id_paket_menu' => (int) $paket->id_paket_menu,
+                    'id_bonus' => null,
+                    'nama_item_saat_pesan' => $paket->nama_paket,
+                    'jumlah' => $qty,
+                    'jumlah_gratis' => 0,
+                    'harga_satuan_saat_pesan' => $unitPrice,
+                    'subtotal' => $lineSubtotal,
+                ];
+            }
+        }
+
+        if (count($normalizedMenuAddons) > 0) {
             $menus = Menu::query()
-                ->whereIn('id_menu', array_keys($normalizedAddons))
+                ->whereIn('id_menu', array_keys($normalizedMenuAddons))
                 ->where('status_persetujuan', 'disetujui')
                 ->where('status_tersedia', true)
                 ->get()
                 ->keyBy('id_menu');
 
-            foreach ($normalizedAddons as $menuId => $qty) {
+            foreach ($normalizedMenuAddons as $menuId => $qty) {
                 $menu = $menus->get($menuId);
                 if ($menu === null) {
                     throw ValidationException::withMessages([

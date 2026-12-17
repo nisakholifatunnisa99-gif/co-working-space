@@ -44,8 +44,14 @@
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">Edit Paket Menu</h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">Perbarui detail paket bundling, harga, status ketersediaan, serta komposisi item menu di dalamnya.</p>
             </div>
-            <a href="{{ route('admin.menus', ['tab' => 'packages']) }}" class="self-start sm:self-auto px-4 py-2 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] hover:bg-slate-50">
-                &larr; Kembali
+            <a
+                href="{{ route('admin.menus', ['tab' => 'packages']) }}"
+                class="group self-start sm:self-auto inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] font-sans text-xs font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95"
+            >
+                <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                    <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                </span>
+                <span>Kembali</span>
             </a>
         </div>
 

@@ -85,10 +85,17 @@
             </button>
         </form>
 
-        <p class="mt-5 text-center font-body text-xs text-[#333333]">
-            <a href="{{ route('login') }}" wire:navigate class="font-bold text-[#1B3800] hover:text-[#5b8e09] hover:underline">
-                &larr; Kembali ke Halaman Masuk
+        <div class="mt-5 flex justify-center">
+            <a
+                href="{{ route('login') }}"
+                wire:navigate
+                class="group inline-flex items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] font-sans text-xs font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95"
+            >
+                <span class="w-5 h-5 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                    <iconify-icon icon="lucide:arrow-left" width="12" height="12" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                </span>
+                <span>Kembali ke Halaman Masuk</span>
             </a>
-        </p>
+        </div>
     </div>
 @endsection
