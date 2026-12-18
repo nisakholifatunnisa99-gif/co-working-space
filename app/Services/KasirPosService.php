@@ -1204,6 +1204,12 @@ class KasirPosService
     private function normalizePaymentMethod(string $method): string
     {
         $normalized = Str::lower(trim($method));
+        if (MidtransPaymentService::isBlockedPaymentMethod($normalized)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Pembayaran melalui DANA tidak diperbolehkan oleh sistem.',
+            ]);
+        }
+
         $mapped = match ($normalized) {
             'tunai', 'cash' => 'tunai',
             'qris' => 'qris',

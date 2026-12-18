@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\TahanPoin;
 use App\Models\Transaksi;
+use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use Illuminate\View\View;
@@ -15,6 +16,8 @@ class DashboardController extends Controller
 
     public function index(): View
     {
+        app(AutoCheckoutService::class)->syncIfDue();
+
         $pelanggan = $this->context->currentPelanggan();
         $aturan = $this->context->activeAturanPoin();
         $poin = $this->context->currentPoin($pelanggan);

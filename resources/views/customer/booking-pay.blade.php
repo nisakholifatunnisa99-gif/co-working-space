@@ -291,7 +291,7 @@
 
                     @if (!$isSimulatorMode && !empty($snap['token_snap']))
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit).
+                            Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit — tidak mendukung DANA).
                         </p>
                         <button
                             id="midtrans-pay-btn"
@@ -398,22 +398,10 @@
                             </span>
                         @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            @if ($isMenuOrder)
-                                Pesanan menu Anda sudah berstatus <strong>Terkonfirmasi &amp; Diproses</strong>. Silakan simpan struk atau pantau status di Riwayat Pesanan.
-                            @else
-                                Booking Anda sudah berstatus <strong>Terkonfirmasi</strong>. Silakan cetak struk atau tunjukkan kode booking ke kasir saat tiba di lokasi.
-                            @endif
+                            Struk sedang dibuka dan dicetak otomatis...
                         </p>
 
                         <div class="pt-2 space-y-2.5">
-                            <a
-                                href="{{ route('customer.bookings.receipt', $transaksi) }}"
-                                target="_blank"
-                                class="w-full py-3 px-5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all"
-                            >
-                                <iconify-icon icon="lucide:receipt-text" width="16" height="16"></iconify-icon>
-                                <span>{{ $isMenuOrder ? 'Lihat Struk Pesanan' : 'Lihat Struk Booking' }}</span>
-                            </a>
                             <a
                                 href="{{ route('customer.orders') }}"
                                 wire:navigate
@@ -423,6 +411,9 @@
                             </a>
                         </div>
                     </div>
+                    <script>
+                        window.location.replace(@json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])));
+                    </script>
                 @else
                     <div class="text-center space-y-3 py-2">
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
@@ -455,6 +446,7 @@
         (function () {
             const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
             const payPageUrl = @json(route('customer.bookings.pay', $transaksi));
+            const receiptAutoPrintUrl = @json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]));
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const snapToken = @json($snap['token_snap']);
             const autoPay = @json(request()->boolean('auto_pay'));
@@ -463,7 +455,7 @@
             let hasRedirected = false;
             let pollTimer = null;
 
-            function goToConfirmedPage() {
+            function redirectNow(targetUrl) {
                 if (hasRedirected) return;
                 hasRedirected = true;
                 if (pollTimer) clearInterval(pollTimer);
@@ -472,7 +464,7 @@
                         window.snap.hide();
                     }
                 } catch (e) {}
-                window.location.replace(payPageUrl);
+                window.location.replace(targetUrl || payPageUrl);
             }
 
             async function checkMidtransStatus(forceReloadOnEnd = false) {
@@ -487,14 +479,24 @@
                         }
                     });
                     const data = await res.json().catch(() => ({}));
-                    const finalCodes = ['CONFIRMED', 'ALREADY_FINAL', 'KEDALUWARSA', 'DIBATALKAN'];
-                    const finalTxStatuses = ['terkonfirmasi', 'checkin', 'selesai', 'kedaluwarsa', 'dibatalkan'];
+                    const confirmedCodes = ['CONFIRMED', 'ALREADY_FINAL'];
+                    const confirmedStatuses = ['terkonfirmasi', 'checkin', 'selesai'];
+                    const failedCodes = ['KEDALUWARSA', 'DIBATALKAN'];
+                    const failedStatuses = ['kedaluwarsa', 'dibatalkan'];
 
                     if (
-                        finalCodes.includes(data?.code)
-                        || finalTxStatuses.includes(data?.status_transaksi)
+                        confirmedCodes.includes(data?.code)
+                        || confirmedStatuses.includes(data?.status_transaksi)
                     ) {
-                        goToConfirmedPage();
+                        redirectNow(data?.receipt_url || receiptAutoPrintUrl);
+                        return true;
+                    }
+
+                    if (
+                        failedCodes.includes(data?.code)
+                        || failedStatuses.includes(data?.status_transaksi)
+                    ) {
+                        redirectNow(payPageUrl);
                         return true;
                     }
                 } catch (e) {
@@ -503,7 +505,7 @@
                 }
 
                 if (forceReloadOnEnd && !hasRedirected) {
-                    goToConfirmedPage();
+                    redirectNow(payPageUrl);
                 }
                 return false;
             }

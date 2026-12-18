@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Observers\MutasiPoinObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
+#[ObservedBy(MutasiPoinObserver::class)]
 class MutasiPoin extends Model
 {
     public $timestamps = false;

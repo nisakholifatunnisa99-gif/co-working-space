@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>Struk Booking {{ $transaksi->kode_transaksi }} — Pangrango Space</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +13,7 @@
 </head>
 <body class="bg-[#F7F9F5] text-[#333333] antialiased py-8 px-4 print:bg-white print:p-0" style="font-family:'Inter',sans-serif;">
     @php
+        $autoPrint = (bool) ($autoPrint ?? false);
         $mulaiWib = $transaksi->waktu_mulai?->copy()->timezone('Asia/Jakarta');
         $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone('Asia/Jakarta');
         $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->implode(', ');
@@ -480,5 +482,34 @@
             });
         })();
     </script>
+
+    @if ($autoPrint)
+        <script data-auto-print-receipt="1">
+            (() => {
+                try {
+                    const cleanUrl = new URL(window.location.href);
+                    if (cleanUrl.searchParams.has('autoprint')) {
+                        cleanUrl.searchParams.delete('autoprint');
+                        window.history.replaceState({}, '', cleanUrl.toString());
+                    }
+                } catch (_) {}
+
+                const triggerAutoPrint = () => {
+                    const fontsReady = document.fonts && document.fonts.ready
+                        ? document.fonts.ready.catch(() => {})
+                        : Promise.resolve();
+                    fontsReady.then(() => {
+                        setTimeout(() => window.print(), 250);
+                    });
+                };
+
+                if (document.readyState === 'complete') {
+                    triggerAutoPrint();
+                } else {
+                    window.addEventListener('load', triggerAutoPrint, { once: true });
+                }
+            })();
+        </script>
+    @endif
 </body>
 </html>
