@@ -239,138 +239,174 @@
 
         <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
-        {{-- TAB 1: Status Penyajian Pesanan Menu --}}
+        {{-- TAB 1: Status Penyajian Pesanan Menu (Tabel Rapi) --}}
         <div x-show="activeTab === 'menu'" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Status Penyajian Pesanan Menu</h2>
-                <span class="font-body text-xs text-slate-500">Klik tombol untuk menyimpan perubahan status penyajian ke database</span>
+                <span class="font-body text-xs text-slate-500">Klik tombol aksi untuk menyimpan perubahan status penyajian ke database</span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="order in filteredMenus" :key="order.id ?? order.code">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <p class="font-mono text-[11px] font-semibold text-slate-500" x-text="`${order.code} · ${order.time}`"></p>
-                                <h3 class="mt-1 font-sans text-base font-extrabold text-[#1B3800]" x-text="`${order.customer} — ${order.location}`"></h3>
-                            </div>
-                            <span
-                                :class="order.status === 'Sedang Disiapkan' ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
-                                class="px-3 py-1 rounded-full text-[11px] font-bold shrink-0"
-                                x-text="order.status"
-                            ></span>
-                        </div>
+            <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
+                <table class="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
+                            <th class="py-3.5 px-5">Kode &amp; Waktu</th>
+                            <th class="py-3.5 px-4">Pelanggan &amp; Lokasi</th>
+                            <th class="py-3.5 px-4">Detail Pesanan</th>
+                            <th class="py-3.5 px-4">Status</th>
+                            <th class="py-3.5 px-5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-body text-xs">
+                        <template x-for="order in filteredMenus" :key="order.id ?? order.code">
+                            <tr class="hover:bg-[#F8FAF4]/80 transition-colors">
+                                <td class="py-3.5 px-5 whitespace-nowrap align-middle">
+                                    <p class="font-mono font-bold text-[#1B3800]" x-text="order.code"></p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="order.time"></p>
+                                </td>
+                                <td class="py-3.5 px-4 align-middle">
+                                    <p class="font-sans font-bold text-[#1B3800]" x-text="order.customer"></p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="order.location"></p>
+                                </td>
+                                <td class="py-3.5 px-4 text-slate-600 align-middle max-w-xs" x-text="order.items"></td>
+                                <td class="py-3.5 px-4 whitespace-nowrap align-middle">
+                                    <span
+                                        :class="order.status === 'Sedang Disiapkan' ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
+                                        class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold"
+                                        x-text="order.status"
+                                    ></span>
+                                </td>
+                                <td class="py-3.5 px-5 whitespace-nowrap text-right align-middle">
+                                    <div class="inline-flex items-center justify-end gap-2">
+                                        <button
+                                            x-show="order.status === 'Sedang Disiapkan'"
+                                            @click="updateMenuStatus(order, 'disajikan')"
+                                            :disabled="isMenuLoading(order.id)"
+                                            type="button"
+                                            class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
+                                        >
+                                            <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
+                                        </button>
 
-                        <p class="font-body text-xs text-slate-600" x-text="order.items"></p>
-
-                        <div class="flex items-center justify-end gap-2">
-                            <button
-                                x-show="order.status === 'Sedang Disiapkan'"
-                                @click="updateMenuStatus(order, 'disajikan')"
-                                :disabled="isMenuLoading(order.id)"
-                                type="button"
-                                class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
-                            >
-                                <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
-                            </button>
-
-                            <template x-if="order.status !== 'Sedang Disiapkan'">
-                                <div class="flex items-center gap-3">
-                                    <span class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800]">
-                                        <iconify-icon icon="lucide:check-circle-2" width="15" height="15" class="text-emerald-600"></iconify-icon>
-                                        Selesai Disajikan
-                                    </span>
-                                    <button
-                                        @click="updateMenuStatus(order, 'diproses')"
-                                        :disabled="isMenuLoading(order.id)"
-                                        type="button"
-                                        class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
-                                    >
-                                        Kembalikan ke Disiapkan
-                                    </button>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-                </template>
-            </div>
-
-            <div x-cloak x-show="filteredMenus.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/50 p-10 text-center font-body text-xs text-slate-500">
-                Tidak ada pesanan menu yang cocok dengan filter.
+                                        <template x-if="order.status !== 'Sedang Disiapkan'">
+                                            <div class="inline-flex items-center gap-2">
+                                                <span class="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-emerald-700">
+                                                    <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
+                                                    Selesai
+                                                </span>
+                                                <button
+                                                    @click="updateMenuStatus(order, 'diproses')"
+                                                    :disabled="isMenuLoading(order.id)"
+                                                    type="button"
+                                                    class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    Kembalikan
+                                                </button>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="filteredMenus.length === 0">
+                            <td colspan="5" class="py-10 px-5 text-center text-slate-500">
+                                Tidak ada pesanan menu yang cocok dengan filter.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        {{-- TAB 2: Status Kedatangan Tamu Ruangan --}}
+        {{-- TAB 2: Status Kedatangan Tamu Ruangan (Tabel Rapi) --}}
         <div x-cloak x-show="activeTab === 'ruangan'" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Status Kedatangan Tamu Ruangan</h2>
                 <span class="font-body text-xs text-slate-500">Alur status: Menunggu &rarr; Check-in &rarr; Check-out (atau Menunggu &rarr; No Show)</span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <template x-for="room in filteredRooms" :key="room.id ?? room.code">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <p class="font-mono text-[11px] font-semibold text-slate-500" x-text="`${room.code} · ${room.time}`"></p>
-                                <h3 class="mt-1 font-sans text-base font-extrabold text-[#1B3800]" x-text="`${room.customer} — ${room.room}`"></h3>
-                            </div>
-                            <span
-                                :class="{
-                                    'bg-[#D7F59E] text-[#1B3800]': room.status === 'Menunggu',
-                                    'bg-emerald-100 text-emerald-800': room.status === 'Check-in',
-                                    'bg-slate-100 text-slate-700': room.status === 'Check-out',
-                                    'bg-red-100 text-red-700': room.status === 'No Show'
-                                }"
-                                class="px-3 py-1 rounded-full text-[11px] font-bold shrink-0"
-                                x-text="room.status"
-                            ></span>
-                        </div>
-
-                        <div class="space-y-1 font-body text-xs text-slate-600">
-                            <p x-text="`Kapasitas: ${room.guests}`"></p>
-                            <p x-show="room.checkin_time || room.checkout_time" class="text-[11px] text-slate-500">
-                                <span x-show="room.checkin_time" x-text="`Check-in: ${room.checkin_time}`"></span>
-                                <span x-show="room.checkin_time && room.checkout_time"> &middot; </span>
-                                <span x-show="room.checkout_time" x-text="`Check-out: ${room.checkout_time}`"></span>
-                            </p>
-                        </div>
-
-                        <div class="flex flex-wrap items-center justify-end gap-2">
-                            <button
-                                @click="setRoomStatus(room, 'checkin')"
-                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
-                                type="button"
-                                class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
-                            >
-                                Check-in
-                            </button>
-                            <button
-                                @click="setRoomStatus(room, 'checkout')"
-                                :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
-                                :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
-                                type="button"
-                                class="px-4 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
-                            >
-                                Check-out
-                            </button>
-                            <button
-                                @click="setRoomStatus(room, 'no_show')"
-                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
-                                type="button"
-                                class="px-4 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
-                            >
-                                No Show
-                            </button>
-                        </div>
-                    </div>
-                </template>
-            </div>
-
-            <div x-cloak x-show="filteredRooms.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-[#F4F6EE]/50 p-10 text-center font-body text-xs text-slate-500">
-                Tidak ada booking ruangan yang cocok dengan filter.
+            <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
+                <table class="w-full text-left border-collapse min-w-[820px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
+                            <th class="py-3.5 px-5">Kode &amp; Jadwal</th>
+                            <th class="py-3.5 px-4">Pelanggan &amp; Ruangan</th>
+                            <th class="py-3.5 px-4">Kapasitas &amp; Log</th>
+                            <th class="py-3.5 px-4">Status</th>
+                            <th class="py-3.5 px-5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-body text-xs">
+                        <template x-for="room in filteredRooms" :key="room.id ?? room.code">
+                            <tr class="hover:bg-[#F8FAF4]/80 transition-colors">
+                                <td class="py-3.5 px-5 whitespace-nowrap align-middle">
+                                    <p class="font-mono font-bold text-[#1B3800]" x-text="room.code"></p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="room.time"></p>
+                                </td>
+                                <td class="py-3.5 px-4 align-middle">
+                                    <p class="font-sans font-bold text-[#1B3800]" x-text="room.customer"></p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="room.room"></p>
+                                </td>
+                                <td class="py-3.5 px-4 align-middle">
+                                    <p class="text-slate-700 font-medium" x-text="room.guests"></p>
+                                    <p x-show="room.checkin_time || room.checkout_time" class="text-[11px] text-slate-500 mt-0.5">
+                                        <span x-show="room.checkin_time" x-text="`In: ${room.checkin_time}`"></span>
+                                        <span x-show="room.checkin_time && room.checkout_time"> &middot; </span>
+                                        <span x-show="room.checkout_time" x-text="`Out: ${room.checkout_time}`"></span>
+                                    </p>
+                                </td>
+                                <td class="py-3.5 px-4 whitespace-nowrap align-middle">
+                                    <span
+                                        :class="{
+                                            'bg-[#D7F59E] text-[#1B3800]': room.status === 'Menunggu',
+                                            'bg-emerald-100 text-emerald-800': room.status === 'Check-in',
+                                            'bg-slate-100 text-slate-700': room.status === 'Check-out',
+                                            'bg-red-100 text-red-700': room.status === 'No Show'
+                                        }"
+                                        class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold"
+                                        x-text="room.status"
+                                    ></span>
+                                </td>
+                                <td class="py-3.5 px-5 whitespace-nowrap text-right align-middle">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            @click="setRoomStatus(room, 'checkin')"
+                                            :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
+                                            :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
+                                            type="button"
+                                            class="px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
+                                        >
+                                            Check-in
+                                        </button>
+                                        <button
+                                            @click="setRoomStatus(room, 'checkout')"
+                                            :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
+                                            :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
+                                            type="button"
+                                            class="px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
+                                        >
+                                            Check-out
+                                        </button>
+                                        <button
+                                            @click="setRoomStatus(room, 'no_show')"
+                                            :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
+                                            :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
+                                            type="button"
+                                            class="px-3.5 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
+                                        >
+                                            No Show
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="filteredRooms.length === 0">
+                            <td colspan="5" class="py-10 px-5 text-center text-slate-500">
+                                Tidak ada booking ruangan yang cocok dengan filter.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
