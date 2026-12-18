@@ -76,6 +76,20 @@ class BookingPaymentController extends Controller
 
         $pembayaran = $transaksi->pembayaran->sortByDesc('id_pembayaran')->first();
 
+        // Otomatis sinkronkan status dari Midtrans jika token Snap sudah pernah dibuat (mis. redirect finish / kembali dari simulator)
+        if (
+            $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && $pembayaran !== null
+            && filled($pembayaran->token_snap)
+            && ! $this->midtransService->isSimulatorMode()
+        ) {
+            $syncRes = $this->midtransService->syncStatusFromMidtrans($pembayaran, $transaksi);
+            if (in_array($syncRes['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL', 'KEDALUWARSA', 'DIBATALKAN'], true)) {
+                $transaksi->refresh()->load(['ruangan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
+                $pembayaran = $transaksi->pembayaran->sortByDesc('id_pembayaran')->first();
+            }
+        }
+
         $snap = null;
         if ($transaksi->status_transaksi === 'menunggu_pembayaran' && $pembayaran !== null && (int) $transaksi->total_bayar > 0) {
             // Request Snap Token dilakukan di luar DB lock (hanya jika nominal bayar > Rp0)

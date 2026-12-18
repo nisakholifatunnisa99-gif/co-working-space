@@ -115,6 +115,9 @@ class MidtransPaymentService
                     'unit' => 'minutes',
                     'duration' => max(1, (int) now()->diffInMinutes($pembayaran->batas_waktu_bayar ?? now()->addMinutes(15), false)),
                 ],
+                'callbacks' => [
+                    'finish' => route('customer.bookings.pay', $transaksi),
+                ],
             ]);
 
         if ($response->successful() && filled($response->json('token'))) {
@@ -196,6 +199,16 @@ class MidtransPaymentService
                 'ok' => false,
                 'code' => 'NOT_PAID_YET',
                 'message' => 'Belum ada transaksi tercatat di Midtrans. Silakan klik Bayar via Midtrans Snap terlebih dahulu.',
+                'status_transaksi' => $transaksi->status_transaksi,
+            ];
+        }
+
+        if ($txStatus === 'pending') {
+            return [
+                'ok' => false,
+                'code' => 'PENDING',
+                'message' => 'Pembayaran masih berstatus pending di Midtrans. Silakan selesaikan pembayaran Anda.',
+                'status_transaksi' => $transaksi->status_transaksi,
             ];
         }
 

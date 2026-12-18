@@ -29,7 +29,7 @@
                 Detail Pesanan &middot; {{ $space->name }}
             </h1>
             <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                Lengkapi tanggal, jam, durasi (1–8 jam), jumlah peserta, {{ $isShared ? 'pilihan kursi pada denah zona,' : '' }} dan paket F&amp;B opsional.
+                Lengkapi tanggal, jam, durasi (1–8 jam), jumlah peserta, {{ $isShared ? 'pilihan kursi pada denah zona,' : '' }} dan tambahan menu atau paket add-on opsional.
             </p>
         </div>
 
@@ -105,9 +105,12 @@
                     <a
                         href="{{ route('customer.spaces') }}"
                         wire:navigate
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-[#1B3800] transition-colors shrink-0"
+                        class="group inline-flex items-center justify-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-xs font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95 shrink-0"
                     >
-                        <span>&larr; Ganti Ruangan</span>
+                        <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                            <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                        </span>
+                        <span>Ganti Ruangan</span>
                     </a>
                 </div>
 
@@ -163,6 +166,99 @@
                             </div>
                         </div>
                     @endif
+
+                    {{-- Menu Gratis Bawaan Ruangan (Gratis Rp0) --}}
+                    <div class="rounded-2xl border border-[#94DD22]/75 bg-gradient-to-br from-[#F7FAF1] to-[#EBF9D2]/70 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-[#1B3800]">
+                                <span class="w-7 h-7 rounded-lg bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0">
+                                    <iconify-icon icon="lucide:gift" width="15" height="15"></iconify-icon>
+                                </span>
+                                <div>
+                                    <span class="block font-sans text-xs font-extrabold tracking-wide uppercase">Menu Gratis Bawaan Ruangan</span>
+                                    <span class="block font-body text-[11px] text-slate-600">
+                                        {{ count($bonusOptions) > 1 ? 'Pilih 1 menu komplimen gratis yang Anda inginkan' : 'Otomatis Anda dapatkan saat memesan ruangan ini' }}
+                                    </span>
+                                </div>
+                            </div>
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold uppercase tracking-wide">
+                                <iconify-icon icon="lucide:badge-check" width="12" height="12"></iconify-icon>
+                                <span>Gratis Rp0</span>
+                            </span>
+                        </div>
+
+                        @if (count($bonusOptions) > 0)
+                            <div class="grid grid-cols-1 {{ count($bonusOptions) > 1 ? 'sm:grid-cols-2' : '' }} gap-2.5">
+                                @foreach ($bonusOptions as $bonus)
+                                    <div
+                                        @if (count($bonusOptions) > 1)
+                                            role="button"
+                                            tabindex="0"
+                                            @click="bonusId = @js((string) $bonus['id'])"
+                                            @keydown.enter.prevent="bonusId = @js((string) $bonus['id'])"
+                                            :class="String(bonusId) === @js((string) $bonus['id']) ? 'border-2 border-[#1B3800] bg-white shadow-xs' : 'border border-[#C3E69A] bg-white/80 hover:border-[#94DD22]'"
+                                            class="rounded-xl p-3 flex items-center gap-3 transition-all cursor-pointer"
+                                        @else
+                                            class="rounded-xl border border-[#C3E69A] bg-white p-3 flex items-center gap-3 shadow-2xs"
+                                        @endif
+                                    >
+                                        <img
+                                            src="{{ $bonus['image'] }}"
+                                            alt="{{ $bonus['name'] }}"
+                                            class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                                        >
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="font-sans text-xs sm:text-sm font-extrabold text-[#1B3800] truncate">
+                                                    {{ $bonus['name'] }}
+                                                </p>
+                                                <span
+                                                    class="px-2 py-0.5 rounded-full bg-[#E2F4C7] text-[#1B3800] font-sans text-[10px] font-extrabold shrink-0"
+                                                    x-text="`${isShared ? ({{ (int) $bonus['qty_unit'] }} * effectiveParticipants) : {{ (int) $bonus['qty_unit'] }}}× Gratis`"
+                                                ></span>
+                                            </div>
+                                            <p class="mt-0.5 font-body text-[11px] text-slate-500 line-clamp-1">
+                                                {{ $bonus['description'] }}
+                                            </p>
+                                            <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-body">
+                                                <span class="font-semibold text-[#5b8e09]">
+                                                    {{ $bonus['qty_unit'] }}× per {{ $bonus['unit_label'] }}
+                                                </span>
+                                                @if (!empty($bonus['normal_price']))
+                                                    <span class="text-slate-400 line-through">
+                                                        Rp{{ number_format((int) $bonus['normal_price'], 0, ',', '.') }}
+                                                    </span>
+                                                @endif
+                                                <span class="font-bold text-[#1B3800]">Rp0</span>
+                                            </div>
+                                        </div>
+                                        @if (count($bonusOptions) > 1)
+                                            <span
+                                                :class="String(bonusId) === @js((string) $bonus['id']) ? 'bg-[#1B3800] text-[#94DD22] border-[#1B3800]' : 'bg-white text-transparent border-slate-300'"
+                                                class="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                                            >
+                                                <iconify-icon icon="lucide:check" width="12" height="12"></iconify-icon>
+                                            </span>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="rounded-xl border border-[#C3E69A] bg-white p-3 flex items-center gap-3 shadow-2xs">
+                                <span class="w-11 h-11 rounded-xl bg-[#F4F6EE] text-[#1B3800] flex items-center justify-center shrink-0 border border-[#C3E69A]/70">
+                                    <iconify-icon icon="lucide:cup-soda" width="20" height="20"></iconify-icon>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-sans text-xs sm:text-sm font-extrabold text-[#1B3800]">
+                                        Free Flow Air Mineral
+                                    </p>
+                                    <p class="mt-0.5 font-body text-[11px] text-slate-500">
+                                        Termasuk otomatis untuk setiap pemesanan ruangan ini · <strong>Gratis Rp0</strong>.
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
 
                     {{-- 1. TANGGAL --}}
                     <div>
@@ -384,57 +480,78 @@
                         
                     @endif
 
-                    {{-- 5. PAKET F&B & BONUS RUANGAN --}}
-                    <div class="space-y-3 pt-1">
-                        <div>
-                            <label for="booking-fnb" class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
-                                PAKET F&amp;B COMBO (OPSIONAL)
-                            </label>
-                            <select
-                                id="booking-fnb"
-                                x-model="fnbId"
-                                class="w-full px-4 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
-                            >
-                                @foreach ($fnbPackages as $pkg)
-                                    <option value="{{ $pkg['id'] }}">{{ $pkg['label'] }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                    {{-- 5. TAMBAHAN MENU & PAKET ADD-ON BERBAYAR (OPSIONAL) --}}
+                    <div class="pt-4 border-t border-slate-200">
+                        <div class="rounded-2xl border border-[#C3E69A] bg-gradient-to-br from-[#F8FAF4] via-white to-[#EFF9DC]/65 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div class="flex items-start gap-3.5 min-w-0">
+                                    <span class="w-11 h-11 rounded-2xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 shadow-xs">
+                                        <iconify-icon icon="lucide:utensils-crossed" width="20" height="20"></iconify-icon>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <p class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]">
+                                                Tambahan Menu Add-on Berbayar (Opsional)
+                                            </p>
+                                            <span
+                                                x-cloak
+                                                x-show="savedAddons.length > 0"
+                                                x-text="`${totalAddonQty} item dipilih`"
+                                                class="px-2.5 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold"
+                                            ></span>
+                                        </div>
+                                        <p class="mt-0.5 font-body text-xs text-slate-600 leading-relaxed">
+                                            Lengkapi sesi kerjamu dengan <strong>Menu Satuan</strong> atau <strong>Paket Bundling Hemat</strong> — digabung dalam 1 pembayaran &amp; langsung diantar ke {{ $isShared ? 'kursimu' : 'ruanganmu' }}.
+                                        </p>
+                                    </div>
+                                </div>
 
-                        @if (count($bonusOptions) > 0)
-                            <div>
-                                <label for="bonus-drink" class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
-                                    BONUS MINUMAN BAWAAN RUANGAN (GRATIS Rp0)
-                                </label>
-                                <select
-                                    id="bonus-drink"
-                                    x-model="bonusId"
-                                    class="w-full px-4 py-2.5 rounded-full border border-[#C3E69A] bg-[#F4F6EE]/70 font-body text-xs sm:text-sm text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                                <button
+                                    @click="goToAddons()"
+                                    type="button"
+                                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 shrink-0"
                                 >
-                                    @foreach ($bonusOptions as $bonus)
-                                        <option value="{{ $bonus['id'] }}">{{ $bonus['label'] }}</option>
-                                    @endforeach
-                                </select>
+                                    <iconify-icon icon="lucide:plus-circle" width="15" height="15" class="text-[#94DD22] shrink-0"></iconify-icon>
+                                    <span x-text="savedAddons.length > 0 ? 'Ubah / Tambah Add-on' : 'Pilih Menu & Paket'">Pilih Menu &amp; Paket</span>
+                                    <iconify-icon icon="lucide:arrow-right" width="14" height="14" class="shrink-0"></iconify-icon>
+                                </button>
                             </div>
-                        @endif
-                    </div>
 
-                    {{-- 6. TAMBAHAN MENU ADD-ON BERBAYAR --}}
-                    <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                            <p class="font-sans text-xs sm:text-sm font-bold text-[#1B3800]">
-                                Tambahan Menu Add-on Berbayar (Opsional)
-                            </p>
-                            <p x-text="addonInfoText" class="font-body text-[11px] text-slate-500 mt-0.5"></p>
+                            {{-- Preview Item Add-on Terpilih --}}
+                            <div x-cloak x-show="savedAddons.length > 0" class="pt-3 border-t border-[#C3E69A]/70 space-y-2">
+                                <div class="flex items-center justify-between text-[11px] font-sans font-bold text-[#1B3800]">
+                                    <span>Daftar Add-on Dipilih:</span>
+                                    <span class="text-[#5b8e09]" x-text="`Total Add-on: ${formatRupiah(addonsTotal)}`"></span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <template x-for="item in savedAddons" :key="item.key || `${item.type || 'menu'}-${item.id}`">
+                                        <div class="rounded-xl border border-[#C3E69A] bg-white px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5">
+                                                    <span
+                                                        x-show="item.type === 'paket'"
+                                                        class="px-1.5 py-0.5 rounded-md bg-[#E2F4C7] text-[#1B3800] font-sans text-[9px] font-extrabold uppercase shrink-0"
+                                                    >Paket</span>
+                                                    <p x-text="item.name" class="font-sans text-xs font-bold text-[#1B3800] truncate"></p>
+                                                </div>
+                                                <p class="font-body text-[11px] text-slate-500 mt-0.5">
+                                                    <span x-text="`${item.qty || 1}× ${formatRupiah(item.price)}`"></span>
+                                                    <span class="font-bold text-[#1B3800]" x-text="` · ${formatRupiah(Number(item.price) * Number(item.qty || 1))}`"></span>
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="removeAddon(item.key || `${item.type || 'menu'}-${item.id}`)"
+                                                title="Hapus add-on"
+                                                class="w-6 h-6 rounded-full bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                            >
+                                                <iconify-icon icon="lucide:x" width="13" height="13"></iconify-icon>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
-
-                        <button
-                            @click="goToAddons()"
-                            type="button"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all cursor-pointer shrink-0"
-                        >
-                            <span>Ubah / Tambah Add-on &rarr;</span>
-                        </button>
                     </div>
 
                 </div>
@@ -468,14 +585,12 @@
                             <span class="text-slate-500">Kursi / Mode</span>
                             <span x-text="seatSummaryLabel" class="font-bold text-[#1B3800] text-right"></span>
                         </div>
-                        @if (count($bonusOptions) > 0)
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-slate-500">Bonus Ruangan</span>
-                                <span x-text="selectedBonusLabel" class="font-bold text-[#1B3800] text-right"></span>
-                            </div>
-                        @endif
                         <div class="flex items-start justify-between gap-3">
-                            <span class="text-slate-500">Paket F&amp;B / Add-on</span>
+                            <span class="text-slate-500">Menu Gratis</span>
+                            <span x-text="selectedBonusLabel" class="font-bold text-[#5b8e09] text-right"></span>
+                        </div>
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="text-slate-500">Add-on Menu &amp; Paket</span>
                             <span x-text="fnbSummaryName" class="font-bold text-[#1B3800] text-right"></span>
                         </div>
                     </div>
@@ -546,7 +661,7 @@
                             <span x-text="formatRupiah(roomSubtotal)" class="font-bold text-[#1B3800]"></span>
                         </div>
                         <div class="flex items-center justify-between text-slate-600">
-                            <span>Paket F&amp;B &amp; Add-on</span>
+                            <span>Add-on Menu &amp; Paket</span>
                             <span x-text="formatRupiah(fnbAndAddonTotal)" class="font-bold text-[#1B3800]"></span>
                         </div>
                         <div x-cloak x-show="pointDiscount > 0" class="flex items-center justify-between text-[#5b8e09]">
@@ -638,6 +753,7 @@
                     <div class="rounded-2xl bg-[#F4F6EE] p-4 text-left text-xs font-body space-y-1.5 text-[#333333]">
                         <p><strong>Ruangan:</strong> <span x-text="createdBooking?.ruangan"></span></p>
                         <p><strong>Jadwal:</strong> <span x-text="`${createdBooking?.waktu_mulai_wib} – ${createdBooking?.waktu_selesai_wib} WIB`"></span></p>
+                        <p><strong>Menu Gratis:</strong> <span class="font-semibold text-[#5b8e09]" x-text="selectedBonusLabel"></span></p>
                         <template x-if="createdBooking?.kursi?.length">
                             <p><strong>Kursi Terkunci:</strong> <span x-text="createdBooking.kursi.join(', ')"></span></p>
                         </template>
@@ -686,7 +802,6 @@
         const rates = @json($space->rates);
         const addonKey = `pangrango_addons_space_${spaceId}`;
         const bookingKey = `pangrango_booking_space_${spaceId}`;
-        const fnbPackages = @json($fnbPackages);
         const bonusOptions = @json($bonusOptions);
         const availablePoints = @json((int) $availablePoints);
         const pointValueRp = @json($pointValueRp);
@@ -743,7 +858,6 @@
                 ? savedDraft.selected_seat_codes
                 : ((isShared && initialSeatCode) ? [initialSeatCode] : []),
             selectedZone: initialZones[0]?.title || 'Ruang Private',
-            fnbId: savedDraft?.fnb_id ?? '',
             bonusId: savedDraft?.bonus_id ?? (bonusOptions[0]?.id ? String(bonusOptions[0].id) : ''),
             pointsToUse: Number(savedDraft?.points_to_use || 0) > 0 ? String(Number(savedDraft?.points_to_use || 0)) : '',
             usePoints: Number(savedDraft?.points_to_use || 0) > 0,
@@ -860,13 +974,9 @@
 
             get selectedBonusLabel() {
                 const b = bonusOptions.find((item) => String(item.id) === String(this.bonusId));
-                if (!b) return '-';
+                if (!b) return 'Free Flow Air Mineral (Gratis Rp0)';
                 const qty = this.isShared ? b.qty_unit * this.effectiveParticipants : b.qty_unit;
-                return `${qty}x ${b.name} (Rp0)`;
-            },
-
-            get selectedFnb() {
-                return fnbPackages.find((p) => String(p.id) === String(this.fnbId)) || { price: 0, label: 'Tanpa paket' };
+                return `${qty}× ${b.name} (Gratis Rp0)`;
             },
 
             get roomRateLabel() {
@@ -885,12 +995,16 @@
                 return unitTotal * (this.isShared ? this.effectiveParticipants : 1);
             },
 
+            get totalAddonQty() {
+                return this.savedAddons.reduce((s, a) => s + Number(a.qty || 1), 0);
+            },
+
             get addonsTotal() {
                 return this.savedAddons.reduce((s, a) => s + Number(a.price) * Number(a.qty || 1), 0);
             },
 
             get fnbAndAddonTotal() {
-                return Number(this.selectedFnb.price || 0) + this.addonsTotal;
+                return this.addonsTotal;
             },
 
             get grossSubtotal() {
@@ -950,16 +1064,13 @@
             },
 
             get fnbSummaryName() {
-                const names = [];
-                if (this.selectedFnb.price > 0) names.push(this.selectedFnb.label.split(' (+')[0]);
-                this.savedAddons.forEach((a) => names.push(`${a.name} × ${a.qty || 1}`));
-                return names.length ? names.join(', ') : 'Tanpa paket';
+                const names = this.savedAddons.map((a) => `${a.name} × ${a.qty || 1}`);
+                return names.length ? names.join(', ') : 'Tanpa add-on';
             },
 
-            get addonInfoText() {
-                if (!this.savedAddons.length) return 'Add-on digabungkan ke satu pembayaran & diantar ke kursimu.';
-                const count = this.savedAddons.reduce((s, a) => s + Number(a.qty || 1), 0);
-                return `${count} item add-on dipilih (${this.savedAddons.map((a) => `${a.name} × ${a.qty || 1}`).join(', ')})`;
+            removeAddon(targetKey) {
+                this.savedAddons = this.savedAddons.filter((a) => (a.key || `${a.type || 'menu'}-${a.id}`) !== targetKey);
+                sessionStorage.setItem(addonKey, JSON.stringify(this.savedAddons));
             },
 
             toggleUsePoints() {
@@ -1104,7 +1215,6 @@
                     selected_seat_ids: this.selectedSeatIds,
                     selected_seat_codes: this.selectedSeatCodes,
                     participants: this.effectiveParticipants,
-                    fnb_id: this.fnbId,
                     bonus_id: this.bonusId,
                     points_to_use: this.pointsToUse,
                     duration: this.duration,
@@ -1152,12 +1262,11 @@
                             duration: Number(this.duration || 1),
                             participants: this.effectiveParticipants,
                             seat_ids: this.isShared ? this.selectedSeatIds : [],
-                            paket_menu_id: this.fnbId ? Number(this.fnbId) : null,
                             bonus_id: this.bonusId ? Number(this.bonusId) : null,
-                            addons: this.savedAddons.map((a) => ({
-                                id_menu: Number(a.id),
-                                qty: Number(a.qty || 1),
-                            })),
+                            addons: this.savedAddons.map((a) => (a.type === 'paket'
+                                ? { id_paket_menu: Number(a.id), qty: Number(a.qty || 1) }
+                                : { id_menu: Number(a.id), qty: Number(a.qty || 1) }
+                            )),
                             poin_digunakan: this.appliedPoints,
                             agree_snk: this.agreeSnk,
                         }),

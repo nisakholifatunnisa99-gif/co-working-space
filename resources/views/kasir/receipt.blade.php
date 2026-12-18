@@ -80,10 +80,12 @@
             <a
                 href="{{ route('kasir.transactions') }}"
                 wire:navigate
-                class="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#1B3800] hover:underline"
+                class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all duration-200 active:scale-95"
             >
-                <iconify-icon icon="lucide:arrow-left" width="14" height="14" class="block"></iconify-icon>
-                <span>Riwayat Transaksi</span>
+                <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                    <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                </span>
+                <span>Kembali ke Riwayat Transaksi</span>
             </a>
 
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
