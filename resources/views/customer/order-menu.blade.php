@@ -337,6 +337,10 @@
                         window.location.href = data.pay_url + (data.pay_url.includes('?') ? '&' : '?') + 'auto_pay=1';
                         return;
                     }
+                    if (data.receipt_url) {
+                        window.location.replace(data.receipt_url);
+                        return;
+                    }
                     this.lastOrderCode = data.kode_transaksi || '';
                     this.toast = data.message || 'Pesanan menu berhasil dibuat!';
                     setTimeout(() => { this.toast = ''; this.lastOrderCode = ''; }, 6500);
@@ -766,7 +770,7 @@
                         <div class="min-w-0">
                             <span class="block font-sans text-xs font-bold text-[#1B3800]">Pembayaran via Midtrans</span>
                             <p class="mt-0.5 font-body text-[11px] text-slate-600 leading-snug">
-                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank) dipilih langsung di pop-up Midtrans setelah konfirmasi.
+                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank — tidak mendukung DANA) dipilih langsung di pop-up Midtrans setelah konfirmasi.
                             </p>
                         </div>
                     </div>
@@ -881,7 +885,7 @@
                 {{-- Info Midtrans Snap di Modal (disembunyikan bila Gratis Rp0) --}}
                 <div x-show="!isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-start gap-2.5">
                     <iconify-icon icon="lucide:shield-check" width="16" height="16" class="text-[#5b8e09] shrink-0 mt-0.5"></iconify-icon>
-                    <span>Setelah konfirmasi, pop-up <strong>Midtrans Snap</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank).</span>
+                    <span>Setelah konfirmasi, pop-up <strong>Midtrans Snap</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank — tidak mendukung DANA).</span>
                 </div>
 
                 <div x-cloak x-show="isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-center gap-2.5">

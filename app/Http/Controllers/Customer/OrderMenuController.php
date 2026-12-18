@@ -154,6 +154,18 @@ class OrderMenuController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $rawMethod = is_string($request->input('payment_method')) ? $request->input('payment_method') : null;
+        $rawChannel = is_string($request->input('payment_channel')) ? $request->input('payment_channel') : null;
+        if (MidtransPaymentService::isBlockedPaymentMethod($rawMethod, null, $rawChannel)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Pembayaran melalui DANA tidak diperbolehkan oleh sistem.',
+                'errors' => [
+                    'payment_method' => ['Pembayaran melalui DANA tidak diperbolehkan oleh sistem.'],
+                ],
+            ], 422);
+        }
+
         $validated = $request->validate([
             'service_type' => ['nullable', 'in:cafe,cowork'],
             'room_type' => ['nullable', 'in:shared,private,cafe,cowork'],
@@ -489,9 +501,8 @@ class OrderMenuController extends Controller
                     'waktu_kejadian' => $now,
                 ]);
 
-                $pointsEarned = $isZeroTotal
-                    ? $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan)
-                    : 0;
+                // Penambahan poin untuk pesanan online hanya terjadi setelah status pembayaran Midtrans berhasil (settlement/capture+accept)
+                $pointsEarned = 0;
                 $updatedAvailablePoints = $this->pricingService->availablePointsFor($pelanggan);
 
                 return [
@@ -555,7 +566,10 @@ class OrderMenuController extends Controller
             'table_code' => $result['table_code'],
             'location' => $result['location'],
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'receipt_url' => $result['is_zero']
+                ? route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+                : route('customer.bookings.receipt', $transaksi),
+            'auto_print' => (bool) $result['is_zero'],
             'snap' => $snap,
             'message' => $result['is_zero']
                 ? "Pesanan {$result['kode']} GRATIS (lunas 100% dengan poin, tanpa Midtrans) berhasil dikonfirmasi!{$pointNote}"

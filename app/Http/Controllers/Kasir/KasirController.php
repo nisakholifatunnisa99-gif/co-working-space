@@ -255,6 +255,8 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
+        $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
@@ -265,12 +267,14 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', $transaksi),
+                'receipt_url' => $autoPrintReceiptUrl,
+                'auto_print' => true,
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', $transaksi)
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Transaksi menu {$transaksi->kode_transaksi} berhasil dicatat dan lunas!");
     }
 
@@ -590,6 +594,8 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
+        $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
@@ -601,19 +607,22 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', $transaksi),
+                'receipt_url' => $autoPrintReceiptUrl,
+                'auto_print' => true,
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', $transaksi)
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
-    public function receipt(Transaksi $transaksi): View
+    public function receipt(Request $request, Transaksi $transaksi): View
     {
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
+        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
 
         $transaksi->load([
             'pelanggan',
@@ -652,6 +661,7 @@ class KasirController extends Controller
             'cashReceived' => isset($snapshot['uang_diterima']) ? (int) $snapshot['uang_diterima'] : null,
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
+            'autoPrint' => $autoPrint,
         ]);
     }
 

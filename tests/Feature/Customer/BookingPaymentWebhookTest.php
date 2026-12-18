@@ -5,15 +5,19 @@ namespace Tests\Feature\Customer;
 use App\Mail\BookingConfirmedMail;
 use App\Mail\PointMutationMail;
 use App\Models\KursiRuangan;
+use App\Models\Menu;
 use App\Models\Pembayaran;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
+use App\Services\CustomerContext;
 use App\Services\MidtransPaymentService;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -88,7 +92,8 @@ class BookingPaymentWebhookTest extends TestCase
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
             ])
-            ->assertRedirect(route('customer.bookings.pay', $transaksi))
+            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
+            ->assertSessionHas('auto_print_receipt', true)
             ->assertSessionHas('success');
 
         // 3. Verifikasi transaksi menjadi terkonfirmasi + invoice + poin terpakai + email terkirim
@@ -413,12 +418,278 @@ class BookingPaymentWebhookTest extends TestCase
             ->post(route('customer.bookings.simulate', $transaksi), [
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
-            ])->assertRedirect(route('customer.bookings.pay', $transaksi));
+            ])
+            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
+            ->assertSessionHas('auto_print_receipt', true);
 
         $transaksi->refresh();
         $poin = Poin::query()->where('id_pengguna', $pelanggan->id_pengguna)->firstOrFail();
         $this->assertSame('terkonfirmasi', $transaksi->status_transaksi);
         $this->assertSame(7, (int) $transaksi->poin_didapatkan);
         $this->assertSame(227, (int) $poin->total_poin);
+    }
+
+    public function test_points_are_only_awarded_when_midtrans_payment_succeeds(): void
+    {
+        Mail::fake();
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $poin = Poin::query()->where('id_pengguna', $pelanggan->id_pengguna)->firstOrFail();
+        $initialPoints = (int) $poin->total_poin;
+        $dateYmd = Carbon::now('Asia/Jakarta')->addDays(3)->toDateString();
+
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', 'chill-corner'), [
+                'date' => $dateYmd,
+                'start_hour' => 12,
+                'duration' => 2, // Rp80.000
+                'participants' => 2,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+        $pembayaran = Pembayaran::query()->where('id_transaksi', $transaksi->id_transaksi)->firstOrFail();
+        $context = app(CustomerContext::class);
+        $midtrans = app(MidtransPaymentService::class);
+        $gross = number_format((float) $pembayaran->jumlah_dibayar, 2, '.', '');
+
+        // 1. Sebelum bayar (menunggu_pembayaran): panggil awardPointsForTransaction langsung harus tetap 0
+        $this->assertSame(0, $context->awardPointsForTransaction($transaksi, $pelanggan));
+        $this->assertSame($initialPoints, (int) $poin->fresh()->total_poin);
+
+        // 2. Webhook Midtrans fraud challenge -> tidak menambah poin
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => $pembayaran->kode_order,
+            'transaction_id' => 'TX-PNT-CHALLENGE',
+            'transaction_status' => 'capture',
+            'fraud_status' => 'challenge',
+            'status_code' => '200',
+            'gross_amount' => $gross,
+            'payment_type' => 'credit_card',
+            'currency' => 'IDR',
+            'signature_key' => $midtrans->generateSignature($pembayaran->kode_order, '200', $gross),
+        ])->assertStatus(200);
+
+        $this->assertSame(0, (int) $transaksi->fresh()->poin_didapatkan);
+        $this->assertSame($initialPoints, (int) $poin->fresh()->total_poin);
+
+        // 3. Walau dipaksa status transaksi terkonfirmasi tanpa webhook Midtrans berhasil -> tidak boleh dapat poin
+        $transaksi->forceFill(['status_transaksi' => 'terkonfirmasi'])->save();
+        $pembayaran->forceFill(['status_pembayaran' => 'lunas'])->save();
+        $this->assertSame(0, $context->awardPointsForTransaction($transaksi->fresh(), $pelanggan, null, 'pending', null));
+        $this->assertSame($initialPoints, (int) $poin->fresh()->total_poin);
+
+        // Kembalikan ke menunggu_pembayaran lalu kirim webhook Midtrans capture+accept -> poin baru ditambahkan
+        $transaksi->forceFill(['status_transaksi' => 'menunggu_pembayaran'])->save();
+        $pembayaran->forceFill(['status_pembayaran' => 'menunggu'])->save();
+
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => $pembayaran->kode_order,
+            'transaction_id' => 'TX-PNT-CAPTURE-OK',
+            'transaction_status' => 'capture',
+            'fraud_status' => 'accept',
+            'status_code' => '200',
+            'gross_amount' => $gross,
+            'payment_type' => 'credit_card',
+            'currency' => 'IDR',
+            'signature_key' => $midtrans->generateSignature($pembayaran->kode_order, '200', $gross),
+        ])->assertStatus(200)
+            ->assertJsonPath('data.code', 'CONFIRMED');
+
+        $this->assertSame(8, (int) $transaksi->fresh()->poin_didapatkan);
+        $this->assertSame($initialPoints + 8, (int) $poin->fresh()->total_poin);
+    }
+
+    public function test_dana_payment_is_blocked_in_midtrans_snap_webhook_and_order_endpoints(): void
+    {
+        Mail::fake();
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $kasir = Pengguna::query()->where('email', 'kasir@pangrangoweb.id')->firstOrFail();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+        $dateYmd = Carbon::now('Asia/Jakarta')->addDays(4)->toDateString();
+
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', 'chill-corner'), [
+                'date' => $dateYmd,
+                'start_hour' => 13,
+                'duration' => 1,
+                'participants' => 2,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+        $pembayaran = Pembayaran::query()->where('id_transaksi', $transaksi->id_transaksi)->firstOrFail();
+
+        // 1. Midtrans Snap request hanya mengirim enabled_payments tanpa 'dana'
+        config()->set('services.midtrans.server_key', 'SB-Mid-server-TESTKEY');
+        config()->set('services.midtrans.client_key', 'SB-Mid-client-TESTKEY');
+        config()->set('services.midtrans.is_production', false);
+
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'snap-token-no-dana',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-no-dana',
+            ], 201),
+        ]);
+
+        $midtrans = app(MidtransPaymentService::class);
+        $snap = $midtrans->ensureSnapToken($pembayaran, $transaksi);
+        $this->assertSame('snap-token-no-dana', $snap['token_snap']);
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            $enabled = $request['enabled_payments'] ?? [];
+
+            return is_array($enabled)
+                && count($enabled) > 0
+                && ! in_array('dana', $enabled, true);
+        });
+
+        // 2. Webhook Midtrans dengan payment_type=dana atau acquirer=dana ditolak 422 tanpa konfirmasi / poin
+        $gross = number_format((float) $pembayaran->jumlah_dibayar, 2, '.', '');
+        $sig = $midtrans->generateSignature($pembayaran->kode_order, '200', $gross);
+
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => $pembayaran->kode_order,
+            'transaction_id' => 'TX-DANA-1',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'status_code' => '200',
+            'gross_amount' => $gross,
+            'payment_type' => 'dana',
+            'currency' => 'IDR',
+            'signature_key' => $sig,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'PAYMENT_METHOD_BLOCKED');
+
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => $pembayaran->kode_order,
+            'transaction_id' => 'TX-DANA-2',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'status_code' => '200',
+            'gross_amount' => $gross,
+            'payment_type' => 'qris',
+            'acquirer' => 'dana',
+            'currency' => 'IDR',
+            'signature_key' => $sig,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'PAYMENT_METHOD_BLOCKED');
+
+        $this->assertSame('menunggu_pembayaran', $transaksi->fresh()->status_transaksi);
+        $this->assertSame(0, (int) $transaksi->fresh()->poin_didapatkan);
+        Mail::assertNothingSent();
+
+        // 3. Simulator, Order Menu pelanggan, dan Kasir POS menolak metode DANA
+        $this->actingAs($pelanggan)
+            ->postJson(route('customer.bookings.simulate', $transaksi), [
+                'scenario' => 'settlement',
+                'payment_type' => 'dana',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('payment_type');
+
+        $this->actingAs($pelanggan)
+            ->postJson(route('customer.menu.store'), [
+                'service_type' => 'cafe',
+                'location' => 'Area Cafe Indoor',
+                'seat' => 'M1',
+                'payment_method' => 'dana',
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+            ])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false]);
+
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+                'service_type' => 'takeaway',
+                'payment_method' => 'dana',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false]);
+    }
+
+    public function test_completed_payment_redirects_straight_to_auto_print_receipt_without_view_receipt_choice(): void
+    {
+        Mail::fake();
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $kasir = Pengguna::query()->where('email', 'kasir@pangrangoweb.id')->firstOrFail();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+        $dateYmd = Carbon::now('Asia/Jakarta')->addDays(5)->toDateString();
+
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', 'chill-corner'), [
+                'date' => $dateYmd,
+                'start_hour' => 15,
+                'duration' => 1,
+                'participants' => 2,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+
+        // Halaman bayar tidak memiliki tombol pilihan "Lihat Struk"
+        $this->actingAs($pelanggan)
+            ->get(route('customer.bookings.pay', $transaksi))
+            ->assertOk()
+            ->assertDontSee('Lihat Struk Booking')
+            ->assertDontSee('Lihat Struk Pesanan');
+
+        // Setelah bayar via simulate -> langsung diarahkan ke halaman struk dengan autoprint=1
+        $expectedAutoPrintUrl = route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.simulate', $transaksi), [
+                'scenario' => 'settlement',
+                'payment_type' => 'qris',
+            ])
+            ->assertRedirect($expectedAutoPrintUrl)
+            ->assertSessionHas('auto_print_receipt', true);
+
+        // Membuka halaman struk dengan autoprint=1 menyertakan skrip window.print() otomatis
+        $this->actingAs($pelanggan)
+            ->get($expectedAutoPrintUrl)
+            ->assertOk()
+            ->assertSee('data-auto-print-receipt="1"', false)
+            ->assertSee('window.print()', false);
+
+        // Membuka kembali halaman bayar pada transaksi yang sudah lunas langsung redirect ke struk autoprint
+        $this->actingAs($pelanggan)
+            ->get(route('customer.bookings.pay', $transaksi))
+            ->assertRedirect($expectedAutoPrintUrl);
+
+        // Endpoint sync-status JSON mengembalikan receipt_url autoprint untuk transaksi yang sudah lunas
+        $this->actingAs($pelanggan)
+            ->postJson(route('customer.bookings.sync-status', $transaksi))
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'code' => 'ALREADY_FINAL',
+                'receipt_url' => $expectedAutoPrintUrl,
+                'auto_print' => true,
+            ]);
+
+        // Kasir POS juga mengembalikan receipt_url dengan autoprint=1 dan halaman struk kasir memuat window.print() otomatis
+        $kasirRes = $this->actingAs($kasir)
+            ->postJson(route('kasir.menu.store'), [
+                'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+                'service_type' => 'takeaway',
+                'payment_method' => 'qris',
+            ])
+            ->assertStatus(201)
+            ->assertJson(['ok' => true, 'auto_print' => true]);
+
+        $kasirReceiptUrl = (string) $kasirRes->json('receipt_url');
+        $this->assertStringContainsString('autoprint=1', $kasirReceiptUrl);
+
+        $this->actingAs($kasir)
+            ->get($kasirReceiptUrl)
+            ->assertOk()
+            ->assertSee('data-auto-print-receipt="1"', false)
+            ->assertSee('window.print()', false);
     }
 }

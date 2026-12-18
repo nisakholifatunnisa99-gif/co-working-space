@@ -396,6 +396,11 @@ class OrderSpaceController extends Controller
             ->values()
             ->all();
 
+        $isConfirmed = $transaksi->status_transaksi === 'terkonfirmasi';
+        $receiptUrl = $isConfirmed
+            ? route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            : route('customer.bookings.receipt', $transaksi);
+
         $payload = [
             'id_transaksi' => $transaksi->id_transaksi,
             'kode_transaksi' => $transaksi->kode_transaksi,
@@ -413,13 +418,21 @@ class OrderSpaceController extends Controller
             'total_bayar' => (int) $transaksi->total_bayar,
             'batas_waktu_bayar_wib' => $transaksi->batas_waktu_bayar?->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i:s').' WIB',
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'receipt_url' => $receiptUrl,
+            'auto_print' => $isConfirmed,
             'cancel_url' => route('customer.spaces.cancel-hold', $transaksi),
             'orders_url' => route('customer.orders'),
         ];
 
         if ($request->expectsJson()) {
             return ApiResponse::success($payload, ['hold_minutes' => 15], 201);
+        }
+
+        if ($isConfirmed) {
+            return redirect()
+                ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+                ->with('auto_print_receipt', true)
+                ->with('success', "Pesanan {$transaksi->kode_transaksi} terkonfirmasi!");
         }
 
         return redirect()
