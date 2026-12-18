@@ -83,6 +83,7 @@
             errorMsg: '',
             toast: '',
             lastOrderCode: '',
+            previewItem: null,
             cart: [],
             init() {
                 const el = document.getElementById('order-menu-config');
@@ -242,6 +243,10 @@
                 else this.cart.push({ ...item, qty: 1 });
                 this.errorMsg = '';
             },
+            itemQty(id) {
+                const found = this.cart.find((i) => i.id === id);
+                return found ? found.qty : 0;
+            },
             updateQty(idx, delta) {
                 this.cart[idx].qty += delta;
                 if (this.cart[idx].qty <= 0) this.cart.splice(idx, 1);
@@ -323,7 +328,7 @@
                 }
             }
         }"
-        @keydown.escape.window="checkoutOpen = false"
+        @keydown.escape.window="checkoutOpen = false; previewItem = null"
         class="pg-calm-catalog"
     >
     {{-- ================= HEADER & SEARCH BAR ================= --}}
@@ -506,54 +511,97 @@
                 @endforeach
             </div>
 
-            {{-- Grid Kartu Menu (2 Kolom) --}}
-            <div x-ref="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {{-- Daftar Menu & Paket (Baris Ringkas Horizontal + Preview Foto) --}}
+            <div x-ref="menuGrid" class="space-y-2.5">
                 @foreach ($menus as $item)
                     @php
                         $catSlug = $item->category_slug ?? \Illuminate\Support\Str::slug($item->category);
                         $searchStr = \Illuminate\Support\Str::lower($item->name . ' ' . $item->description . ' ' . $item->category);
+                        $isPaket = \Illuminate\Support\Str::startsWith((string) $item->id, 'paket-');
+                        $itemData = [
+                            'id' => $item->id,
+                            'name' => $item->name,
+                            'desc' => $item->description,
+                            'price' => (int) $item->price,
+                            'image' => $item->image,
+                            'is_paket' => $isPaket,
+                        ];
                     @endphp
-                    <article
+                    <div
                         x-show="matches(@js($catSlug), @js($searchStr))"
-                        x-transition.opacity.duration.200ms
-                        class="order-menu-card bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group"
+                        x-transition.opacity.duration.150ms
+                        :class="itemQty(@js($item->id)) > 0 ? 'border-[#94DD22] bg-[#F8FAF4]/70' : 'border-slate-200 bg-white hover:border-[#94DD22]'"
+                        class="rounded-2xl border px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 sm:gap-4 transition-all hover:shadow-xs"
                         data-category="{{ $catSlug }}"
                         data-search="{{ $searchStr }}"
                     >
-                        <div>
-                            <div class="h-48 overflow-hidden bg-slate-100">
+                        {{-- Kiri: Thumbnail Klik untuk Preview + Info Menu --}}
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <button
+                                type="button"
+                                @click.stop="previewItem = @js($itemData)"
+                                title="Lihat preview foto"
+                                class="relative w-12 h-12 rounded-xl overflow-hidden bg-[#F4F6EE] border border-slate-200/80 shrink-0 group/thumb cursor-pointer"
+                            >
                                 <img
                                     src="{{ $item->image }}"
                                     alt="{{ $item->name }}"
                                     loading="lazy"
-                                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                    class="w-full h-full object-cover"
                                 >
-                            </div>
+                                <span class="absolute inset-0 bg-[#1B3800]/45 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                    <iconify-icon icon="lucide:eye" width="15" height="15"></iconify-icon>
+                                </span>
+                            </button>
 
-                            <div class="p-4 sm:p-5 pb-2">
-                                <h3 class="font-sans text-base sm:text-lg font-bold text-[#1B3800]">
-                                    {{ $item->name }}
-                                </h3>
-                                <p class="mt-1 font-body text-xs text-[#333333] leading-[1.5]">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-sans text-sm font-bold text-[#1B3800] truncate">
+                                        {{ $item->name }}
+                                    </h3>
+                                    @if ($isPaket)
+                                        <span class="px-2 py-0.5 rounded-full bg-[#1B3800] text-[#94DD22] font-sans text-[10px] font-bold shrink-0">
+                                            Paket
+                                        </span>
+                                    @endif
+                                    <span
+                                        x-cloak
+                                        x-show="itemQty(@js($item->id)) > 0"
+                                        class="px-2 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold shrink-0"
+                                        x-text="`${itemQty(@js($item->id))}x`"
+                                    ></span>
+                                </div>
+                                <p class="mt-0.5 font-body text-xs text-slate-500 truncate">
                                     {{ $item->description }}
                                 </p>
                             </div>
                         </div>
 
-                        <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 flex items-center justify-between gap-2">
-                            <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
-                                Rp {{ number_format((int) $item->price, 0, ',', '.') }}
-                            </p>
+                        {{-- Kanan: Harga + Preview + Tombol Tambah --}}
+                        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                            <span class="font-sans text-xs sm:text-sm font-extrabold text-[#1B3800] whitespace-nowrap">
+                                Rp{{ number_format((int) $item->price, 0, ',', '.') }}
+                            </span>
+
+                            <button
+                                type="button"
+                                @click.stop="previewItem = @js($itemData)"
+                                title="Lihat foto menu"
+                                class="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] hover:border-[#94DD22] text-slate-500 hover:text-[#1B3800] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                                <iconify-icon icon="lucide:eye" width="14" height="14" class="block"></iconify-icon>
+                            </button>
 
                             <button
                                 type="button"
                                 @click="addToCart({ id: @js($item->id), name: @js($item->name), price: {{ (int) $item->price }} })"
-                                class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-2xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                                class="px-3 sm:px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                             >
-                                + Tambah
+                                <iconify-icon icon="lucide:plus" width="13" height="13" class="block"></iconify-icon>
+                                <span class="hidden sm:inline">Tambah</span>
                             </button>
                         </div>
-                    </article>
+                    </div>
                 @endforeach
             </div>
 
@@ -821,6 +869,70 @@
                 >
                     <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran Midtrans')">Lanjut ke Pembayaran Midtrans</span>
                 </button>
+            </div>
+        </div>
+    </template>
+
+    {{-- ================= MODAL PREVIEW FOTO MENU ================= --}}
+    <template x-teleport="body">
+        <div
+            x-cloak
+            x-show="previewItem !== null"
+            x-transition.opacity.duration.200ms
+            @click.self="previewItem = null"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+        >
+            <div
+                x-show="previewItem !== null"
+                x-transition.scale.95.duration.200ms
+                class="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl border border-slate-200"
+            >
+                <div class="relative aspect-[16/10] bg-[#F4F6EE] overflow-hidden">
+                    <img
+                        :src="previewItem?.image"
+                        :alt="previewItem?.name"
+                        class="w-full h-full object-cover"
+                    >
+                    <button
+                        type="button"
+                        @click="previewItem = null"
+                        class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1B3800] inline-flex items-center justify-center shadow-sm cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:x" width="16" height="16" class="block"></iconify-icon>
+                    </button>
+                    <span
+                        x-show="previewItem?.is_paket"
+                        class="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#1B3800]/90 text-[#94DD22] font-sans text-[11px] font-bold"
+                    >
+                        Paket Bundling
+                    </span>
+                </div>
+
+                <div class="p-5 space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="previewItem?.name"></h3>
+                        <span class="font-sans text-base font-extrabold text-[#1B3800] shrink-0" x-text="formatRupiah(previewItem?.price)"></span>
+                    </div>
+                    <p class="font-body text-xs text-slate-600 leading-relaxed" x-text="previewItem?.desc || 'Menu pilihan Pangrango Space.'"></p>
+
+                    <div class="pt-2 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            @click="previewItem = null"
+                            class="px-4 py-2 rounded-full border border-slate-200 hover:bg-slate-50 font-sans text-xs font-bold text-slate-600 cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                        <button
+                            type="button"
+                            @click="if (previewItem) { addToCart({ id: previewItem.id, name: previewItem.name, price: previewItem.price }); previewItem = null; }"
+                            class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] font-sans text-xs font-extrabold text-[#1B3800] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:plus" width="14" height="14" class="block"></iconify-icon>
+                            <span>Tambah ke Pesanan</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </template>

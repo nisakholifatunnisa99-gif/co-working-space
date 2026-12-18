@@ -4,6 +4,8 @@
     $summary = $summary ?? [
         'total_shift_transactions' => 0,
         'fnb_revenue'              => 0,
+        'room_revenue'             => 0,
+        'combined_revenue'         => 0,
         'qris_count'               => 0,
         'tunai_count'              => 0,
     ];
@@ -84,25 +86,39 @@
             </div>
         </div>
 
-        {{-- 3 Kartu Ringkasan --}}
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        {{-- 5 Kartu Ringkasan --}}
+        <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 <span class="font-body text-xs text-slate-500">Total Transaksi Tercatat</span>
-                <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
+                <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                     {{ number_format((int) $summary['total_shift_transactions'], 0, ',', '.') }} Transaksi
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 <span class="font-body text-xs text-slate-500">Omzet Menu F&amp;B</span>
-                <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
+                <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                     Rp{{ number_format((int) $summary['fnb_revenue'], 0, ',', '.') }}
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                <span class="font-body text-xs text-slate-500">Omzet Ruangan</span>
+                <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
+                    Rp{{ number_format((int) ($summary['room_revenue'] ?? 0), 0, ',', '.') }}
+                </p>
+            </div>
+
+            <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE]/80 p-4 sm:p-5">
+                <span class="font-body text-xs font-semibold text-[#1B3800]">Omzet Ruangan + Menu</span>
+                <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
+                    Rp{{ number_format((int) ($summary['combined_revenue'] ?? ($summary['fnb_revenue'] + ($summary['room_revenue'] ?? 0))), 0, ',', '.') }}
+                </p>
+            </div>
+
+            <div class="col-span-2 lg:col-span-2 xl:col-span-1 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 <span class="font-body text-xs text-slate-500">QRIS &amp; Tunai</span>
-                <p class="mt-2 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
+                <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                     {{ number_format((int) $summary['qris_count'], 0, ',', '.') }} QRIS &middot; {{ number_format((int) $summary['tunai_count'], 0, ',', '.') }} Tunai
                 </p>
             </div>

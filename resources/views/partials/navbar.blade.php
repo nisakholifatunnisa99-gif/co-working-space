@@ -5,7 +5,7 @@
     :class="scrolled ? 'bg-white shadow-sm border-b border-slate-200/70' : 'bg-white'"
     class="sticky top-0 z-50 transition-shadow duration-200"
 >
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[clamp(3.75rem,7.8vh,5rem)] flex items-center justify-between">
         {{-- Logo --}}
         <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-3 group">
             <img

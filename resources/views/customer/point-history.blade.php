@@ -18,12 +18,20 @@
         'nominal_per_poin' => 10000,
         'poin_diperoleh' => 1,
         'nilai_rupiah_per_poin' => 100,
-        'maksimal_persen_potong' => 100,
+        'minimal_tukar_poin' => 10,
+        'maksimal_persen_potong' => 30,
     ];
 
     $activeHolds = $activeHolds ?? collect();
-    $filters = $filters ?? ['type' => 'all', 'search' => ''];
-    $hasActiveFilter = ($filters['type'] ?? 'all') !== 'all' || ($filters['search'] ?? '') !== '';
+    $monthOptions = $monthOptions ?? [];
+    $periodDisplayLabel = $periodDisplayLabel ?? '1 Tahun Terakhir';
+    $filters = $filters ?? ['type' => 'all', 'search' => '', 'period' => 'all', 'month' => ''];
+    $activePeriod = $filters['period'] ?? 'all';
+    $activeMonth = $filters['month'] ?? '';
+    $hasActiveFilter = ($filters['type'] ?? 'all') !== 'all'
+        || ($filters['search'] ?? '') !== ''
+        || $activePeriod !== 'all'
+        || $activeMonth !== '';
 @endphp
 
 @section('title', 'Riwayat Poin & Penukaran — Pangrango Space')
@@ -31,76 +39,69 @@
 @section('content')
     <div class="space-y-6 animate-fade-up">
 
-        {{-- ================= HEADER & BADGE SALDO AKTIF ================= --}}
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200/80">
-            <div>
-                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
-                    Riwayat Poin &amp; Penukaran
-                </h1>
-                <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                    Pantau saldo poin loyalitas, poin ditahan, serta riwayat perolehan &amp; penukaran poin Anda secara real-time.
-                </p>
-            </div>
-
-            <span class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-xs font-extrabold shrink-0 shadow-2xs">
-                <iconify-icon icon="lucide:award" width="15" height="15"></iconify-icon>
-                <span>{{ number_format($pointSummary->current_balance) }} Poin Aktif &middot; Rp{{ number_format($pointSummary->balance_value, 0, ',', '.') }}</span>
-            </span>
+        {{-- ================= HEADER ================= --}}
+        <div>
+            <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                Riwayat Poin &amp; Penukaran
+            </h1>
+            <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
+                Lacak perolehan poin dari transaksi ruangan &amp; menu serta riwayat penukaran poin Anda
+            </p>
         </div>
 
-        {{-- ================= 4 KARTU RINGKASAN POIN ================= --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="font-body text-xs text-slate-500">Saldo Poin Saat Ini</p>
-                    <span class="w-7 h-7 rounded-full bg-lime-50 text-[#5b8e09] flex items-center justify-center">
-                        <iconify-icon icon="lucide:coins" width="14" height="14"></iconify-icon>
-                    </span>
-                </div>
-                <p class="mt-2 font-sans text-2xl font-extrabold text-[#1B3800]">
-                    {{ number_format($pointSummary->current_balance) }} Poin
-                </p>
-                <p class="mt-1 font-body text-[11px] text-slate-500">
-                    Senilai Rp{{ number_format($pointSummary->balance_value, 0, ',', '.') }}
-                    @if ($pointSummary->point_debt > 0)
-                        &middot; <span class="text-red-600 font-semibold">Hutang: {{ number_format($pointSummary->point_debt) }} poin</span>
+        {{-- ================= 3 KARTU RINGKASAN POIN (FIGMA LAYOUT) ================= --}}
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {{-- 1. Saldo Poin Aktif --}}
+            <div class="rounded-2xl border border-[#C3E69A] bg-white p-5 flex items-center justify-between gap-4 shadow-2xs hover:border-[#94DD22] transition-colors">
+                <div class="min-w-0">
+                    <p class="font-body text-xs font-medium text-slate-500">Saldo Poin Aktif</p>
+                    <p class="mt-1.5 font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                        {{ number_format($pointSummary->current_balance) }} Poin
+                    </p>
+                    @if ($pointSummary->held_points > 0)
+                        <p class="mt-1 font-body text-[11px] text-amber-700 font-medium">
+                            Siap pakai: <strong class="text-[#1B3800]">{{ number_format($pointSummary->available_balance) }} Poin</strong>
+                            &middot; {{ number_format($pointSummary->held_points) }} poin sedang ditahan
+                        </p>
+                    @else
+                        <p class="mt-1 font-body text-[11px] text-slate-500">
+                            Siap pakai: {{ number_format($pointSummary->available_balance) }} Poin &middot; Senilai Rp{{ number_format($pointSummary->balance_value, 0, ',', '.') }}
+                        </p>
                     @endif
-                </p>
+                </div>
+                <span class="w-11 h-11 rounded-full bg-[#D7F59E] text-[#1B3800] inline-flex items-center justify-center shrink-0">
+                    <iconify-icon icon="lucide:star" width="20" height="20" class="block"></iconify-icon>
+                </span>
             </div>
 
-
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="font-body text-xs text-slate-500">Total Poin Diperoleh</p>
-                    <span class="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                        <iconify-icon icon="lucide:trending-up" width="14" height="14"></iconify-icon>
-                    </span>
+            {{-- 2. Total Poin Diperoleh --}}
+            <div class="rounded-2xl border border-[#C3E69A] bg-white p-5 flex items-center justify-between gap-4 shadow-2xs hover:border-[#94DD22] transition-colors">
+                <div class="min-w-0">
+                    <p class="font-body text-xs font-medium text-slate-500">Total Poin Diperoleh</p>
+                    <p class="mt-1.5 font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                        +{{ number_format($pointSummary->total_earned) }} Poin
+                    </p>
                 </div>
-                <p class="mt-2 font-sans text-2xl font-extrabold text-emerald-700">
-                    +{{ number_format($pointSummary->total_earned) }} Poin
-                </p>
-                <p class="mt-1 font-body text-[11px] text-slate-500">
-                    Dari transaksi ruangan, menu &amp; pengembalian
-                </p>
+                <span class="w-11 h-11 rounded-full bg-[#D7F59E] text-[#1B3800] inline-flex items-center justify-center shrink-0">
+                    <iconify-icon icon="lucide:trending-up" width="20" height="20" class="block"></iconify-icon>
+                </span>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#94DD22] transition-colors">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="font-body text-xs text-slate-500">Total Poin Ditukar / Keluar</p>
-                    <span class="w-7 h-7 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center">
-                        <iconify-icon icon="lucide:ticket-percent" width="14" height="14"></iconify-icon>
-                    </span>
+            {{-- 3. Total Poin Ditukar --}}
+            <div class="rounded-2xl border border-[#C3E69A] bg-white p-5 flex items-center justify-between gap-4 shadow-2xs hover:border-[#94DD22] transition-colors">
+                <div class="min-w-0">
+                    <p class="font-body text-xs font-medium text-slate-500">Total Poin Ditukar</p>
+                    <p class="mt-1.5 font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                        &minus;{{ number_format($pointSummary->total_redeemed) }} Poin
+                    </p>
                 </div>
-                <p class="mt-2 font-sans text-2xl font-extrabold text-[#1B3800]">
-                    &minus;{{ number_format($pointSummary->total_redeemed) }} Poin
-                </p>
-                <p class="mt-1 font-body text-[11px] text-slate-500">
-                    Total {{ number_format($pointSummary->total_mutations) }} catatan mutasi
-                </p>
+                <span class="w-11 h-11 rounded-full bg-[#F4F6EE] text-[#1B3800] inline-flex items-center justify-center shrink-0">
+                    <iconify-icon icon="lucide:gift" width="20" height="20" class="block"></iconify-icon>
+                </span>
             </div>
         </div>
 
-        {{-- ================= BANNER POIN SEDANG DITAHAN (HOLD 15 MENIT) ================= --}}
+        {{-- ================= BANNER POIN SEDANG DITAHAN (JIKA ADA HOLD AKTIF) ================= --}}
         @if ($activeHolds->isNotEmpty())
             <div class="rounded-2xl border border-amber-300 bg-amber-50/80 p-4 sm:p-5 space-y-3">
                 <div class="flex items-center gap-2 text-amber-900">
@@ -109,9 +110,6 @@
                         Poin Sedang Ditahan Sementara ({{ number_format($pointSummary->held_points) }} Poin)
                     </h2>
                 </div>
-                <p class="font-body text-xs text-amber-800 leading-relaxed">
-                    Poin di bawah ini sedang dikunci sementara untuk pesanan yang menunggu pembayaran. Poin akan dipotong permanen setelah pembayaran lunas, atau otomatis dilepas kembali jika pesanan dibatalkan / melewati batas 15 menit.
-                </p>
                 <div class="space-y-2">
                     @foreach ($activeHolds as $hold)
                         <div class="rounded-xl bg-white border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -138,104 +136,145 @@
             </div>
         @endif
 
-        {{-- ================= INFO ATURAN POIN AKTIF ================= --}}
-        <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-start sm:items-center gap-2.5 text-xs font-body text-[#1B3800]">
-                <span class="w-7 h-7 rounded-full bg-[#94DD22]/40 text-[#1B3800] flex items-center justify-center shrink-0">
-                    <iconify-icon icon="lucide:info" width="15" height="15"></iconify-icon>
-                </span>
-                <p class="leading-relaxed">
-                    <strong>Aturan Poin v{{ $pointRule->versi }}:</strong>
-                    Dapatkan <strong>+{{ $pointRule->poin_diperoleh }} Poin</strong> setiap belanja <strong>Rp{{ number_format($pointRule->nominal_per_poin, 0, ',', '.') }}</strong> &bull;
-                    <strong>1 Poin = Rp{{ number_format($pointRule->nilai_rupiah_per_poin, 0, ',', '.') }}</strong> &bull;
-                    Tanpa minimal tukar poin (maks. potongan <strong>{{ $pointRule->maksimal_persen_potong }}%</strong> dari subtotal{{ (int) $pointRule->maksimal_persen_potong >= 100 ? ', bisa sampai Gratis Rp0 tanpa Midtrans' : '' }}).
-                </p>
-            </div>
-            <a
-                href="{{ route('customer.spaces') }}"
-                wire:navigate
-                class="inline-flex items-center gap-1 text-xs font-sans font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0"
-            >
-                <span>Gunakan Poin di Booking</span>
-                <span>&rarr;</span>
-            </a>
-        </div>
-
-        {{-- ================= FILTER & PENCARIAN MUTASI ================= --}}
+        {{-- ================= FILTER PERIODE RIWAYAT POIN ================= --}}
         <form
+            x-ref="filterForm"
+            x-data
             action="{{ route('customer.points') }}"
             method="GET"
-            class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5"
+            class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-2xs"
         >
-            <div class="relative flex-1 min-w-[210px]">
-                <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                    <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
-                </span>
-                <input
-                    name="search"
-                    type="search"
-                    value="{{ $filters['search'] ?? '' }}"
-                    placeholder="Cari kode transaksi, invoice, ruangan, atau keterangan..."
-                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]"
-                >
+            <input type="hidden" name="period" value="{{ $activePeriod }}">
+
+            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                {{-- Kiri: Pill Filter Periode --}}
+                <div class="space-y-2">
+                    <span class="block font-sans text-xs font-bold text-[#1B3800]">Filter Periode Riwayat Poin</span>
+                    <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+                        @foreach ([
+                            'all' => 'Semua',
+                            'hari' => 'Hari',
+                            'minggu' => 'Minggu',
+                            'bulan' => 'Bulan',
+                            'tahun' => 'Tahun',
+                        ] as $pKey => $pLabel)
+                            @php
+                                $isPeriodActive = $activePeriod === $pKey && ($activeMonth === '' || $pKey === 'bulan');
+                            @endphp
+                            <a
+                                href="{{ route('customer.points', array_filter(['period' => $pKey, 'type' => ($filters['type'] ?? 'all') !== 'all' ? $filters['type'] : null, 'search' => ($filters['search'] ?? '') !== '' ? $filters['search'] : null])) }}"
+                                wire:navigate
+                                class="px-5 py-1.5 rounded-full border text-center font-sans text-xs font-bold transition-colors {{ $isPeriodActive ? 'bg-[#1B3800] border-[#1B3800] text-white' : 'bg-white border-[#C3E69A] text-[#1B3800] hover:bg-[#F4F6EE]' }}"
+                            >
+                                {{ $pLabel }}
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+
+                {{-- Kanan: Pilih Bulan --}}
+                <div class="w-full lg:w-72 space-y-1.5">
+                    <label for="point-month-select" class="block font-sans text-xs font-bold text-[#1B3800]">Pilih Bulan</label>
+                    <select
+                        id="point-month-select"
+                        name="month"
+                        @change="$refs.filterForm.submit()"
+                        class="w-full px-4 py-2 rounded-full border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                    >
+                        <option value="">Semua Bulan</option>
+                        @foreach ($monthOptions as $opt)
+                            <option value="{{ $opt['value'] }}" @selected($activeMonth === $opt['value'])>
+                                {{ $opt['label'] }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
 
-            <select
-                name="type"
-                class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
-            >
-                <option value="all" @selected(($filters['type'] ?? 'all') === 'all')>Semua Tipe Mutasi</option>
-                <option value="dapat" @selected(($filters['type'] ?? '') === 'dapat')>Perolehan</option>
-                <option value="tukar" @selected(($filters['type'] ?? '') === 'tukar')>Penukaran</option>
-                <option value="kembalikan_refund" @selected(($filters['type'] ?? '') === 'kembalikan_refund')>Pengembalian Refund</option>
-                <option value="tarik_refund" @selected(($filters['type'] ?? '') === 'tarik_refund')>Penarikan Refund</option>
-                <option value="penyesuaian" @selected(($filters['type'] ?? '') === 'penyesuaian')>Penyesuaian</option>
-            </select>
+            {{-- Bar Pencarian & Tipe Mutasi --}}
+            <div class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                <div class="relative sm:col-span-6">
+                    <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                        <iconify-icon icon="lucide:search" width="15" height="15"></iconify-icon>
+                    </span>
+                    <input
+                        name="search"
+                        type="search"
+                        value="{{ $filters['search'] ?? '' }}"
+                        placeholder="Cari kode transaksi, invoice, atau keterangan..."
+                        class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] font-body text-xs text-[#333333] focus:outline-none focus:bg-white focus:border-[#94DD22]"
+                    >
+                </div>
 
-            <button
-                type="submit"
-                class="px-4 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
-            >
-                Filter
-            </button>
+                <div class="sm:col-span-4">
+                    <select
+                        name="type"
+                        class="w-full px-4 py-2 rounded-full border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                    >
+                        <option value="all" @selected(($filters['type'] ?? 'all') === 'all')>Semua Tipe Mutasi</option>
+                        <option value="dapat" @selected(($filters['type'] ?? '') === 'dapat')>Perolehan</option>
+                        <option value="tukar" @selected(($filters['type'] ?? '') === 'tukar')>Penukaran</option>
+                        <option value="kembalikan_refund" @selected(($filters['type'] ?? '') === 'kembalikan_refund')>Pengembalian Refund</option>
+                        <option value="tarik_refund" @selected(($filters['type'] ?? '') === 'tarik_refund')>Penarikan Refund</option>
+                        <option value="penyesuaian" @selected(($filters['type'] ?? '') === 'penyesuaian')>Penyesuaian</option>
+                    </select>
+                </div>
 
-            @if ($hasActiveFilter)
-                <a
-                    href="{{ route('customer.points') }}"
-                    wire:navigate
-                    class="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-sans text-xs font-bold transition-colors"
-                >
-                    Reset
-                </a>
-            @endif
+                <div class="sm:col-span-2 flex items-center gap-2">
+                    <button
+                        type="submit"
+                        class="flex-1 px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
+                    >
+                        Terapkan
+                    </button>
+                    @if ($hasActiveFilter)
+                        <a
+                            href="{{ route('customer.points') }}"
+                            wire:navigate
+                            class="px-3.5 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-sans text-xs font-bold transition-colors"
+                        >
+                            Reset
+                        </a>
+                    @endif
+                </div>
+            </div>
         </form>
 
-        {{-- ================= TABEL RIWAYAT POIN ================= --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+        {{-- ================= DAFTAR RIWAYAT POIN ================= --}}
+        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                    Daftar Riwayat Poin
+                </h2>
+                <span class="font-body text-xs text-slate-500">
+                    Periode: <strong class="text-[#1B3800]">{{ $periodDisplayLabel }}</strong>
+                </span>
+            </div>
+
             <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
+                <table class="w-full text-left border-collapse min-w-[640px]">
                     <thead>
-                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                        <tr class="bg-[#F4F6EE]/80 text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
                             <th class="py-3.5 px-5">Tanggal</th>
                             <th class="py-3.5 px-5">Aktivitas &amp; Referensi</th>
-                            <th class="py-3.5 px-5">Tipe</th>
+                            <th class="py-3.5 px-5 text-center">Tipe</th>
                             <th class="py-3.5 px-5 text-right">Perubahan Poin</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-200 font-body text-xs">
+                    <tbody class="divide-y divide-slate-100 font-body text-xs">
                         @forelse ($pointLogs as $log)
                             @php
                                 $isEarned = $log->points >= 0;
                                 $badgeClass = match ($log->type_raw ?? '') {
-                                    'dapat' => 'bg-[#94DD22]/30 text-[#1B3800]',
+                                    'dapat' => 'bg-[#D7F59E] text-[#1B3800]',
                                     'kembalikan_refund' => 'bg-emerald-100 text-emerald-800',
-                                    'tukar' => 'bg-amber-100 text-amber-800',
-                                    'tarik_refund' => 'bg-red-100 text-red-700',
+                                    'tukar' => 'bg-white border border-slate-200 text-slate-600',
+                                    'tarik_refund' => 'bg-red-50 border border-red-200 text-red-700',
                                     default => 'bg-slate-100 text-slate-700',
                                 };
                             @endphp
-                            <tr class="hover:bg-slate-50/70 transition-colors">
-                                <td class="py-4 px-5 text-slate-600 whitespace-nowrap font-mono text-[11px]">
+                            <tr class="hover:bg-[#F8FAF4]/80 transition-colors">
+                                <td class="py-4 px-5 text-slate-500 whitespace-nowrap text-xs">
                                     {{ $log->date }}
                                 </td>
                                 <td class="py-4 px-5">
@@ -246,12 +285,12 @@
                                         {{ $log->reference }}
                                     </p>
                                 </td>
-                                <td class="py-4 px-5 whitespace-nowrap">
-                                    <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold {{ $badgeClass }}">
+                                <td class="py-4 px-5 whitespace-nowrap text-center">
+                                    <span class="inline-block px-3.5 py-1 rounded-full text-[11px] font-bold {{ $badgeClass }}">
                                         {{ $log->type }}
                                     </span>
                                 </td>
-                                <td class="py-4 px-5 text-right whitespace-nowrap font-mono font-bold {{ $isEarned ? 'text-emerald-700' : 'text-red-600' }}">
+                                <td class="py-4 px-5 text-right whitespace-nowrap font-sans font-extrabold text-xs sm:text-[13px] {{ $isEarned ? 'text-[#1B3800]' : 'text-red-700' }}">
                                     {{ $isEarned ? '+' . number_format($log->points) : number_format($log->points) }} Poin
                                 </td>
                             </tr>
@@ -259,7 +298,7 @@
                             <tr>
                                 <td colspan="4" class="py-10 px-5 text-center text-slate-500">
                                     @if ($hasActiveFilter)
-                                        Tidak ada mutasi poin yang cocok dengan filter pencarian Anda.
+                                        Tidak ada mutasi poin yang cocok dengan filter periode atau pencarian Anda.
                                     @else
                                         Belum ada catatan mutasi poin. Poin akan otomatis tercatat saat Anda memperoleh atau menukarkan poin dari transaksi menu maupun booking ruangan.
                                     @endif
@@ -294,6 +333,19 @@
                     </div>
                 </div>
             @endif
+        </div>
+
+        {{-- ================= CATATAN & ATURAN POIN ================= --}}
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 flex items-start gap-3 text-xs text-slate-600 shadow-2xs">
+            <iconify-icon icon="lucide:info" width="16" height="16" class="text-[#1B3800] shrink-0 mt-0.5"></iconify-icon>
+            <div class="space-y-1 leading-relaxed">
+                <p>
+                    <strong class="text-[#1B3800]">Catatan:</strong> Riwayat poin pelanggan yang ditampilkan mencakup data maksimal satu tahun. Data yang lebih lama dipindahkan ke arsip sesuai ketentuan sistem.
+                </p>
+                <p class="text-[11px] text-slate-500">
+                    Aturan Aktif (v{{ $pointRule->versi }}): Dapatkan +{{ $pointRule->poin_diperoleh }} Poin setiap belanja Rp{{ number_format($pointRule->nominal_per_poin, 0, ',', '.') }} &bull; 1 Poin = Rp{{ number_format($pointRule->nilai_rupiah_per_poin, 0, ',', '.') }} &bull; Maksimal potongan {{ $pointRule->maksimal_persen_potong }}%.
+                </p>
+            </div>
         </div>
 
     </div>

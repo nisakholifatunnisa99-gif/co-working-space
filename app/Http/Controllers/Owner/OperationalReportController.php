@@ -41,6 +41,9 @@ class OperationalReportController extends Controller
             'roomReports' => $reportData['roomReports'],
             'masterRooms' => $reportData['masterRooms'],
             'bookingEvents' => $reportData['bookingEvents'],
+            'visitorEvents' => $reportData['visitorEvents'] ?? [],
+            'visitorFirstDates' => $reportData['visitorFirstDates'] ?? [],
+            'visitorAllCounts' => $reportData['visitorAllCounts'] ?? [],
             'initialFilters' => $filters,
             'exportPdfUrl' => route('owner.operational.export.pdf'),
             'exportExcelUrl' => route('owner.operational.export.excel'),
@@ -363,9 +366,83 @@ class OperationalReportController extends Controller
         if ($includeEvents) {
             $data['masterRooms'] = array_values($roomsById);
             $data['bookingEvents'] = $allEvents;
+            $visitorBundle = $this->buildVisitorTelemetry($tz);
+            $data['visitorEvents'] = $visitorBundle['events'];
+            $data['visitorFirstDates'] = $visitorBundle['firstDates'];
+            $data['visitorAllCounts'] = $visitorBundle['allCounts'];
         }
 
         return $data;
+    }
+
+    /**
+     * Kumpulkan aktivitas pengunjung nyata dari seluruh transaksi valid (ruangan + cafe).
+     *
+     * @return array{
+     *     events: list<array<string, mixed>>,
+     *     firstDates: array<string, string>,
+     *     allCounts: array<string, int>
+     * }
+     */
+    private function buildVisitorTelemetry(string $tz): array
+    {
+        $visitRows = Transaksi::query()
+            ->with(['pelanggan', 'detailMenu'])
+            ->whereIn('status_transaksi', ['terkonfirmasi', 'checkin', 'selesai'])
+            ->orderByDesc('tanggal_dibuat')
+            ->orderByDesc('id_transaksi')
+            ->get();
+
+        $events = [];
+        $firstDates = [];
+        $allCounts = [];
+
+        foreach ($visitRows as $trx) {
+            $user = $trx->pelanggan;
+            $guestName = trim((string) ($trx->nama_tamu ?? ''));
+
+            if ($user !== null && ! $user->isWalkinSystemAccount()) {
+                $visitorKey = 'user-' . (int) $user->id_pengguna;
+                $visitorName = (string) $user->nama;
+            } elseif ($guestName !== '') {
+                $visitorKey = 'guest-' . Str::lower($guestName);
+                $visitorName = $guestName;
+            } else {
+                $visitorKey = 'walkin-' . (int) $trx->id_transaksi;
+                $visitorName = 'Tamu Walk-in';
+            }
+
+            $dt = ($trx->tanggal_dibuat ?? $trx->waktu_mulai)?->copy()->timezone($tz)->locale('id');
+            $dateYmd = $dt ? $dt->format('Y-m-d') : '';
+            $timeLabel = $dt ? $dt->translatedFormat('d M Y, H:i') : '-';
+            $timestamp = $dt ? $dt->timestamp : 0;
+
+            $hasRoom = (int) $trx->subtotal_ruangan > 0;
+            $hasMenu = (int) $trx->subtotal_menu > 0 || $trx->detailMenu->isNotEmpty();
+
+            if (! isset($firstDates[$visitorKey]) || ($dateYmd !== '' && $dateYmd < $firstDates[$visitorKey])) {
+                if ($dateYmd !== '') {
+                    $firstDates[$visitorKey] = $dateYmd;
+                }
+            }
+            $allCounts[$visitorKey] = ($allCounts[$visitorKey] ?? 0) + 1;
+
+            $events[] = [
+                'visitor_key' => $visitorKey,
+                'name' => $visitorName,
+                'date' => $dateYmd,
+                'time_label' => $timeLabel,
+                'ts' => $timestamp,
+                'has_room' => $hasRoom,
+                'has_menu' => $hasMenu,
+            ];
+        }
+
+        return [
+            'events' => $events,
+            'firstDates' => $firstDates,
+            'allCounts' => $allCounts,
+        ];
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\MutasiPoin;
 use App\Models\TahanPoin;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -88,7 +89,28 @@ class PointHistoryController extends Controller
             ];
         })->values();
 
-        // Filter & pencarian mutasi poin langsung ke database
+        // Filter periode, bulan, tipe & pencarian mutasi poin langsung ke database
+        $nowWib = Carbon::now($tz)->locale('id');
+        $allowedPeriods = ['all', 'hari', 'minggu', 'bulan', 'tahun'];
+        $selectedPeriod = (string) $request->query('period', 'all');
+        if (! in_array($selectedPeriod, $allowedPeriods, true)) {
+            $selectedPeriod = 'all';
+        }
+
+        $selectedMonth = (string) $request->query('month', '');
+        if ($selectedMonth !== '' && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $selectedMonth)) {
+            $selectedMonth = '';
+        }
+
+        $monthOptions = [];
+        for ($i = 0; $i < 12; $i++) {
+            $m = $nowWib->copy()->startOfMonth()->subMonths($i)->locale('id');
+            $monthOptions[] = [
+                'value' => $m->format('Y-m'),
+                'label' => ucfirst($m->translatedFormat('F Y')),
+            ];
+        }
+
         $allowedTypes = ['all', 'dapat', 'tukar', 'kembalikan_refund', 'tarik_refund', 'penyesuaian'];
         $selectedType = (string) $request->query('type', 'all');
         if (! in_array($selectedType, $allowedTypes, true)) {
@@ -101,6 +123,41 @@ class PointHistoryController extends Controller
             ->with(['transaksi.ruangan', 'transaksi.detailMenu'])
             ->orderByDesc('waktu_kejadian')
             ->orderByDesc('id_mutasi');
+
+        $periodDisplayLabel = '1 Tahun Terakhir';
+        if ($selectedMonth !== '') {
+            $monthCarbon = Carbon::createFromFormat('Y-m', $selectedMonth, $tz)->locale('id');
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $monthCarbon->copy()->startOfMonth(),
+                $monthCarbon->copy()->endOfMonth(),
+            ]);
+            $periodDisplayLabel = ucfirst($monthCarbon->translatedFormat('F Y'));
+            $selectedPeriod = 'bulan';
+        } elseif ($selectedPeriod === 'hari') {
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $nowWib->copy()->startOfDay(),
+                $nowWib->copy()->endOfDay(),
+            ]);
+            $periodDisplayLabel = 'Hari Ini (' . $nowWib->translatedFormat('d M Y') . ')';
+        } elseif ($selectedPeriod === 'minggu') {
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $nowWib->copy()->startOfWeek(),
+                $nowWib->copy()->endOfWeek(),
+            ]);
+            $periodDisplayLabel = 'Minggu Ini';
+        } elseif ($selectedPeriod === 'bulan') {
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $nowWib->copy()->startOfMonth(),
+                $nowWib->copy()->endOfMonth(),
+            ]);
+            $periodDisplayLabel = ucfirst($nowWib->translatedFormat('F Y'));
+        } elseif ($selectedPeriod === 'tahun') {
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $nowWib->copy()->startOfYear(),
+                $nowWib->copy()->endOfYear(),
+            ]);
+            $periodDisplayLabel = 'Tahun ' . $nowWib->format('Y');
+        }
 
         if ($selectedType !== 'all') {
             $mutasiQuery->where('jenis_mutasi', $selectedType);
@@ -178,9 +235,13 @@ class PointHistoryController extends Controller
             'pointRule' => $pointRule,
             'activeHolds' => $activeHolds,
             'pointLogs' => $pointLogs,
+            'monthOptions' => $monthOptions,
+            'periodDisplayLabel' => $periodDisplayLabel,
             'filters' => [
                 'type' => $selectedType,
                 'search' => $search,
+                'period' => $selectedPeriod,
+                'month' => $selectedMonth,
             ],
         ]);
     }

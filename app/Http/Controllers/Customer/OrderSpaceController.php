@@ -390,9 +390,21 @@ class OrderSpaceController extends Controller
             return back()->withInput()->withErrors(['booking' => $e->getMessage()]);
         }
 
+        $transaksi->loadMissing(['detailKursi.kursi', 'detailMenu']);
+
         $seatCodes = $transaksi->detailKursi
             ->map(fn ($dk) => $dk->kursi?->kode_kursi)
             ->filter()
+            ->values()
+            ->all();
+
+        $paidAddons = $transaksi->detailMenu
+            ->filter(fn ($dm): bool => (int) $dm->subtotal > 0)
+            ->map(fn ($dm): array => [
+                'name' => (string) $dm->nama_item_saat_pesan,
+                'qty' => (int) $dm->jumlah,
+                'subtotal' => (int) $dm->subtotal,
+            ])
             ->values()
             ->all();
 
@@ -405,6 +417,7 @@ class OrderSpaceController extends Controller
             'waktu_mulai_wib' => $transaksi->waktu_mulai->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('d M Y, H:i'),
             'waktu_selesai_wib' => $transaksi->waktu_selesai->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i'),
             'kursi' => $seatCodes,
+            'addons' => $paidAddons,
             'subtotal_ruangan' => (int) $transaksi->subtotal_ruangan,
             'subtotal_menu' => (int) $transaksi->subtotal_menu,
             'poin_digunakan' => (int) $transaksi->poin_digunakan,

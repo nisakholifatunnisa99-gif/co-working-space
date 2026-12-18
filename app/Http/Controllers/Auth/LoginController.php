@@ -56,6 +56,7 @@ class LoginController extends Controller
 
         Auth::login($pengguna, $request->boolean('remember'));
         $request->session()->regenerate();
+        $request->session()->put('kasir_login_at', now('Asia/Jakarta')->toIso8601String());
 
         return redirect()->route($pengguna->dashboardRouteName());
     }

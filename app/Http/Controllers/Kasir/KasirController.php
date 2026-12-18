@@ -699,9 +699,14 @@ class KasirController extends Controller
             ->get();
 
         $totalShiftTransactions = (int) Transaksi::query()->count();
-        $fnbRevenue = (int) Transaksi::query()
+        $revenueAgg = Transaksi::query()
             ->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'menunggu_pembayaran'])
-            ->sum('subtotal_menu');
+            ->selectRaw('COALESCE(SUM(subtotal_menu), 0) as fnb_revenue, COALESCE(SUM(subtotal_ruangan), 0) as room_revenue')
+            ->first();
+
+        $fnbRevenue = (int) ($revenueAgg?->fnb_revenue ?? 0);
+        $roomRevenue = (int) ($revenueAgg?->room_revenue ?? 0);
+        $combinedRevenue = $fnbRevenue + $roomRevenue;
 
         $paidPayments = Pembayaran::query()
             ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
@@ -736,6 +741,8 @@ class KasirController extends Controller
             'summary' => [
                 'total_shift_transactions' => $totalShiftTransactions,
                 'fnb_revenue' => $fnbRevenue,
+                'room_revenue' => $roomRevenue,
+                'combined_revenue' => $combinedRevenue,
                 'qris_count' => $qrisCount,
                 'tunai_count' => $tunaiCount,
             ],
@@ -1103,11 +1110,21 @@ class KasirController extends Controller
 
     private function kasirMeta(Carbon $now): object
     {
-        $isMorningShift = (int) $now->format('H') < 16;
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $loginAtRaw = session('kasir_login_at');
+        $loginAt = $loginAtRaw
+            ? Carbon::parse($loginAtRaw)->timezone($tz)
+            : $now;
+        if (! $loginAtRaw) {
+            session(['kasir_login_at' => $loginAt->toIso8601String()]);
+        }
+
+        $isMorningShift = (int) $loginAt->format('H') < 16;
 
         return (object) [
             'name' => auth()->user()?->nama ?? 'Kasir',
-            'shift_label' => $isMorningShift ? 'Shift Pagi · Bogor' : 'Shift Sore · Bogor',
+            'shift_label' => ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
+                . ' · Login ' . $loginAt->format('H:i') . ' WIB',
         ];
     }
 
