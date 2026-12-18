@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
 use App\Services\AuditLogService;
+use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\OperationalReportExportService;
 use Carbon\Carbon;
@@ -25,6 +26,8 @@ class OperationalReportController extends Controller
 
     public function index(Request $request): View
     {
+        app(AutoCheckoutService::class)->syncIfDue();
+
         $filters = $this->parseViewFilters($request);
 
         $reportData = $this->buildReportData(
@@ -49,6 +52,8 @@ class OperationalReportController extends Controller
 
     public function exportPdf(Request $request): Response
     {
+        app(AutoCheckoutService::class)->syncIfDue();
+
         $filters = $this->validateReportFilters($request);
 
         $reportData = $this->buildReportData(
@@ -87,6 +92,8 @@ class OperationalReportController extends Controller
 
     public function exportExcel(Request $request): Response
     {
+        app(AutoCheckoutService::class)->syncIfDue();
+
         $filters = $this->validateReportFilters($request);
 
         $reportData = $this->buildReportData(

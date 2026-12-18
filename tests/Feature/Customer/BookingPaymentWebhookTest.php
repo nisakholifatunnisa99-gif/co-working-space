@@ -3,6 +3,7 @@
 namespace Tests\Feature\Customer;
 
 use App\Mail\BookingConfirmedMail;
+use App\Mail\PointMutationMail;
 use App\Models\KursiRuangan;
 use App\Models\Pembayaran;
 use App\Models\Pengguna;
@@ -213,14 +214,18 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertJsonPath('data.code', 'CONFIRMED');
 
         $this->assertSame('terkonfirmasi', $transaksi->fresh()->status_transaksi);
-        Mail::assertSentCount(1);
+        Mail::assertSent(BookingConfirmedMail::class, 1);
+        Mail::assertSent(PointMutationMail::class, 1);
+        Mail::assertSentCount(2);
 
         // 4. Replay settlement identik -> idempoten (tidak kirim email dobel)
         $this->postJson('/api/v1/webhooks/midtrans', $settlementPayload)
             ->assertStatus(200)
             ->assertJsonPath('data.code', 'IDEMPOTENT_REPLAY');
 
-        Mail::assertSentCount(1);
+        Mail::assertSent(BookingConfirmedMail::class, 1);
+        Mail::assertSent(PointMutationMail::class, 1);
+        Mail::assertSentCount(2);
 
         // 5. State guard: webhook expire datang setelah lunas tidak boleh downgrade status
         $this->postJson('/api/v1/webhooks/midtrans', [

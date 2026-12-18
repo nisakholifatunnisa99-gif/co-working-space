@@ -32,6 +32,7 @@
     ];
 
     $menus = $menus ?? [];
+    $lockedTable = $lockedTable ?? null;
 @endphp
 
 @push('styles')
@@ -57,6 +58,7 @@
             'serviceData' => $serviceData,
             'pointConfig' => $pointConfig,
             'persenPajak' => $persenPajakMenu,
+            'lockedTable' => $lockedTable,
             'storeUrl' => route('customer.menu.store'),
             'historyUrl' => route('customer.orders'),
         ];
@@ -68,6 +70,7 @@
             serviceData: { cafe: { locations: ['Area Cafe Indoor'], tables: [] }, cowork: { enabled: false, rooms: [] } },
             pointConfig: { available: 0, rupiah_per_point: 100, max_discount_pct: 100, nominal_per_point: 10000, points_per_step: 1 },
             persenPajak: 0,
+            lockedTable: null,
             storeUrl: '',
             historyUrl: '',
             serviceType: 'cafe',
@@ -91,16 +94,28 @@
                     if (cfg.serviceData) this.serviceData = cfg.serviceData;
                     if (cfg.pointConfig) this.pointConfig = cfg.pointConfig;
                     this.persenPajak = Number(cfg.persenPajak) || 0;
+                    this.lockedTable = cfg.lockedTable || null;
                     this.storeUrl = cfg.storeUrl || '';
                     this.historyUrl = cfg.historyUrl || '';
                 }
-                this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
-                this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
                 const firstRoom = (this.serviceData.cowork?.rooms || [])[0];
                 if (firstRoom) {
                     this.selectedRoomId = String(firstRoom.id);
                 }
+                if (this.lockedTable && this.lockedTable.locked) {
+                    this.serviceType = this.lockedTable.service_type === 'cowork' ? 'cowork' : 'cafe';
+                    if (this.serviceType === 'cafe') {
+                        this.cafeLocation = this.lockedTable.area || 'Area Cafe Indoor';
+                    } else if (this.lockedTable.room_id) {
+                        this.selectedRoomId = String(this.lockedTable.room_id);
+                    }
+                    this.seat = this.lockedTable.seat_code || this.lockedTable.code || '';
+                } else {
+                    this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
+                    this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
+                }
             },
+            get isTableLocked() { return Boolean(this.lockedTable && this.lockedTable.locked); },
             get coworkRooms() { return this.serviceData.cowork?.rooms || []; },
             get selectedCoworkRoom() {
                 return this.coworkRooms.find((r) => String(r.id) === String(this.selectedRoomId)) || this.coworkRooms[0] || null;
@@ -117,12 +132,18 @@
                 return this.selectedCoworkRoom?.jenis_ruangan === 'shared';
             },
             get deliveryLocation() {
+                if (this.isTableLocked) {
+                    return this.lockedTable.area || 'Area Cafe Indoor';
+                }
                 if (this.serviceType === 'cowork') {
                     return this.selectedCoworkRoom?.name || 'Coworking Space';
                 }
                 return this.cafeLocation;
             },
             get seatLabel() {
+                if (this.isTableLocked) {
+                    return this.lockedTable.label || this.lockedTable.code || 'Meja Terkunci';
+                }
                 if (this.serviceType === 'cafe') {
                     return this.seat ? `Meja ${this.seat}` : 'Area Cafe';
                 }
@@ -197,14 +218,17 @@
             },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
             setServiceType(type) {
+                if (this.isTableLocked) return;
                 if (type === 'cowork' && !this.serviceData.cowork?.enabled) return;
                 this.serviceType = type;
                 this.syncDefaultSeat();
             },
             onCoworkRoomChange() {
+                if (this.isTableLocked) return;
                 this.syncDefaultSeat();
             },
             syncDefaultSeat() {
+                if (this.isTableLocked) return;
                 if (this.serviceType === 'cafe') {
                     const tables = this.serviceData.cafe?.tables || [];
                     if (!tables.some((t) => t.code === this.seat)) {
@@ -338,19 +362,44 @@
             </p>
         </div>
 
-        {{-- Search Input --}}
-        <div class="relative w-full md:w-72 shrink-0">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
-            </span>
-            <input
-                x-model="search"
-                type="text"
-                placeholder="Cari menu makanan atau minuman"
-                class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
-            >
+        {{-- Scan QR + Search Input --}}
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            @if (empty($lockedTable))
+                <a
+                    href="{{ route('table.qr.scanner') }}"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shadow-xs transition-all active:scale-95"
+                >
+                    <iconify-icon icon="lucide:qr-code" width="15" height="15" class="text-[#94DD22]"></iconify-icon>
+                    <span>Scan Barcode Meja</span>
+                </a>
+            @endif
+            <div class="relative w-full md:w-72 shrink-0">
+                <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                    <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
+                </span>
+                <input
+                    x-model="search"
+                    type="text"
+                    placeholder="Cari menu makanan atau minuman"
+                    class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
+                >
+            </div>
         </div>
     </div>
+
+    @if (session('success'))
+        <div class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F4F6EE] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
+            <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#5b8e09] shrink-0"></iconify-icon>
+            <span>{{ session('success') }}</span>
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div class="mt-4 p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-xs font-body text-amber-900 flex items-center gap-2.5">
+            <iconify-icon icon="lucide:alert-circle" width="16" height="16" class="text-amber-600 shrink-0"></iconify-icon>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
 
     {{-- ================= LAYOUT 2 KOLOM: KONTEN MENU (KIRI) & KERANJANG (KANAN) ================= --}}
     <div class="mt-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -359,6 +408,42 @@
         <div class="xl:col-span-8 space-y-6">
 
             {{-- Box Detail Layanan & Lokasi Ruangan --}}
+            @if (!empty($lockedTable))
+                <div class="rounded-2xl border-2 border-[#1B3800] bg-[#F4F6EE] p-5 sm:p-6 animate-fade-up">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="w-10 h-10 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0">
+                                <iconify-icon icon="lucide:lock" width="18" height="18"></iconify-icon>
+                            </span>
+                            <div>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold uppercase tracking-wide">
+                                    <iconify-icon icon="lucide:qr-code" width="11" height="11"></iconify-icon>
+                                    <span>Terkunci via Scan Barcode Meja</span>
+                                </span>
+                                <h2 class="mt-1.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                                    {{ $lockedTable['label'] ?? $lockedTable['code'] }} &middot; {{ $lockedTable['area'] ?? 'Area Cafe' }}
+                                </h2>
+                                <p class="mt-0.5 font-body text-xs text-slate-600">
+                                    Nomor meja otomatis dikunci dari hasil scan QR dan tidak dapat diubah manual.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="sm:w-52 shrink-0">
+                            <label for="customer-locked-table-display" class="block font-sans text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Nomor Meja (Terkunci)
+                            </label>
+                            <input
+                                id="customer-locked-table-display"
+                                type="text"
+                                value="{{ $lockedTable['code'] }} — {{ $lockedTable['label'] ?? $lockedTable['code'] }}"
+                                readonly
+                                disabled
+                                class="w-full px-3.5 py-2 rounded-xl border border-[#1B3800]/30 bg-white/80 font-mono text-xs font-extrabold text-[#1B3800] cursor-not-allowed select-none"
+                            >
+                        </div>
+                    </div>
+                </div>
+            @else
             <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-5 sm:p-6 animate-fade-up">
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div>
@@ -403,7 +488,7 @@
                         <button
                             type="button"
                             @click="setServiceType('cowork')"
-                            :disabled="!serviceData.cowork?.enabled"
+                            :disabled="Boolean(!serviceData.cowork?.enabled)"
                             :class="!serviceData.cowork?.enabled
                                 ? 'bg-slate-50 border border-dashed border-slate-300 opacity-65 cursor-not-allowed'
                                 : (serviceType === 'cowork' ? 'border-2 border-[#1B3800] bg-white cursor-pointer' : 'border border-slate-200 bg-white hover:border-[#94DD22] cursor-pointer')"
@@ -474,7 +559,7 @@
                         <template x-for="s in activeSeats" :key="s.code">
                             <button
                                 type="button"
-                                :disabled="s.booked"
+                                :disabled="Boolean(s.booked)"
                                 @click="if (!s.booked) seat = s.code"
                                 :class="s.booked
                                     ? 'bg-slate-200/70 border-slate-200 text-slate-400 cursor-not-allowed'
@@ -482,12 +567,13 @@
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all"
                             >
                                 <iconify-icon icon="lucide:armchair" width="14" height="14" class="shrink-0"></iconify-icon>
-                                <span x-text="s.code"></span>
+                                <span x-text="s.label || s.code"></span>
                             </button>
                         </template>
                     </div>
                 </div>
             </div>
+            @endif
 
             {{-- Tab Kategori Menu --}}
             <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Kategori Menu">

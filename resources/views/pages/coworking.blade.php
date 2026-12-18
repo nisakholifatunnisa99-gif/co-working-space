@@ -147,8 +147,16 @@
                     </p>
                 </div>
 
+                @php
+                    $firstSpaceItem = collect($spaces)->first();
+                    $coworkingCtaHref = auth()->check()
+                        ? (auth()->user()->peran === \App\Models\Pengguna::PERAN_PELANGGAN
+                            ? route('customer.spaces')
+                            : route(auth()->user()->dashboardRouteName()))
+                        : ($firstSpaceItem ? route('guest.order.space', $firstSpaceItem->id) : route('coworking'));
+                @endphp
                 <a
-                    href="{{ Route::has('booking') ? route('booking') : url('/booking') }}"
+                    href="{{ $coworkingCtaHref }}"
                     class="inline-flex items-center justify-center gap-2 self-start lg:self-end px-8 py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-sm sm:text-base shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 shrink-0"
                 >
                     <span>Booking Sekarang</span>

@@ -21,6 +21,41 @@
             </div>
         @endif
 
+        {{-- Banner Pesanan Tamu Menunggu Pembayaran --}}
+        @if (!empty($pendingGuestOrder))
+            <div class="mt-4 p-3.5 rounded-2xl border-2 border-[#94DD22] bg-[#F4F6EE] text-xs font-body text-[#1B3800] space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 font-sans text-[11px] font-extrabold text-[#1B3800]">
+                        <iconify-icon icon="lucide:shopping-bag" width="14" height="14" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                        <span>{{ $pendingGuestOrder['badge'] }}</span>
+                    </span>
+                    <span class="font-sans text-xs font-extrabold text-[#1B3800]">
+                        {{ $pendingGuestOrder['formatted_total'] }}
+                    </span>
+                </div>
+                <div class="text-[11px] text-slate-700 leading-snug">
+                    <p class="font-semibold text-[#1B3800]">{{ $pendingGuestOrder['title'] }}</p>
+                    @if (!empty($pendingGuestOrder['subtitle']))
+                        <p class="text-slate-600">{{ $pendingGuestOrder['subtitle'] }}</p>
+                    @endif
+                    @if (!empty($pendingGuestOrder['table_locked']) && !empty($pendingGuestOrder['locked_table_label']))
+                        <p class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] text-[10px] font-bold">
+                            <iconify-icon icon="lucide:lock" width="11" height="11"></iconify-icon>
+                            <span>{{ $pendingGuestOrder['locked_table_label'] }} (Terkunci via QR)</span>
+                        </p>
+                    @endif
+                    @if (!empty($pendingGuestOrder['items_preview']))
+                        <p class="mt-1 text-slate-600 line-clamp-2">
+                            {{ implode(', ', $pendingGuestOrder['items_preview']) }}
+                        </p>
+                    @endif
+                </div>
+                <p class="text-[11px] font-medium text-[#5b8e09]">
+                    Masuk atau daftar untuk langsung melanjutkan ke halaman pembayaran.
+                </p>
+            </div>
+        @endif
+
         {{-- Alert Peringatan Jika Tamu Mencoba Pesan Sebelum Login --}}
         @if (session('warning'))
             <div class="mt-4 p-3 rounded-xl border border-amber-300 bg-amber-50 text-xs font-body text-amber-900">

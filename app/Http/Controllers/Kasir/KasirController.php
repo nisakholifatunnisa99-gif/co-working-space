@@ -13,6 +13,7 @@ use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
+use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\KasirPosService;
@@ -35,6 +36,7 @@ class KasirController extends Controller
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
+        private readonly AutoCheckoutService $autoCheckout,
     ) {}
 
     public function menu(Request $request): View|RedirectResponse
@@ -681,6 +683,8 @@ class KasirController extends Controller
 
     public function transactions(): View
     {
+        $this->autoCheckout->syncIfDue();
+
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
 
@@ -745,6 +749,8 @@ class KasirController extends Controller
 
     public function status(Request $request): View
     {
+        $this->autoCheckout->syncIfDue();
+
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
 

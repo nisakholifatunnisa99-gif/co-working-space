@@ -14,6 +14,36 @@
             Bergabunglah bersama Pangrango dan nikmati pengalaman bekerja serta bersantai dalam suasana yang nyaman.
         </p>
 
+        {{-- Banner Pesanan Tamu Menunggu Pembayaran --}}
+        @if (!empty($pendingGuestOrder))
+            <div class="mt-3 p-3 rounded-2xl border-2 border-[#94DD22] bg-[#F4F6EE] text-[11px] font-body text-[#1B3800] space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 font-sans font-extrabold text-[#1B3800]">
+                        <iconify-icon icon="lucide:shopping-bag" width="13" height="13" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                        <span>{{ $pendingGuestOrder['badge'] }}</span>
+                    </span>
+                    <span class="font-sans font-extrabold text-[#1B3800]">
+                        {{ $pendingGuestOrder['formatted_total'] }}
+                    </span>
+                </div>
+                <p class="font-semibold text-[#1B3800] leading-snug">
+                    {{ $pendingGuestOrder['title'] }}
+                    @if (!empty($pendingGuestOrder['subtitle']))
+                        <span class="font-normal text-slate-600">&middot; {{ $pendingGuestOrder['subtitle'] }}</span>
+                    @endif
+                </p>
+                @if (!empty($pendingGuestOrder['table_locked']) && !empty($pendingGuestOrder['locked_table_label']))
+                    <p class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] text-[10px] font-bold">
+                        <iconify-icon icon="lucide:lock" width="10" height="10"></iconify-icon>
+                        <span>{{ $pendingGuestOrder['locked_table_label'] }} (Terkunci via QR)</span>
+                    </p>
+                @endif
+                <p class="text-[#5b8e09] font-medium">
+                    Daftar akun sekarang untuk langsung melanjutkan ke pembayaran.
+                </p>
+            </div>
+        @endif
+
         <form action="{{ route('register') }}" method="POST" class="mt-3.5 space-y-2.5">
             @csrf
 
