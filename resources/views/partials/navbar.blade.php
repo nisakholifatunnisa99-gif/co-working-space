@@ -77,14 +77,14 @@
                 </form>
             @else
                 <a
-                    href="{{ Route::has('register') ? route('register') : url('/register') }}"
+                    href="{{ Route::has('register') ? route('register', ['clear_draft' => 1]) : url('/register') }}"
                     wire:navigate
                     class="hidden sm:inline-flex items-center justify-center px-6 py-2 rounded-full border border-[#1B3800] text-[#1B3800] hover:bg-[#1B3800]/5 font-bold text-sm transition-all hover:scale-105 active:scale-95"
                 >
                     Daftar
                 </a>
                 <a
-                    href="{{ Route::has('login') ? route('login') : url('/login') }}"
+                    href="{{ Route::has('login') ? route('login', ['clear_draft' => 1]) : url('/login') }}"
                     wire:navigate
                     class="hidden sm:inline-flex items-center justify-center px-7 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
@@ -138,14 +138,14 @@
             @else
                 <div class="mt-2 grid grid-cols-2 gap-2">
                     <a
-                        href="{{ Route::has('register') ? route('register') : url('/register') }}"
+                        href="{{ Route::has('register') ? route('register', ['clear_draft' => 1]) : url('/register') }}"
                         wire:navigate
                         class="text-center py-2.5 rounded-full border border-[#1B3800] text-[#1B3800] font-bold text-sm"
                     >
                         Daftar
                     </a>
                     <a
-                        href="{{ Route::has('login') ? route('login') : url('/login') }}"
+                        href="{{ Route::has('login') ? route('login', ['clear_draft' => 1]) : url('/login') }}"
                         wire:navigate
                         class="text-center py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
                     >

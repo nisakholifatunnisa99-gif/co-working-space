@@ -50,9 +50,22 @@
                         </p>
                     @endif
                 </div>
-                <p class="text-[11px] font-medium text-[#5b8e09]">
-                    Masuk atau daftar untuk langsung melanjutkan ke halaman pembayaran.
-                </p>
+                <div class="pt-1 border-t border-[#C3E69A]/80 flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-[11px] font-medium text-[#5b8e09]">
+                        Masuk atau daftar untuk melanjutkan pembayaran.
+                    </p>
+                    <form action="{{ route('guest.order.cancel-draft') }}" method="POST" class="inline">
+                        @csrf
+                        <input type="hidden" name="redirect_to" value="login">
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 font-sans text-[10px] font-bold transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:x" width="11" height="11"></iconify-icon>
+                            <span>Batalkan &amp; Login Biasa</span>
+                        </button>
+                    </form>
+                </div>
             </div>
         @endif
 
@@ -119,6 +132,22 @@
                     <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
                 @enderror
             </div>
+
+            @if (!empty($pendingGuestOrder))
+                <div class="rounded-xl border border-[#C3E69A] bg-[#F7FAF1] px-3 py-2">
+                    <input type="hidden" name="continue_guest_order" value="0">
+                    <label class="flex items-start gap-2 font-body text-[11px] text-[#1B3800] cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            name="continue_guest_order"
+                            value="1"
+                            {{ old('continue_guest_order', '1') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-[#1B3800] focus:ring-[#94DD22]"
+                        >
+                        <span>Lanjutkan pesanan di atas ke akun yang masuk <span class="text-slate-500">(hapus centang jika ingin login biasa tanpa pesanan)</span></span>
+                    </label>
+                </div>
+            @endif
 
             {{-- Ingat Saya --}}
             <label class="inline-flex items-center gap-2 font-body text-xs text-slate-600 cursor-pointer select-none">

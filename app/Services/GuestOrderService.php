@@ -22,6 +22,8 @@ class GuestOrderService
 {
     public const SESSION_KEY = 'guest_pending_order';
 
+    public const DRAFT_TTL_MINUTES = 15;
+
     public function __construct(
         private readonly CustomerContext $context,
         private readonly PricingService $pricingService,
@@ -61,6 +63,21 @@ class GuestOrderService
         $draft = $request->session()->get(self::SESSION_KEY);
         if (! is_array($draft) || ! in_array($draft['type'] ?? null, ['menu', 'space'], true)) {
             return null;
+        }
+
+        if (filled($draft['saved_at'] ?? null)) {
+            try {
+                $savedAt = Carbon::parse((string) $draft['saved_at']);
+                if ($savedAt->lte(now()->subMinutes(self::DRAFT_TTL_MINUTES))) {
+                    $this->clearDraft($request);
+
+                    return null;
+                }
+            } catch (\Throwable) {
+                $this->clearDraft($request);
+
+                return null;
+            }
         }
 
         return $draft;

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>429 — Terlalu Banyak Permintaan | Pangrango Space</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -25,6 +25,10 @@ class RegisterController extends Controller
 
     public function show(Request $request): View
     {
+        if ($request->boolean('clear_draft')) {
+            $this->guestOrderService->clearDraft($request);
+        }
+
         return view('auth.register', [
             'pendingGuestOrder' => $this->guestOrderService->bannerSummary($request),
         ]);
@@ -58,6 +62,12 @@ class RegisterController extends Controller
         $request->session()->regenerate();
 
         if ($this->guestOrderService->hasPendingOrder($request)) {
+            if (! $request->boolean('continue_guest_order', true)) {
+                $this->guestOrderService->clearDraft($request);
+
+                return redirect()->route($pengguna->dashboardRouteName());
+            }
+
             $draft = $this->guestOrderService->getDraft($request);
 
             try {

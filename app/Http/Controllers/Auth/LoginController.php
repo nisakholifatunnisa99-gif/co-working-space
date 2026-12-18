@@ -23,6 +23,10 @@ class LoginController extends Controller
 
     public function show(Request $request): View
     {
+        if ($request->boolean('clear_draft')) {
+            $this->guestOrderService->clearDraft($request);
+        }
+
         return view('auth.login', [
             'pendingGuestOrder' => $this->guestOrderService->bannerSummary($request),
         ]);
@@ -68,7 +72,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         if ($this->guestOrderService->hasPendingOrder($request)) {
-            if ($pengguna->peran !== Pengguna::PERAN_PELANGGAN) {
+            if ($pengguna->peran !== Pengguna::PERAN_PELANGGAN || ! $request->boolean('continue_guest_order', true)) {
                 $this->guestOrderService->clearDraft($request);
 
                 return redirect()->route($pengguna->dashboardRouteName());

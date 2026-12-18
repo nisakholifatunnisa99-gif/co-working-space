@@ -38,9 +38,22 @@
                         <span>{{ $pendingGuestOrder['locked_table_label'] }} (Terkunci via QR)</span>
                     </p>
                 @endif
-                <p class="text-[#5b8e09] font-medium">
-                    Daftar akun sekarang untuk langsung melanjutkan ke pembayaran.
-                </p>
+                <div class="pt-1 border-t border-[#C3E69A]/80 flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-[#5b8e09] font-medium">
+                        Daftar akun untuk melanjutkan pembayaran.
+                    </p>
+                    <form action="{{ route('guest.order.cancel-draft') }}" method="POST" class="inline">
+                        @csrf
+                        <input type="hidden" name="redirect_to" value="register">
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 font-sans text-[10px] font-bold transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:x" width="11" height="11"></iconify-icon>
+                            <span>Batalkan Pesanan</span>
+                        </button>
+                    </form>
+                </div>
             </div>
         @endif
 

@@ -315,4 +315,85 @@ class GuestOrderCheckoutRedirectTest extends TestCase
         $loginRes->assertSessionHas('warning');
         $loginRes->assertSessionMissing(GuestOrderService::SESSION_KEY);
     }
+
+    public function test_user_can_cancel_or_opt_out_of_pending_guest_draft_so_account_does_not_inherit_order(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $menu = Menu::query()
+            ->where('status_tersedia', true)
+            ->where('status_persetujuan', 'disetujui')
+            ->firstOrFail();
+        $txCountBefore = Transaksi::query()->count();
+
+        // 1. Tamu buat draf, lalu klik tombol "Batalkan & Login Biasa"
+        $this->post(route('guest.order.menu.checkout'), [
+            'service_type' => 'cafe',
+            'location' => 'Area Cafe Indoor',
+            'seat' => 'MEJA-04',
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+        ])->assertRedirect(route('login'));
+
+        $this->post(route('guest.order.cancel-draft'), ['redirect_to' => 'login'])
+            ->assertRedirect(route('login'))
+            ->assertSessionMissing(GuestOrderService::SESSION_KEY);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertDontSee('Pesanan Menu Menunggu Pembayaran');
+
+        // 2. Tamu buat draf lagi, lalu pengguna login dengan uncheck "continue_guest_order"
+        $this->post(route('guest.order.menu.checkout'), [
+            'service_type' => 'cafe',
+            'location' => 'Area Cafe Indoor',
+            'seat' => 'MEJA-04',
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+        ])->assertRedirect(route('login'));
+
+        $this->post('/login', [
+            'email' => $pelanggan->email,
+            'password' => 'Password123!',
+            'continue_guest_order' => '0',
+        ])
+            ->assertRedirect(route($pelanggan->dashboardRouteName()))
+            ->assertSessionMissing(GuestOrderService::SESSION_KEY);
+
+        $this->assertSame($txCountBefore, Transaksi::query()->count());
+
+        // Logout untuk uji clear_draft dari navbar dan kedaluwarsa 15 menit
+        $this->post(route('logout'));
+
+        // 3. Klik "Masuk" dari navbar (?clear_draft=1) otomatis membersihkan draf tamu
+        $this->post(route('guest.order.menu.checkout'), [
+            'service_type' => 'cafe',
+            'location' => 'Area Cafe Indoor',
+            'seat' => 'MEJA-04',
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+        ])->assertRedirect(route('login'));
+
+        $this->get(route('login', ['clear_draft' => 1]))
+            ->assertOk()
+            ->assertDontSee('Pesanan Menu Menunggu Pembayaran')
+            ->assertSessionMissing(GuestOrderService::SESSION_KEY);
+
+        // 4. Draf tamu yang dibiarkan > 15 menit otomatis kedaluwarsa saat pengguna login
+        $this->post(route('guest.order.menu.checkout'), [
+            'service_type' => 'cafe',
+            'location' => 'Area Cafe Indoor',
+            'seat' => 'MEJA-04',
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+        ])->assertRedirect(route('login'));
+
+        $this->travel(16)->minutes();
+
+        $this->post('/login', [
+            'email' => $pelanggan->email,
+            'password' => 'Password123!',
+        ])
+            ->assertRedirect(route($pelanggan->dashboardRouteName()))
+            ->assertSessionMissing(GuestOrderService::SESSION_KEY);
+
+        $this->assertSame($txCountBefore, Transaksi::query()->count());
+    }
 }

@@ -55,6 +55,8 @@ Route::get('/pesan/ruangan/{id}/availability', [GuestOrderController::class, 'sp
 Route::post('/pesan/ruangan/{id}/checkout', [GuestOrderController::class, 'checkoutSpace'])
     ->middleware('throttle:booking')
     ->name('guest.order.space.checkout');
+Route::post('/pesan/batal-draf', [GuestOrderController::class, 'cancelDraft'])
+    ->name('guest.order.cancel-draft');
 
 Route::get('/scan-meja', [TableQrController::class, 'scanner'])->name('table.qr.scanner');
 Route::post('/scan-meja/resolve', [TableQrController::class, 'resolveScan'])

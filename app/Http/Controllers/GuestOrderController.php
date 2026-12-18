@@ -462,6 +462,26 @@ class GuestOrderController extends Controller
             ->with('warning', $message);
     }
 
+    public function cancelDraft(Request $request): JsonResponse|RedirectResponse
+    {
+        $this->guestOrderService->clearDraft($request);
+
+        $message = 'Draf pesanan tamu dibatalkan. Silakan masuk atau daftar seperti biasa.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+            ]);
+        }
+
+        $targetRoute = $request->input('redirect_to') === 'register' ? 'register' : 'login';
+
+        return redirect()
+            ->route($targetRoute)
+            ->with('success', $message);
+    }
+
     private function resolveApprovedRoom(string $identifier): Ruangan
     {
         $query = Ruangan::query()
