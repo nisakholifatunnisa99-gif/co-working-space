@@ -13,6 +13,7 @@ use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
+use App\Services\TableQrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class BookingPaymentController extends Controller
     public function __construct(
         private readonly MidtransPaymentService $midtransService,
         private readonly PricingService $pricingService,
+        private readonly TableQrService $tableQrService,
     ) {}
 
     public function pay(Request $request, Transaksi $transaksi): View|RedirectResponse
@@ -91,6 +93,8 @@ class BookingPaymentController extends Controller
         }
 
         if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            $this->tableQrService->clearLock($request);
+
             return redirect()
                 ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
                 ->with('auto_print_receipt', true);
@@ -355,6 +359,7 @@ class BookingPaymentController extends Controller
         }
 
         if (! empty($summary['is_zero_confirmed'])) {
+            $this->tableQrService->clearLock($request);
             $msg = "Selamat! {$summary['applied_points']} poin berhasil melunasi pesanan Anda (Total Rp0 / Gratis). Booking langsung terkonfirmasi tanpa pembayaran Midtrans.";
 
             return redirect()
@@ -444,6 +449,8 @@ class BookingPaymentController extends Controller
             || in_array($transaksi->fresh()?->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true);
 
         if ($isConfirmed) {
+            $this->tableQrService->clearLock($request);
+
             return redirect()
                 ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
                 ->with('auto_print_receipt', true)
@@ -479,6 +486,7 @@ class BookingPaymentController extends Controller
             || in_array($freshStatus, ['terkonfirmasi', 'checkin', 'selesai'], true);
 
         if ($isConfirmed) {
+            $this->tableQrService->clearLock($request);
             $result['receipt_url'] = route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
             $result['auto_print'] = true;
         }
@@ -488,6 +496,8 @@ class BookingPaymentController extends Controller
         }
 
         if ($isConfirmed) {
+            $this->tableQrService->clearLock($request);
+
             return redirect()
                 ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
                 ->with('auto_print_receipt', true)
@@ -502,6 +512,10 @@ class BookingPaymentController extends Controller
     public function receipt(Request $request, Transaksi $transaksi): View
     {
         Gate::authorize('viewReceipt', $transaksi);
+
+        if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            $this->tableQrService->clearLock($request);
+        }
 
         $transaksi->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran']);
         $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);

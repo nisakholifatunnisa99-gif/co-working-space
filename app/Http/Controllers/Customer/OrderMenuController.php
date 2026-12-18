@@ -540,6 +540,8 @@ class OrderMenuController extends Controller
         if (! $result['is_zero']) {
             // Meminta Snap Token Midtrans di luar DB transaction
             $snap = $this->midtransService->ensureSnapToken($pembayaran, $transaksi);
+        } else {
+            $this->tableQrService->clearLock($request);
         }
 
         $notes = [];

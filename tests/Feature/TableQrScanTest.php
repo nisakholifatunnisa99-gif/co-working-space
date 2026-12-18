@@ -166,6 +166,48 @@ class TableQrScanTest extends TestCase
         $this->assertTrue((bool) ($tx->snapshot_harga['table_locked'] ?? true));
     }
 
+    public function test_table_qr_lock_is_cleared_after_payment_succeeds_so_next_order_can_pick_table_freely(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $pelanggan = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+
+        // 1. Scan QR MEJA-05 -> terkunci
+        $this->actingAs($pelanggan)
+            ->get('/meja/MEJA-05/pesan')
+            ->assertRedirect(route('customer.menu'))
+            ->assertSessionHas(TableQrService::SESSION_KEY);
+
+        // 2. Pesan menu -> masuk menunggu pembayaran, meja masih terkunci ke MEJA-05
+        $orderRes = $this->actingAs($pelanggan)->postJson(route('customer.menu.store'), [
+            'service_type' => 'cafe',
+            'location' => 'Area Cafe Indoor',
+            'seat' => 'MEJA-05',
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+        ])->assertStatus(200);
+
+        $tx = Transaksi::query()->where('kode_transaksi', $orderRes->json('kode_transaksi'))->firstOrFail();
+        $this->assertSame('MEJA-05', $tx->snapshot_harga['kode_kursi'] ?? null);
+        $this->assertNotNull(session(TableQrService::SESSION_KEY));
+
+        // 3. Selesaikan pembayaran -> kunci meja otomatis dilepas
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.simulate', $tx), [
+                'scenario' => 'settlement',
+                'payment_type' => 'qris',
+            ])
+            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $tx, 'autoprint' => 1]))
+            ->assertSessionMissing(TableQrService::SESSION_KEY);
+
+        // 4. Buka halaman pesan menu lagi -> tidak terkunci di MEJA-05 dan bisa pilih meja lain
+        $this->actingAs($pelanggan)
+            ->get(route('customer.menu'))
+            ->assertOk()
+            ->assertDontSee('Terkunci via Scan Barcode Meja')
+            ->assertSee('Scan Barcode Meja');
+    }
+
     public function test_table_qr_service_enforce_table_selection_respects_lock_state(): void
     {
         $this->seed(DatabaseSeeder::class);
