@@ -771,15 +771,6 @@
                                 Bayar Sekarang (Hold 15 Mnt) &rarr;
                             </a>
                         </template>
-                        <template x-if="createdBooking?.status_transaksi === 'terkonfirmasi'">
-                            <a
-                                :href="createdBooking?.receipt_url"
-                                target="_blank"
-                                class="flex-1 py-2.5 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs text-center"
-                            >
-                                Lihat Struk Booking
-                            </a>
-                        </template>
                         <a
                             :href="createdBooking?.orders_url || @js(route('customer.orders'))"
                             wire:navigate
@@ -1281,12 +1272,18 @@
                         return;
                     }
 
-                    this.createdBooking = json.data;
-                    this.confirmOpen = true;
                     this.savedAddons = [];
                     sessionStorage.removeItem(addonKey);
                     sessionStorage.removeItem(bookingKey);
                     this.idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+                    if (json.data?.status_transaksi === 'terkonfirmasi' && json.data?.receipt_url) {
+                        window.location.href = json.data.receipt_url;
+                        return;
+                    }
+
+                    this.createdBooking = json.data;
+                    this.confirmOpen = true;
                     await this.refreshAvailability();
                 } catch (e) {
                     this.submitError = 'Terjadi gangguan koneksi saat mengirim pesanan. Silakan coba lagi.';

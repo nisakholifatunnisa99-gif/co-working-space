@@ -161,6 +161,13 @@ class OrderMenuController extends Controller
             'payment_method.in' => 'Metode pembayaran harus Kartu Bank atau E-Wallet.',
         ]);
 
+        if (Str::contains(Str::lower((string) ($validated['payment_channel'] ?? '')), 'dana')) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Pembayaran melalui DANA tidak tersedia. Silakan gunakan metode pembayaran lain.',
+            ], 422);
+        }
+
         $serviceType = $validated['service_type']
             ?? (($validated['room_type'] ?? 'cafe') === 'cowork' || ($validated['room_type'] ?? '') === 'private' ? 'cowork' : 'cafe');
 
@@ -457,9 +464,8 @@ class OrderMenuController extends Controller
                     'waktu_kejadian' => $now,
                 ]);
 
-                $pointsEarned = $isZeroTotal
-                    ? $this->context->awardPointsForTransaction($transaksi, $pelanggan, $aturan)
-                    : 0;
+                // Penambahan poin hanya diberikan saat webhook/status Midtrans berhasil dibayar (bukan saat Rp0 internal)
+                $pointsEarned = 0;
                 $updatedAvailablePoints = $this->pricingService->availablePointsFor($pelanggan);
 
                 return [
@@ -517,7 +523,7 @@ class OrderMenuController extends Controller
             'points_earned' => $result['points_earned'],
             'available_points' => $result['available_points'],
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'receipt_url' => route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
             'snap' => $snap,
             'message' => $result['is_zero']
                 ? "Pesanan {$result['kode']} GRATIS (lunas 100% dengan poin, tanpa Midtrans) berhasil dikonfirmasi!{$pointNote}"

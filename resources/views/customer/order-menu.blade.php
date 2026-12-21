@@ -313,6 +313,10 @@
                         window.location.href = data.pay_url + (data.pay_url.includes('?') ? '&' : '?') + 'auto_pay=1';
                         return;
                     }
+                    if (!data.requires_payment && data.receipt_url) {
+                        window.location.href = data.receipt_url;
+                        return;
+                    }
                     this.lastOrderCode = data.kode_transaksi || '';
                     this.toast = data.message || 'Pesanan menu berhasil dibuat!';
                     setTimeout(() => { this.toast = ''; this.lastOrderCode = ''; }, 6500);

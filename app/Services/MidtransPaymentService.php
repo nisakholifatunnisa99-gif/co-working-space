@@ -21,6 +21,33 @@ use Throwable;
 
 class MidtransPaymentService
 {
+    /**
+     * Seluruh channel Midtrans Snap yang diizinkan (DANA dinonaktifkan).
+     *
+     * @var array<int, string>
+     */
+    public const ENABLED_PAYMENTS_WITHOUT_DANA = [
+        'credit_card',
+        'bca_va',
+        'bni_va',
+        'bri_va',
+        'permata_va',
+        'cimb_va',
+        'danamon_va',
+        'bsi_va',
+        'seabank_va',
+        'echannel',
+        'other_va',
+        'gopay',
+        'shopeepay',
+        'ovo',
+        'other_qris',
+        'indomaret',
+        'alfamart',
+        'kredivo',
+        'akulaku',
+    ];
+
     public function __construct(
         private readonly CustomerContext $customerContext
     ) {}
@@ -115,6 +142,7 @@ class MidtransPaymentService
                     'unit' => 'minutes',
                     'duration' => max(1, (int) now()->diffInMinutes($pembayaran->batas_waktu_bayar ?? now()->addMinutes(15), false)),
                 ],
+                'enabled_payments' => self::ENABLED_PAYMENTS_WITHOUT_DANA,
                 'callbacks' => [
                     'finish' => route('customer.bookings.pay', $transaksi),
                 ],
@@ -509,10 +537,15 @@ class MidtransPaymentService
                     }
                 }
 
-                // Tambahkan perolehan poin loyalitas setelah pembayaran booking lunas (idempoten)
+                // Tambahkan perolehan poin loyalitas HANYA setelah status Midtrans berhasil dibayar (lunas)
                 $earnedPoints = 0;
                 $transaksi->loadMissing(['ruangan', 'pelanggan']);
-                if ($transaksi->pelanggan !== null && ! $transaksi->pelanggan->isWalkinSystemAccount()) {
+                if (
+                    $pembayaran->penyedia_pembayaran === 'midtrans'
+                    && $pembayaran->status_pembayaran === 'lunas'
+                    && $transaksi->pelanggan !== null
+                    && ! $transaksi->pelanggan->isWalkinSystemAccount()
+                ) {
                     $earnedPoints = $this->customerContext->awardPointsForTransaction($transaksi, $transaksi->pelanggan);
                 }
 

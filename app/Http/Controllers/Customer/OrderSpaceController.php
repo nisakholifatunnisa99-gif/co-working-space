@@ -413,7 +413,7 @@ class OrderSpaceController extends Controller
             'total_bayar' => (int) $transaksi->total_bayar,
             'batas_waktu_bayar_wib' => $transaksi->batas_waktu_bayar?->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i:s').' WIB',
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'receipt_url' => route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
             'cancel_url' => route('customer.spaces.cancel-hold', $transaksi),
             'orders_url' => route('customer.orders'),
         ];

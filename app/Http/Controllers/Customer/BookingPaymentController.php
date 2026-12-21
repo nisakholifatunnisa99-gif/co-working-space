@@ -29,7 +29,7 @@ class BookingPaymentController extends Controller
         private readonly PricingService $pricingService,
     ) {}
 
-    public function pay(Request $request, Transaksi $transaksi): View
+    public function pay(Request $request, Transaksi $transaksi): View|RedirectResponse
     {
         Gate::authorize('view', $transaksi);
 
@@ -88,6 +88,11 @@ class BookingPaymentController extends Controller
                 $transaksi->refresh()->load(['ruangan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
                 $pembayaran = $transaksi->pembayaran->sortByDesc('id_pembayaran')->first();
             }
+        }
+
+        // Saat selesai membayar / sudah terkonfirmasi, langsung arahkan ke struk cetak otomatis
+        if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            return redirect()->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]);
         }
 
         $snap = null;
@@ -350,11 +355,15 @@ class BookingPaymentController extends Controller
 
         if (! empty($summary['is_zero_confirmed'])) {
             $msg = "Selamat! {$summary['applied_points']} poin berhasil melunasi pesanan Anda (Total Rp0 / Gratis). Booking langsung terkonfirmasi tanpa pembayaran Midtrans.";
-        } else {
-            $msg = $summary['applied_points'] > 0
-                ? "Berhasil menerapkan {$summary['applied_points']} poin (potongan Rp".number_format($summary['discount'], 0, ',', '.').'). Total bayar kini Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.'
-                : 'Penukaran poin dilepas. Total bayar kembali ke Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.';
+
+            return redirect()
+                ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
+                ->with('success', $msg);
         }
+
+        $msg = $summary['applied_points'] > 0
+            ? "Berhasil menerapkan {$summary['applied_points']} poin (potongan Rp".number_format($summary['discount'], 0, ',', '.').'). Total bayar kini Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.'
+            : 'Penukaran poin dilepas. Total bayar kembali ke Rp'.number_format($summary['total_bayar'], 0, ',', '.').'.';
 
         return redirect()
             ->route('customer.bookings.pay', $transaksi)
@@ -372,6 +381,8 @@ class BookingPaymentController extends Controller
         $validated = $request->validate([
             'scenario' => ['required', 'in:settlement,capture_challenge,deny,expire'],
             'payment_type' => ['nullable', 'in:qris,gopay,bank_transfer,credit_card'],
+        ], [
+            'payment_type.in' => 'Metode pembayaran yang dipilih (termasuk DANA) tidak didukung.',
         ]);
 
         $pembayaran = $transaksi->pembayaran()->orderByDesc('id_pembayaran')->firstOrFail();
@@ -421,11 +432,18 @@ class BookingPaymentController extends Controller
             'signature_key' => $signature,
         ]);
 
-        $flashType = ($result['code'] ?? '') === 'CONFIRMED' ? 'success' : 'warning';
+        $isConfirmed = ($result['code'] ?? '') === 'CONFIRMED'
+            || in_array($result['status_transaksi'] ?? '', ['terkonfirmasi', 'checkin', 'selesai'], true);
+
+        if ($isConfirmed) {
+            return redirect()
+                ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
+                ->with('success', $result['message'] ?? 'Pembayaran berhasil.');
+        }
 
         return redirect()
             ->route('customer.bookings.pay', $transaksi)
-            ->with($flashType, $result['message'] ?? 'Simulasi webhook diproses.');
+            ->with('warning', $result['message'] ?? 'Simulasi webhook diproses.');
     }
 
     /**
@@ -445,16 +463,26 @@ class BookingPaymentController extends Controller
         }
 
         $result = $this->midtransService->syncStatusFromMidtrans($pembayaran, $transaksi);
+        $isConfirmed = in_array($result['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL'], true)
+            || in_array($result['status_transaksi'] ?? '', ['terkonfirmasi', 'checkin', 'selesai'], true);
+
+        if ($isConfirmed) {
+            $result['receipt_url'] = route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]);
+        }
 
         if ($request->expectsJson()) {
             return response()->json($result, ($result['ok'] ?? false) ? 200 : 422);
         }
 
-        $flashType = in_array($result['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL'], true) ? 'success' : 'warning';
+        if ($isConfirmed) {
+            return redirect()
+                ->route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
+                ->with('success', $result['message'] ?? 'Pembayaran berhasil.');
+        }
 
         return redirect()
             ->route('customer.bookings.pay', $transaksi)
-            ->with($flashType, $result['message'] ?? 'Status pembayaran telah diperiksa.');
+            ->with('warning', $result['message'] ?? 'Status pembayaran telah diperiksa.');
     }
 
     public function receipt(Transaksi $transaksi): View

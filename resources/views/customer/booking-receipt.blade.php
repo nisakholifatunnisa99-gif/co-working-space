@@ -12,6 +12,10 @@
 </head>
 <body class="bg-[#F7F9F5] text-[#333333] antialiased py-8 px-4 print:bg-white print:p-0" style="font-family:'Inter',sans-serif;">
     @php
+        $isMenuOrder = (($transaksi->snapshot_harga['tipe_pesanan'] ?? null) === 'menu')
+            || ((int) $transaksi->subtotal_ruangan === 0 && (int) $transaksi->subtotal_menu > 0);
+        $menuLokasiAntar = (string) ($transaksi->snapshot_harga['lokasi_antar'] ?? ($transaksi->ruangan?->nama_ruangan ?? 'Area Cafe'));
+        $menuKodeKursi = (string) ($transaksi->snapshot_harga['kode_kursi'] ?? '');
         $mulaiWib = $transaksi->waktu_mulai?->copy()->timezone('Asia/Jakarta');
         $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone('Asia/Jakarta');
         $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->implode(', ');
@@ -20,12 +24,15 @@
         $paymentText = $pembayaran
             ? strtoupper((string) ($pembayaran->metode_pembayaran ?? $pembayaran->penyedia_pembayaran))
             : null;
+        $autoPrint = request()->boolean('auto_print');
 
         $receiptExportData = [
+            'is_menu_order' => $isMenuOrder,
             'kode_transaksi' => (string) $transaksi->kode_transaksi,
             'nomor_invoice' => $transaksi->nomor_invoice ? (string) $transaksi->nomor_invoice : null,
             'status' => $statusLabel,
             'nama_pemesan' => (string) ($transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? '-'),
+            'lokasi_antar' => $menuLokasiAntar . ($menuKodeKursi !== '' ? ' · ' . $menuKodeKursi : ''),
             'ruangan' => (string) ($transaksi->ruangan?->nama_ruangan ?? '-'),
             'jadwal' => $scheduleText,
             'kursi' => $seatCodes !== '' ? $seatCodes : null,
@@ -58,7 +65,7 @@
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-widest text-[#94DD22]">Pangrango Space &bull; Coffee &amp; Work</p>
                 <h1 class="mt-1 text-lg sm:text-xl font-extrabold" style="font-family:'Plus Jakarta Sans',sans-serif;">
-                    Struk Booking
+                    {{ $isMenuOrder ? 'Struk Pesanan' : 'Struk Booking' }}
                 </h1>
             </div>
             <span class="px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] text-[11px] sm:text-xs font-extrabold uppercase shrink-0">
@@ -69,7 +76,7 @@
         <div class="p-5 sm:p-6 space-y-5">
             <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE] px-4 sm:px-5 py-4 text-center">
                 <p class="text-[11px] font-bold uppercase tracking-wider text-[#5b8e09]">
-                    Kode Booking
+                    {{ $isMenuOrder ? 'Kode Pesanan' : 'Kode Booking' }}
                 </p>
                 <p class="mt-1 font-mono text-base sm:text-lg font-extrabold text-[#1B3800] tracking-wider break-all">
                     {{ $transaksi->kode_transaksi }}
@@ -88,21 +95,34 @@
                     <span class="text-slate-500 shrink-0">Nama Pemesan</span>
                     <span class="font-bold text-[#1B3800] text-right">{{ $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama }}</span>
                 </div>
-                <div class="flex justify-between items-start gap-3">
-                    <span class="text-slate-500 shrink-0">Ruangan</span>
-                    <span class="font-bold text-[#1B3800] text-right">{{ $transaksi->ruangan?->nama_ruangan }}</span>
-                </div>
-                <div class="flex justify-between items-start gap-3">
-                    <span class="text-slate-500 shrink-0">Jadwal</span>
-                    <span class="font-bold text-[#1B3800] text-right">
-                        {{ $scheduleText }}
-                    </span>
-                </div>
-                @if ($seatCodes !== '')
+                @if ($isMenuOrder)
                     <div class="flex justify-between items-start gap-3">
-                        <span class="text-slate-500 shrink-0">Kursi Terkunci</span>
-                        <span class="font-bold text-[#1B3800] text-right">{{ $seatCodes }}</span>
+                        <span class="text-slate-500 shrink-0">Tipe Pesanan</span>
+                        <span class="font-bold text-[#1B3800] text-right">Pesanan Menu F&amp;B</span>
                     </div>
+                    <div class="flex justify-between items-start gap-3">
+                        <span class="text-slate-500 shrink-0">Lokasi Antar</span>
+                        <span class="font-bold text-[#1B3800] text-right">
+                            {{ $menuLokasiAntar }}{{ $menuKodeKursi !== '' ? ' · ' . $menuKodeKursi : '' }}
+                        </span>
+                    </div>
+                @else
+                    <div class="flex justify-between items-start gap-3">
+                        <span class="text-slate-500 shrink-0">Ruangan</span>
+                        <span class="font-bold text-[#1B3800] text-right">{{ $transaksi->ruangan?->nama_ruangan }}</span>
+                    </div>
+                    <div class="flex justify-between items-start gap-3">
+                        <span class="text-slate-500 shrink-0">Jadwal</span>
+                        <span class="font-bold text-[#1B3800] text-right">
+                            {{ $scheduleText }}
+                        </span>
+                    </div>
+                    @if ($seatCodes !== '')
+                        <div class="flex justify-between items-start gap-3">
+                            <span class="text-slate-500 shrink-0">Kursi Terkunci</span>
+                            <span class="font-bold text-[#1B3800] text-right">{{ $seatCodes }}</span>
+                        </div>
+                    @endif
                 @endif
                 @if ($paymentText)
                     <div class="flex justify-between items-start gap-3">
@@ -157,6 +177,13 @@
 
             <div class="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 print:hidden">
                 <button
+                    onclick="window.print()"
+                    type="button"
+                    class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-bold text-xs cursor-pointer transition-colors"
+                >
+                    Cetak Struk
+                </button>
+                <button
                     id="btn-download-receipt-image"
                     type="button"
                     class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-xs cursor-pointer transition-colors"
@@ -165,7 +192,7 @@
                 </button>
                 <a
                     href="{{ route('customer.orders') }}"
-                    class="min-h-[44px] px-5 py-2.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-[#1B3800] font-bold text-xs inline-flex items-center justify-center"
+                    class="min-h-[44px] px-5 py-2.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] text-[#1B3800] font-bold text-xs inline-flex items-center justify-center"
                 >
                     Kembali
                 </a>
@@ -212,10 +239,15 @@
                 const detailRows = [
                     ['Kode Transaksi', data.kode_transaksi, true],
                     ['Nama Pemesan', data.nama_pemesan, false],
-                    ['Ruangan', data.ruangan, false],
-                    ['Jadwal', data.jadwal, false],
                 ];
-                if (data.kursi) detailRows.push(['Kursi Terkunci', data.kursi, false]);
+                if (data.is_menu_order) {
+                    detailRows.push(['Tipe Pesanan', 'Pesanan Menu F&B', false]);
+                    detailRows.push(['Lokasi Antar', data.lokasi_antar, false]);
+                } else {
+                    detailRows.push(['Ruangan', data.ruangan, false]);
+                    detailRows.push(['Jadwal', data.jadwal, false]);
+                    if (data.kursi) detailRows.push(['Kursi Terkunci', data.kursi, false]);
+                }
                 if (data.metode_bayar) detailRows.push(['Metode Bayar', data.metode_bayar, false]);
 
                 const fnbItems = Array.isArray(data.items) ? data.items : [];
@@ -480,5 +512,14 @@
             });
         })();
     </script>
+    @if ($autoPrint)
+        <script>
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    window.print();
+                }, 350);
+            }, { once: true });
+        </script>
+    @endif
 </body>
 </html>

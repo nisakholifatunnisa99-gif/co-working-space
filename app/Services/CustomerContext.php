@@ -118,6 +118,23 @@ class CustomerContext
             return (int) $transaksi->poin_didapatkan;
         }
 
+        // Transaksi online wajib sudah berstatus berhasil dibayar melalui Midtrans
+        if ($transaksi->sumber_transaksi === 'online') {
+            if (! in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+                return 0;
+            }
+
+            $hasPaidMidtrans = $transaksi->pembayaran()
+                ->where('penyedia_pembayaran', 'midtrans')
+                ->where('status_pembayaran', 'lunas')
+                ->whereHas('logWebhook', fn ($q) => $q->where('tanda_tangan_valid', true))
+                ->exists();
+
+            if (! $hasPaidMidtrans) {
+                return 0;
+            }
+        }
+
         $earned = $this->calculateEarnedPoints((int) $transaksi->total_bayar, $aturan);
 
         if ($earned <= 0) {

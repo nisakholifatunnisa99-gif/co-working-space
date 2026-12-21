@@ -263,12 +263,12 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', $transaksi),
+                'receipt_url' => route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', $transaksi)
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
             ->with('success', "Transaksi menu {$transaksi->kode_transaksi} berhasil dicatat dan lunas!");
     }
 
@@ -599,12 +599,12 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', $transaksi),
+                'receipt_url' => route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', $transaksi)
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 

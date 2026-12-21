@@ -468,4 +468,13 @@
             return canvas.toDataURL('image/png');
         };
     </script>
+    @if (request()->boolean('auto_print'))
+        <script>
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    window.print();
+                }, 350);
+            }, { once: true });
+        </script>
+    @endif
 @endsection
