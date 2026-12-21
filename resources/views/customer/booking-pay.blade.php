@@ -232,7 +232,7 @@
                             </div>
                             <p class="font-body text-[11px] text-slate-600">
                                 1 Poin = Rp{{ number_format((int) $aturanPoin->nilai_rupiah_per_poin, 0, ',', '.') }}
-                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0 tanpa Midtrans' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
+                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
                             </p>
 
                             @error('poin_digunakan')
@@ -291,14 +291,14 @@
 
                     @if (!$isSimulatorMode && !empty($snap['token_snap']))
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit — tidak mendukung DANA).
+                            Klik tombol di bawah untuk membuka pop-up pembayaran aman (QRIS, GoPay, Virtual Account, atau Kartu Kredit — tidak mendukung DANA).
                         </p>
                         <button
                             id="midtrans-pay-btn"
                             type="button"
                             class="w-full py-3 px-6 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-sm shadow-xs transition-all cursor-pointer"
                         >
-                            Bayar Sekarang via Midtrans Snap
+                            Bayar Sekarang
                         </button>
                         <form action="{{ route('customer.bookings.sync-status', $transaksi) }}" method="POST">
                             @csrf
@@ -306,7 +306,7 @@
                                 type="submit"
                                 class="w-full py-2.5 px-5 rounded-full border border-[#1B3800]/25 bg-[#F4F6EE] hover:bg-[#E2F4C7] text-[#1B3800] font-sans font-bold text-xs transition-all cursor-pointer"
                             >
-                                Sudah Bayar? Cek Status Midtrans
+                                Sudah Bayar? Cek Status Pembayaran
                             </button>
                         </form>
                     @elseif (!$isSimulatorMode && !empty($snap['error']))

@@ -151,7 +151,10 @@ class KasirController extends Controller
                 : [],
         ])->values()->all();
 
-        $cafeTables = collect(range(1, 10))->map(fn (int $n): string => 'M'.$n)->all();
+        $cafeTables = array_merge(
+            collect(range(1, 7))->map(fn (int $n): string => 'IN-'.str_pad((string) $n, 2, '0', STR_PAD_LEFT))->all(),
+            collect(range(1, 3))->map(fn (int $n): string => 'OUT-'.str_pad((string) $n, 2, '0', STR_PAD_LEFT))->all(),
+        );
         $aturanPoin = $this->customerContext->activeAturanPoin();
 
         return view('kasir.menu-checkout', [

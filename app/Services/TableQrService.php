@@ -61,10 +61,14 @@ class TableQrService
             $padded = str_pad((string) $number, 2, '0', STR_PAD_LEFT);
             $code = 'MEJA-'.$padded;
             $isIndoor = $number <= self::CAFE_INDOOR_LIMIT;
+            $zoneNumber = $isIndoor ? $number : ($number - self::CAFE_INDOOR_LIMIT);
+            $zoneCode = ($isIndoor ? 'IN-' : 'OUT-').str_pad((string) $zoneNumber, 2, '0', STR_PAD_LEFT);
 
             $tables[] = [
                 'code' => $code,
                 'label' => 'Meja '.$padded,
+                'menu_code' => $zoneCode,
+                'menu_label' => 'Meja '.$zoneCode,
                 'area' => $isIndoor ? 'Area Cafe Indoor' : 'Area Cafe Outdoor',
                 'zone' => $isIndoor ? 'Indoor' : 'Outdoor',
                 'service_type' => 'cafe',
@@ -375,6 +379,27 @@ class TableQrService
         $clean = strtoupper(trim($candidate));
         if ($clean === '') {
             return null;
+        }
+
+        // Alias meja cafe indoor: IN-01..IN-08, IN1..IN8
+        if (preg_match('/^IN[\s_-]?0*(\d{1,2})$/', $clean, $matches) === 1) {
+            $number = (int) $matches[1];
+            if ($number < 1 || $number > self::CAFE_INDOOR_LIMIT) {
+                return null;
+            }
+
+            return 'MEJA-'.str_pad((string) $number, 2, '0', STR_PAD_LEFT);
+        }
+
+        // Alias meja cafe outdoor: OUT-01..OUT-04, OUT1..OUT4
+        $outdoorCount = self::CAFE_TABLE_COUNT - self::CAFE_INDOOR_LIMIT;
+        if (preg_match('/^OUT[\s_-]?0*(\d{1,2})$/', $clean, $matches) === 1) {
+            $number = (int) $matches[1];
+            if ($number < 1 || $number > $outdoorCount) {
+                return null;
+            }
+
+            return 'MEJA-'.str_pad((string) (self::CAFE_INDOOR_LIMIT + $number), 2, '0', STR_PAD_LEFT);
         }
 
         // Alias meja cafe: MEJA-01, MEJA-1, MEJA 01, MEJA01, M1, M01..M12

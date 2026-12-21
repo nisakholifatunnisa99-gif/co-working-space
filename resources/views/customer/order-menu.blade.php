@@ -113,7 +113,7 @@
                     this.seat = this.lockedTable.seat_code || this.lockedTable.code || '';
                 } else {
                     this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
-                    this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
+                    this.seat = (this.activeSeats || [])[0]?.code || '';
                 }
             },
             get isTableLocked() { return Boolean(this.lockedTable && this.lockedTable.locked); },
@@ -123,7 +123,9 @@
             },
             get activeSeats() {
                 if (this.serviceType === 'cafe') {
-                    return this.serviceData.cafe?.tables || [];
+                    const tables = this.serviceData.cafe?.tables || [];
+                    const filtered = tables.filter((t) => !t.area || t.area === this.cafeLocation);
+                    return filtered.length > 0 ? filtered : tables;
                 }
                 const room = this.selectedCoworkRoom;
                 return room && room.jenis_ruangan === 'shared' ? (room.seats || []) : [];
@@ -224,6 +226,10 @@
                 this.serviceType = type;
                 this.syncDefaultSeat();
             },
+            onCafeLocationChange() {
+                if (this.isTableLocked) return;
+                this.syncDefaultSeat();
+            },
             onCoworkRoomChange() {
                 if (this.isTableLocked) return;
                 this.syncDefaultSeat();
@@ -231,7 +237,7 @@
             syncDefaultSeat() {
                 if (this.isTableLocked) return;
                 if (this.serviceType === 'cafe') {
-                    const tables = this.serviceData.cafe?.tables || [];
+                    const tables = this.activeSeats;
                     if (!tables.some((t) => t.code === this.seat)) {
                         this.seat = tables[0]?.code || '';
                     }
@@ -525,6 +531,7 @@
                     <select
                         id="cafe-location-select"
                         x-model="cafeLocation"
+                        @change="onCafeLocationChange()"
                         class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
                         <template x-for="loc in (serviceData.cafe?.locations || [])" :key="loc">
@@ -809,16 +816,16 @@
                     </div>
                 </div>
 
-                {{-- Info Pembayaran via Midtrans Snap — disembunyikan bila Total Rp0 / Gratis --}}
+                {{-- Info Pembayaran Online — disembunyikan bila Total Rp0 / Gratis --}}
                 <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200">
                     <div class="rounded-xl border border-[#C3E69A] bg-[#F7FAF1] p-3 flex items-start gap-2.5">
                         <span class="w-7 h-7 rounded-lg bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 mt-0.5">
                             <iconify-icon icon="lucide:shield-check" width="15" height="15"></iconify-icon>
                         </span>
                         <div class="min-w-0">
-                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Pembayaran via Midtrans</span>
+                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Pembayaran Online</span>
                             <p class="mt-0.5 font-body text-[11px] text-slate-600 leading-snug">
-                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank — tidak mendukung DANA) dipilih langsung di pop-up Midtrans setelah konfirmasi.
+                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank — tidak mendukung DANA) dipilih langsung di pop-up pembayaran setelah konfirmasi.
                             </p>
                         </div>
                     </div>
@@ -848,7 +855,7 @@
 
                     <div x-cloak x-show="isFreeOrder" class="mt-3 p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2">
                         <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                        <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran Midtrans.</span>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran tambahan.</span>
                     </div>
 
                     {{-- Tombol Bayar & Pesan Sekarang --}}
@@ -930,15 +937,15 @@
                     </div>
                 </div>
 
-                {{-- Info Midtrans Snap di Modal (disembunyikan bila Gratis Rp0) --}}
+                {{-- Info Pop-up Pembayaran di Modal (disembunyikan bila Gratis Rp0) --}}
                 <div x-show="!isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-start gap-2.5">
                     <iconify-icon icon="lucide:shield-check" width="16" height="16" class="text-[#5b8e09] shrink-0 mt-0.5"></iconify-icon>
-                    <span>Setelah konfirmasi, pop-up <strong>Midtrans Snap</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank — tidak mendukung DANA).</span>
+                    <span>Setelah konfirmasi, pop-up <strong>pembayaran</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank — tidak mendukung DANA).</span>
                 </div>
 
                 <div x-cloak x-show="isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
                     <iconify-icon icon="lucide:sparkles" width="16" height="16" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                    <span>Total pesanan <strong>Rp0 (Gratis)</strong> menggunakan potongan poin. Tidak perlu pembayaran via Midtrans.</span>
+                    <span>Total pesanan <strong>Rp0 (Gratis)</strong> menggunakan potongan poin. Tidak perlu pembayaran tambahan.</span>
                 </div>
 
                 <div x-cloak x-show="errorMsg" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-body text-xs" x-text="errorMsg"></div>
@@ -946,7 +953,7 @@
                 <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
                     <div>
                         <span class="block font-body text-xs font-semibold text-slate-600">Total Pembayaran</span>
-                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Tanpa Midtrans' : 'Pilih metode di pop-up Midtrans Snap'"></span>
+                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Gratis' : 'Pilih metode di pop-up pembayaran'"></span>
                     </div>
                     <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                 </div>
@@ -957,7 +964,7 @@
                     type="button"
                     class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
                 >
-                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran Midtrans')">Lanjut ke Pembayaran Midtrans</span>
+                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran')">Lanjut ke Pembayaran</span>
                 </button>
             </div>
         </div>

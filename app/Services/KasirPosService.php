@@ -364,7 +364,12 @@ class KasirPosService
             $lokasiAntar = match ($serviceType) {
                 'cowork' => $ruangan->nama_ruangan.($kodeKursi !== '' ? " · Kursi {$kodeKursi}" : ''),
                 'takeaway' => 'Takeaway Kasir',
-                default => $nomorMeja !== '' ? "Area Cafe · Meja {$nomorMeja}" : 'Area Cafe · Walk-in Kasir',
+                default => match (true) {
+                    $nomorMeja !== '' && str_starts_with(strtoupper($nomorMeja), 'IN-') => "Area Cafe Indoor · Meja {$nomorMeja}",
+                    $nomorMeja !== '' && str_starts_with(strtoupper($nomorMeja), 'OUT-') => "Area Cafe Outdoor · Meja {$nomorMeja}",
+                    $nomorMeja !== '' => "Area Cafe · Meja {$nomorMeja}",
+                    default => 'Area Cafe · Walk-in Kasir',
+                },
             };
 
             $kodeTransaksi = $this->generateUniqueKodeTransaksi('KSR');

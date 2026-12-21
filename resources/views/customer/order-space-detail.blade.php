@@ -685,7 +685,7 @@
                         class="p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2"
                     >
                         <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                        <span>Pesanan <strong>GRATIS (Rp0)</strong> dari potongan poin — langsung terkonfirmasi tanpa pembayaran Midtrans.</span>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> dari potongan poin — langsung terkonfirmasi tanpa pembayaran tambahan.</span>
                     </div>
 
                     {{-- Persetujuan S&K --}}
@@ -719,7 +719,7 @@
                         <iconify-icon x-show="!submitting" icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                     </button>
 
-                    <p class="text-center font-body text-[11px] text-slate-500" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Total Rp0 — langsung lunas & terkonfirmasi tanpa Midtrans' : 'Slot & poin ditahan selama 15 menit hingga pembayaran selesai'">
+                    <p class="text-center font-body text-[11px] text-slate-500" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Total Rp0 — langsung lunas & terkonfirmasi' : 'Slot & poin ditahan selama 15 menit hingga pembayaran selesai'">
                         Slot &amp; poin ditahan selama 15 menit hingga pembayaran selesai
                     </p>
                 </div>

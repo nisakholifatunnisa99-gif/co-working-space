@@ -49,9 +49,10 @@ class GuestOrderController extends Controller
 
         $cafeTables = collect($this->tableQrService->cafeCatalog())
             ->map(fn (array $table): array => [
-                'code' => $table['code'],
-                'label' => $table['label'],
+                'code' => $table['menu_code'],
+                'label' => $table['menu_label'],
                 'area' => $table['area'],
+                'zone' => $table['zone'],
                 'booked' => false,
             ])
             ->values()

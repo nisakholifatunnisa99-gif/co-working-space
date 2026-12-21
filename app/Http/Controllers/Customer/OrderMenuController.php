@@ -48,12 +48,13 @@ class OrderMenuController extends Controller
             ->orderBy('id_ruangan')
             ->get();
 
-        // Area Cafe: nomor meja kafe (MEJA-01 s.d. MEJA-12) sinkron dengan katalog QR Meja
+        // Area Cafe: nomor meja indoor (IN-01..IN-08) & outdoor (OUT-01..OUT-04) sinkron dengan katalog QR Meja
         $cafeTables = collect($this->tableQrService->cafeCatalog())
             ->map(fn (array $table): array => [
-                'code' => $table['code'],
-                'label' => $table['label'],
+                'code' => $table['menu_code'],
+                'label' => $table['menu_label'],
                 'area' => $table['area'],
+                'zone' => $table['zone'],
                 'booked' => false,
             ])
             ->values()

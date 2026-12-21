@@ -51,7 +51,7 @@
 
             serviceType: 'cafe',
             cafeZone: 'indoor',
-            nomorMeja: 'M1',
+            nomorMeja: 'IN-01',
             roomId: '',
             seatCode: '',
             catatan: '',
@@ -103,7 +103,7 @@
                 if (zone) this.cafeZone = zone;
             },
             get currentTableZoneLabel() {
-                return ['M8', 'M9', 'M10'].includes(this.nomorMeja) ? 'Outdoor' : 'Indoor';
+                return String(this.nomorMeja).toUpperCase().startsWith('OUT-') ? 'Outdoor' : 'Indoor';
             },
             get subtotal() {
                 return this.items.reduce((sum, row) => sum + (Number(row.harga_satuan_saat_pesan) * Number(row.jumlah)), 0);
@@ -605,13 +605,13 @@
                                 </div>
                             </div>
 
-                            {{-- DENAH INDOOR (M1–M7) --}}
+                            {{-- DENAH INDOOR (IN-01 s.d. IN-07) --}}
                             <div x-show="cafeZone === 'indoor'" class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                                {{-- Kiri: Indoor Area Jendela (M1 - M4 Bulat) --}}
+                                {{-- Kiri: Indoor Area Jendela (IN-01 - IN-04 Bulat) --}}
                                 <div class="md:col-span-6 space-y-3">
                                     <p class="font-sans text-[11px] font-semibold text-slate-500">Indoor &middot; Area Jendela</p>
                                     <div class="grid grid-cols-2 gap-4 sm:gap-5 justify-items-center py-1">
-                                        @foreach (['M1', 'M2', 'M3', 'M4'] as $tbl)
+                                        @foreach (['IN-01', 'IN-02', 'IN-03', 'IN-04'] as $tbl)
                                             <button
                                                 type="button"
                                                 @click="selectCafeTable(@js($tbl), 'indoor')"
@@ -636,7 +636,7 @@
                                                         :class="nomorMeja === @js($tbl)
                                                             ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
                                                             : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
-                                                        class="w-14 h-14 rounded-full border-2 font-sans text-xs font-extrabold inline-flex items-center justify-center transition-all"
+                                                        class="w-14 h-14 rounded-full border-2 font-sans text-[11px] font-extrabold inline-flex items-center justify-center transition-all"
                                                     >
                                                         {{ $tbl }}
                                                     </span>
@@ -658,12 +658,12 @@
                                     </div>
                                 </div>
 
-                                {{-- Kanan: Indoor Area Tengah AC (M5, M6, M7 Persegi Panjang) --}}
+                                {{-- Kanan: Indoor Area Tengah AC (IN-05, IN-06, IN-07 Persegi Panjang) --}}
                                 <div class="md:col-span-6 space-y-3">
                                     <p class="font-sans text-[11px] font-semibold text-slate-500">Indoor &middot; Area Tengah AC</p>
                                     <div class="space-y-4 py-1">
                                         <div class="grid grid-cols-2 gap-4 justify-items-center">
-                                            @foreach (['M5', 'M6'] as $tbl)
+                                            @foreach (['IN-05', 'IN-06'] as $tbl)
                                                 <button
                                                     type="button"
                                                     @click="selectCafeTable(@js($tbl), 'indoor')"
@@ -693,27 +693,27 @@
                                         <div class="flex justify-center">
                                             <button
                                                 type="button"
-                                                @click="selectCafeTable('M7', 'indoor')"
+                                                @click="selectCafeTable('IN-07', 'indoor')"
                                                 class="group inline-flex flex-col items-center cursor-pointer focus:outline-none"
-                                                aria-label="Pilih Meja M7"
+                                                aria-label="Pilih Meja IN-07"
                                             >
                                                 <div class="flex items-center gap-2 mb-1.5">
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
                                                 </div>
                                                 <span
-                                                    :class="nomorMeja === 'M7'
+                                                    :class="nomorMeja === 'IN-07'
                                                         ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
                                                         : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
                                                     class="w-28 h-12 rounded-2xl border-2 font-sans text-xs font-extrabold inline-flex items-center justify-center transition-all"
                                                 >
-                                                    M7
+                                                    IN-07
                                                 </span>
                                                 <div class="flex items-center gap-2 mt-1.5">
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'M7' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
+                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
                                                 </div>
                                             </button>
                                         </div>
@@ -721,11 +721,11 @@
                                 </div>
                             </div>
 
-                            {{-- DENAH OUTDOOR (M8–M10) --}}
+                            {{-- DENAH OUTDOOR (OUT-01 s.d. OUT-03) --}}
                             <div x-cloak x-show="cafeZone === 'outdoor'" class="space-y-3">
                                 <p class="font-sans text-[11px] font-semibold text-slate-500">Outdoor &middot; Teras Taman (Depan Jendela Kasir)</p>
                                 <div class="grid grid-cols-3 gap-4 justify-items-center py-2">
-                                    @foreach (['M8', 'M9', 'M10'] as $tbl)
+                                    @foreach (['OUT-01', 'OUT-02', 'OUT-03'] as $tbl)
                                         <button
                                             type="button"
                                             @click="selectCafeTable(@js($tbl), 'outdoor')"
