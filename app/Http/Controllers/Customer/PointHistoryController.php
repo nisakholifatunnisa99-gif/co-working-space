@@ -89,27 +89,26 @@ class PointHistoryController extends Controller
             ];
         })->values();
 
-        // Filter periode, bulan, tipe & pencarian mutasi poin langsung ke database
-        $nowWib = Carbon::now($tz)->locale('id');
-        $allowedPeriods = ['all', 'hari', 'minggu', 'bulan', 'tahun'];
-        $selectedPeriod = (string) $request->query('period', 'all');
-        if (! in_array($selectedPeriod, $allowedPeriods, true)) {
-            $selectedPeriod = 'all';
+        // Filter rentang tanggal, tipe & pencarian mutasi poin langsung ke database
+        $parseDate = static function (mixed $raw) use ($tz): ?Carbon {
+            if (! is_string($raw) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($raw))) {
+                return null;
+            }
+            try {
+                return Carbon::createFromFormat('Y-m-d', trim($raw), $tz)->locale('id');
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        $startCarbon = $parseDate($request->query('date_start'));
+        $endCarbon = $parseDate($request->query('date_end'));
+        if ($startCarbon !== null && $endCarbon !== null && $startCarbon->gt($endCarbon)) {
+            [$startCarbon, $endCarbon] = [$endCarbon, $startCarbon];
         }
 
-        $selectedMonth = (string) $request->query('month', '');
-        if ($selectedMonth !== '' && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $selectedMonth)) {
-            $selectedMonth = '';
-        }
-
-        $monthOptions = [];
-        for ($i = 0; $i < 12; $i++) {
-            $m = $nowWib->copy()->startOfMonth()->subMonths($i)->locale('id');
-            $monthOptions[] = [
-                'value' => $m->format('Y-m'),
-                'label' => ucfirst($m->translatedFormat('F Y')),
-            ];
-        }
+        $dateStart = $startCarbon?->format('Y-m-d') ?? '';
+        $dateEnd = $endCarbon?->format('Y-m-d') ?? '';
 
         $allowedTypes = ['all', 'dapat', 'tukar', 'kembalikan_refund', 'tarik_refund', 'penyesuaian'];
         $selectedType = (string) $request->query('type', 'all');
@@ -124,39 +123,19 @@ class PointHistoryController extends Controller
             ->orderByDesc('waktu_kejadian')
             ->orderByDesc('id_mutasi');
 
-        $periodDisplayLabel = '1 Tahun Terakhir';
-        if ($selectedMonth !== '') {
-            $monthCarbon = Carbon::createFromFormat('Y-m', $selectedMonth, $tz)->locale('id');
+        $periodDisplayLabel = 'Semua Periode';
+        if ($startCarbon !== null && $endCarbon !== null) {
             $mutasiQuery->whereBetween('waktu_kejadian', [
-                $monthCarbon->copy()->startOfMonth(),
-                $monthCarbon->copy()->endOfMonth(),
+                $startCarbon->copy()->startOfDay(),
+                $endCarbon->copy()->endOfDay(),
             ]);
-            $periodDisplayLabel = ucfirst($monthCarbon->translatedFormat('F Y'));
-            $selectedPeriod = 'bulan';
-        } elseif ($selectedPeriod === 'hari') {
-            $mutasiQuery->whereBetween('waktu_kejadian', [
-                $nowWib->copy()->startOfDay(),
-                $nowWib->copy()->endOfDay(),
-            ]);
-            $periodDisplayLabel = 'Hari Ini (' . $nowWib->translatedFormat('d M Y') . ')';
-        } elseif ($selectedPeriod === 'minggu') {
-            $mutasiQuery->whereBetween('waktu_kejadian', [
-                $nowWib->copy()->startOfWeek(),
-                $nowWib->copy()->endOfWeek(),
-            ]);
-            $periodDisplayLabel = 'Minggu Ini';
-        } elseif ($selectedPeriod === 'bulan') {
-            $mutasiQuery->whereBetween('waktu_kejadian', [
-                $nowWib->copy()->startOfMonth(),
-                $nowWib->copy()->endOfMonth(),
-            ]);
-            $periodDisplayLabel = ucfirst($nowWib->translatedFormat('F Y'));
-        } elseif ($selectedPeriod === 'tahun') {
-            $mutasiQuery->whereBetween('waktu_kejadian', [
-                $nowWib->copy()->startOfYear(),
-                $nowWib->copy()->endOfYear(),
-            ]);
-            $periodDisplayLabel = 'Tahun ' . $nowWib->format('Y');
+            $periodDisplayLabel = $startCarbon->translatedFormat('d M Y').' – '.$endCarbon->translatedFormat('d M Y');
+        } elseif ($startCarbon !== null) {
+            $mutasiQuery->where('waktu_kejadian', '>=', $startCarbon->copy()->startOfDay());
+            $periodDisplayLabel = 'Mulai '.$startCarbon->translatedFormat('d M Y');
+        } elseif ($endCarbon !== null) {
+            $mutasiQuery->where('waktu_kejadian', '<=', $endCarbon->copy()->endOfDay());
+            $periodDisplayLabel = 'Hingga '.$endCarbon->translatedFormat('d M Y');
         }
 
         if ($selectedType !== 'all') {
@@ -235,13 +214,12 @@ class PointHistoryController extends Controller
             'pointRule' => $pointRule,
             'activeHolds' => $activeHolds,
             'pointLogs' => $pointLogs,
-            'monthOptions' => $monthOptions,
             'periodDisplayLabel' => $periodDisplayLabel,
             'filters' => [
                 'type' => $selectedType,
                 'search' => $search,
-                'period' => $selectedPeriod,
-                'month' => $selectedMonth,
+                'date_start' => $dateStart,
+                'date_end' => $dateEnd,
             ],
         ]);
     }

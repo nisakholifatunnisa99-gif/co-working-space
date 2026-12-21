@@ -216,6 +216,7 @@ class MenuController extends Controller
                     'harga' => $menu->harga,
                     'harga_promo' => $menu->harga_promo,
                     'deskripsi' => $menu->deskripsi,
+                    'status_tersedia' => array_key_exists('status_tersedia', $validated) ? (bool) $validated['status_tersedia'] : true,
                 ],
                 'versi_data' => 1,
                 'status_persetujuan' => 'menunggu',
@@ -473,6 +474,7 @@ class MenuController extends Controller
                     'harga' => $paket->harga,
                     'harga_promo' => $paket->harga_promo,
                     'deskripsi' => $paket->deskripsi,
+                    'status_tersedia' => array_key_exists('status_tersedia', $validated) ? (bool) $validated['status_tersedia'] : true,
                     'items' => $normalizedItems,
                 ],
                 'versi_data' => 1,
@@ -765,8 +767,9 @@ class MenuController extends Controller
             ->get(['id_kategori', 'nama_kategori', 'slug']);
 
         $allMenus = Menu::query()
+            ->with('kategori:id_kategori,nama_kategori')
             ->orderBy('nama_menu')
-            ->get(['id_menu', 'nama_menu', 'harga', 'harga_promo']);
+            ->get(['id_menu', 'id_kategori', 'nama_menu', 'harga', 'harga_promo']);
 
         $defaultPaketCategoryId = $categories->firstWhere('slug', 'paket')?->id_kategori
             ?? $categories->first()?->id_kategori;
@@ -781,6 +784,7 @@ class MenuController extends Controller
                     return [
                         'id_menu' => $idMenu,
                         'name' => $m?->nama_menu ?? 'Menu #'.$idMenu,
+                        'category' => $m?->kategori?->nama_kategori ?? 'Menu',
                         'qty' => max(1, (int) ($row['jumlah'] ?? 1)),
                     ];
                 })
@@ -793,6 +797,7 @@ class MenuController extends Controller
                 ->map(fn ($d): array => [
                     'id_menu' => (int) $d->id_menu,
                     'name' => $d->menu->nama_menu,
+                    'category' => $d->menu->kategori?->nama_kategori ?? 'Menu',
                     'qty' => max(1, (int) $d->jumlah),
                 ])
                 ->values()

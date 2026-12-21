@@ -276,81 +276,73 @@
                         >
                     </div>
 
-                    {{-- 2. PILIH JAM (MULAI S/D SELESAI) & DURASI (OTOMATIS) --}}
+                    {{-- 2. PILIH JAM (CHECKLIST TUNGGAL) & DURASI (OTOMATIS) --}}
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
                         <div class="sm:col-span-7">
                             <span class="block text-[11px] font-bold tracking-wider uppercase text-[#1B3800] mb-1.5">
                                 PILIH JAM (WIB)
                             </span>
 
-                            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                                {{-- Custom Dropdown Jam Mulai (Slot Reserved Abu-abu Jelas) --}}
-                                <div class="relative" @click.outside="timeOpen = false">
-                                    <button
-                                        id="booking-start-hour"
-                                        type="button"
-                                        @click="timeOpen = !timeOpen"
-                                        :aria-expanded="timeOpen"
-                                        class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white hover:border-[#94DD22] flex items-center justify-between gap-1.5 font-body text-xs sm:text-sm font-medium text-[#1B3800] transition-colors cursor-pointer"
-                                    >
-                                        <span class="truncate" :class="!startHour && 'text-slate-400 font-normal'" x-text="startHour ? `${String(startHour).padStart(2, '0')}:00 WIB` : 'Jam mulai'"></span>
-                                        <iconify-icon icon="lucide:chevron-down" width="15" height="15" :class="timeOpen && 'rotate-180'" class="shrink-0 text-slate-500 transition-transform duration-200"></iconify-icon>
-                                    </button>
-
-                                    <div
-                                        x-cloak
-                                        x-show="timeOpen"
-                                        x-transition
-                                        class="absolute left-0 right-0 top-[46px] z-30 rounded-xl border border-[#1B3800]/50 bg-white shadow-xl overflow-hidden max-h-60 overflow-y-auto"
-                                    >
-                                        <template x-for="slot in displayTimeSlots" :key="slot.value">
-                                            <div>
-                                                <template x-if="slot.reserved">
-                                                    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-200/90 border-b border-slate-300/70 text-xs text-slate-500 cursor-not-allowed select-none">
-                                                        <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
-                                                        <span class="px-2 py-0.5 rounded-full bg-slate-300/80 font-sans text-[10px] font-bold text-slate-600" x-text="slotReasonLabel(slot.reason)"></span>
-                                                    </div>
-                                                </template>
-                                                <template x-if="!slot.reserved">
-                                                    <button
-                                                        type="button"
-                                                        @click="selectStartHour(slot.value)"
-                                                        :class="String(startHour) === String(slot.value) ? 'bg-[#D7F59E]/60 font-bold' : 'bg-white hover:bg-[#F4F6EE]'"
-                                                        class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 last:border-b-0 text-xs text-[#1B3800] cursor-pointer transition-colors text-left"
-                                                    >
-                                                        <span class="font-semibold" x-text="`${slot.hour} WIB`"></span>
-                                                        <iconify-icon x-show="String(startHour) === String(slot.value)" icon="lucide:check" width="14" height="14" class="text-[#1B3800] shrink-0"></iconify-icon>
-                                                    </button>
-                                                </template>
-                                            </div>
-                                        </template>
-                                    </div>
-                                </div>
-
-                                <span class="font-body text-xs font-semibold text-slate-400">s/d</span>
-
-                                <select
-                                    id="booking-end-hour"
-                                    x-model="endHour"
-                                    @change="onEndHourChange()"
-                                    :disabled="!startHour || availableEndHours.length === 0"
-                                    aria-label="Jam Selesai"
-                                    class="w-full px-3.5 py-2.5 rounded-full border border-slate-300 bg-white font-body text-xs sm:text-sm font-medium text-[#1B3800] focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer"
+                            {{-- Single Dropdown Checklist Jam (Tanpa Field s/d) --}}
+                            <div class="relative" @click.outside="timeOpen = false">
+                                <button
+                                    id="booking-time-select"
+                                    type="button"
+                                    @click="timeOpen = !timeOpen"
+                                    :aria-expanded="timeOpen"
+                                    :class="timeOpen ? 'rounded-t-2xl border-[#1B3800]' : 'rounded-2xl border-slate-300 hover:border-[#94DD22]'"
+                                    class="w-full px-3.5 py-2.5 border bg-white flex items-center justify-between gap-2 font-body text-xs sm:text-sm font-semibold text-[#1B3800] transition-colors cursor-pointer"
                                 >
-                                    <option value="">Jam selesai</option>
-                                    <template x-for="h in availableEndHours" :key="h">
-                                        <option
-                                            :value="String(h)"
-                                            x-text="`${String(h).padStart(2, '0')}:00 WIB`"
-                                        ></option>
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <iconify-icon icon="lucide:clock" width="17" height="17" class="shrink-0 text-[#1B3800]"></iconify-icon>
+                                        <span class="truncate" :class="!selectedHours.length && 'text-slate-400 font-normal'" x-text="selectedHours.length ? `${timeRangeText} WIB` : 'Pilih jam'"></span>
+                                    </span>
+                                    <iconify-icon icon="lucide:chevron-down" width="16" height="16" :class="timeOpen && 'rotate-180'" class="shrink-0 text-[#1B3800] transition-transform duration-200"></iconify-icon>
+                                </button>
+
+                                <div
+                                    x-cloak
+                                    x-show="timeOpen"
+                                    x-transition
+                                    class="absolute left-0 right-0 top-full z-30 rounded-b-2xl border border-t-0 border-[#1B3800] bg-white shadow-xl overflow-hidden max-h-64 overflow-y-auto divide-y divide-[#1B3800]/20"
+                                >
+                                    <template x-for="slot in displayTimeSlots" :key="slot.value">
+                                        <div>
+                                            <template x-if="slot.reserved">
+                                                <div class="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#B5B8B4]/80 text-xs sm:text-sm text-slate-800 cursor-not-allowed select-none">
+                                                    <span class="font-medium tabular-nums" x-text="slotShortLabel(slot.value)"></span>
+                                                    <span class="inline-flex items-center gap-2">
+                                                        <span class="font-body text-xs text-slate-700" x-text="slotReasonLabel(slot.reason).toLowerCase()"></span>
+                                                        <span class="w-4 h-4 rounded-[3px] border border-slate-700/70 bg-transparent inline-flex items-center justify-center">
+                                                            <iconify-icon icon="lucide:check" width="12" height="12" class="text-slate-800"></iconify-icon>
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </template>
+                                            <template x-if="!slot.reserved">
+                                                <button
+                                                    type="button"
+                                                    @click="toggleHour(Number(slot.value))"
+                                                    :class="selectedHours.includes(Number(slot.value)) ? 'bg-[#D7F59E]/45 font-bold' : 'bg-white hover:bg-[#F4F6EE]'"
+                                                    class="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-xs sm:text-sm text-[#1B3800] cursor-pointer transition-colors text-left"
+                                                >
+                                                    <span class="font-medium tabular-nums" x-text="slotRangeLabel(slot.value)"></span>
+                                                    <span
+                                                        :class="selectedHours.includes(Number(slot.value)) ? 'bg-[#1B3800] border-[#1B3800] text-white' : 'bg-white border-[#1B3800]/70'"
+                                                        class="w-4 h-4 rounded-[3px] border inline-flex items-center justify-center shrink-0 transition-colors"
+                                                    >
+                                                        <iconify-icon x-show="selectedHours.includes(Number(slot.value))" icon="lucide:check" width="12" height="12"></iconify-icon>
+                                                    </span>
+                                                </button>
+                                            </template>
+                                        </div>
                                     </template>
-                                </select>
+                                </div>
                             </div>
 
                             <span class="block mt-1 text-[10px] text-slate-500">
-                                *Pilih jam mulai s/d jam selesai (maksimal 8 jam)
+                                *Centang jam secara berurutan (maksimal 8 jam per transaksi)
                             </span>
-                            <p x-cloak x-show="timeWarning" class="mt-1 text-[11px] font-medium text-red-600" x-text="timeWarning"></p>
                         </div>
 
                         <div class="sm:col-span-5">
@@ -359,7 +351,7 @@
                             </span>
                             <div
                                 id="booking-duration"
-                                class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-[#F4F6EE]/80 font-body text-xs sm:text-sm font-bold text-[#1B3800] flex items-center justify-between gap-2 select-none"
+                                class="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-[#F4F6EE]/80 font-body text-xs sm:text-sm font-bold text-[#1B3800] flex items-center justify-between gap-2 select-none"
                             >
                                 <span :class="duration === 0 && 'text-slate-400 font-normal'" x-text="duration > 0 ? `${duration} Jam` : '-'"></span>
                                 <span
@@ -892,6 +884,16 @@
                 return 'Reserved';
             },
 
+            slotShortLabel(val) {
+                return String(val).padStart(2, '0') + '.00';
+            },
+
+            slotRangeLabel(val) {
+                const start = String(val).padStart(2, '0') + '.00';
+                const end = String(Number(val) + 1).padStart(2, '0') + ':00';
+                return `${start} - ${end}`;
+            },
+
             selectStartHour(val) {
                 this.startHour = String(val);
                 this.timeOpen = false;
@@ -969,8 +971,9 @@
 
             get timeRangeText() {
                 if (!this.selectedHours.length) return '--:--';
-                const start = String(this.selectedHours[0]).padStart(2, '0') + ':00';
-                const end = String(this.selectedHours[0] + Number(this.duration || 1)).padStart(2, '0') + ':00';
+                const sorted = [...this.selectedHours].sort((a, b) => a - b);
+                const start = String(sorted[0]).padStart(2, '0') + '.00';
+                const end = String(sorted[sorted.length - 1] + 1).padStart(2, '0') + '.00';
                 return `${start} - ${end}`;
             },
 
@@ -1118,7 +1121,7 @@
                     // Pastikan jam terpilih masih tersedia pada tanggal baru
                     const availableHourValues = new Set(this.timeSlots.filter((s) => !s.reserved).map((s) => s.value));
                     const stillValid = this.selectedHours.length > 0 && this.selectedHours.every((h) => availableHourValues.has(h));
-                    if (!stillValid) {
+                    if (this.selectedHours.length > 0 && !stillValid) {
                         const firstOpen = this.timeSlots.find((s) => !s.reserved);
                         if (firstOpen) {
                             this.startHour = String(firstOpen.value);
@@ -1152,29 +1155,28 @@
                 }
             },
 
-            toggleHour(hour, checkbox) {
-                const next = checkbox.checked
-                    ? [...this.selectedHours, hour].sort((a, b) => a - b)
-                    : this.selectedHours.filter((h) => h !== hour);
+            toggleHour(hour) {
+                const isSelected = this.selectedHours.includes(hour);
+                const next = isSelected
+                    ? this.selectedHours.filter((h) => h !== hour)
+                    : [...this.selectedHours, hour].sort((a, b) => a - b);
 
                 if (next.length > 8) {
-                    checkbox.checked = false;
                     this.timeWarning = 'Maksimal durasi pemesanan adalah 8 jam per transaksi.';
                     return;
                 }
 
                 const ok = next.every((v, i) => i === 0 || v - next[i - 1] === 1);
                 if (!ok) {
-                    checkbox.checked = false;
-                    this.timeWarning = 'Harap pilih jam secara berurutan (misal 11.00 dan 12.00).';
+                    this.timeWarning = 'Harap pilih jam secara berurutan (misal 11.00 dan 12.00), atau lepas centang jam awal/akhir.';
                     return;
                 }
 
                 this.timeWarning = '';
                 this.selectedHours = next;
-                if (next.length >= 1) {
-                    this.duration = next.length;
-                }
+                this.duration = next.length;
+                this.startHour = next.length ? String(next[0]) : '';
+                this.endHour = next.length ? String(next[next.length - 1] + 1) : '';
                 this.refreshAvailability();
             },
 
@@ -1235,7 +1237,8 @@
                 this.submitError = '';
 
                 if (!this.selectedHours.length) {
-                    this.submitError = 'Silakan pilih jam mulai yang tersedia terlebih dahulu.';
+                    this.submitError = 'Silakan pilih minimal 1 jam yang tersedia terlebih dahulu.';
+                    this.timeOpen = true;
                     return;
                 }
 
