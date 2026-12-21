@@ -13,6 +13,7 @@ use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
+use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\KasirPosService;
@@ -35,6 +36,7 @@ class KasirController extends Controller
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
+        private readonly AutoCheckoutService $autoCheckout,
     ) {}
 
     public function menu(Request $request): View|RedirectResponse
@@ -149,7 +151,10 @@ class KasirController extends Controller
                 : [],
         ])->values()->all();
 
-        $cafeTables = collect(range(1, 10))->map(fn (int $n): string => 'M'.$n)->all();
+        $cafeTables = array_merge(
+            collect(range(1, 7))->map(fn (int $n): string => 'IN-'.str_pad((string) $n, 2, '0', STR_PAD_LEFT))->all(),
+            collect(range(1, 3))->map(fn (int $n): string => 'OUT-'.str_pad((string) $n, 2, '0', STR_PAD_LEFT))->all(),
+        );
         $aturanPoin = $this->customerContext->activeAturanPoin();
 
         return view('kasir.menu-checkout', [
@@ -253,6 +258,8 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
+        $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
@@ -263,12 +270,14 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
+                'receipt_url' => $autoPrintReceiptUrl,
+                'auto_print' => true,
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Transaksi menu {$transaksi->kode_transaksi} berhasil dicatat dan lunas!");
     }
 
@@ -588,6 +597,8 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
+        $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
@@ -599,19 +610,22 @@ class KasirController extends Controller
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'kembalian' => (int) ($snapshot['kembalian'] ?? 0),
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-                'receipt_url' => route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
+                'receipt_url' => $autoPrintReceiptUrl,
+                'auto_print' => true,
             ], 201);
         }
 
         return redirect()
-            ->route('kasir.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])
+            ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
-    public function receipt(Transaksi $transaksi): View
+    public function receipt(Request $request, Transaksi $transaksi): View
     {
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
+        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
 
         $transaksi->load([
             'pelanggan',
@@ -650,6 +664,7 @@ class KasirController extends Controller
             'cashReceived' => isset($snapshot['uang_diterima']) ? (int) $snapshot['uang_diterima'] : null,
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
+            'autoPrint' => $autoPrint,
         ]);
     }
 
@@ -681,6 +696,8 @@ class KasirController extends Controller
 
     public function transactions(): View
     {
+        $this->autoCheckout->syncIfDue();
+
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
 
@@ -699,9 +716,14 @@ class KasirController extends Controller
             ->get();
 
         $totalShiftTransactions = (int) Transaksi::query()->count();
-        $fnbRevenue = (int) Transaksi::query()
+        $revenueAgg = Transaksi::query()
             ->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'menunggu_pembayaran'])
-            ->sum('subtotal_menu');
+            ->selectRaw('COALESCE(SUM(subtotal_menu), 0) as fnb_revenue, COALESCE(SUM(subtotal_ruangan), 0) as room_revenue')
+            ->first();
+
+        $fnbRevenue = (int) ($revenueAgg?->fnb_revenue ?? 0);
+        $roomRevenue = (int) ($revenueAgg?->room_revenue ?? 0);
+        $combinedRevenue = $fnbRevenue + $roomRevenue;
 
         $paidPayments = Pembayaran::query()
             ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
@@ -736,6 +758,8 @@ class KasirController extends Controller
             'summary' => [
                 'total_shift_transactions' => $totalShiftTransactions,
                 'fnb_revenue' => $fnbRevenue,
+                'room_revenue' => $roomRevenue,
+                'combined_revenue' => $combinedRevenue,
                 'qris_count' => $qrisCount,
                 'tunai_count' => $tunaiCount,
             ],
@@ -745,6 +769,8 @@ class KasirController extends Controller
 
     public function status(Request $request): View
     {
+        $this->autoCheckout->syncIfDue();
+
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
 
@@ -1103,11 +1129,21 @@ class KasirController extends Controller
 
     private function kasirMeta(Carbon $now): object
     {
-        $isMorningShift = (int) $now->format('H') < 16;
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $loginAtRaw = session('kasir_login_at');
+        $loginAt = $loginAtRaw
+            ? Carbon::parse($loginAtRaw)->timezone($tz)
+            : $now;
+        if (! $loginAtRaw) {
+            session(['kasir_login_at' => $loginAt->toIso8601String()]);
+        }
+
+        $isMorningShift = (int) $loginAt->format('H') < 16;
 
         return (object) [
             'name' => auth()->user()?->nama ?? 'Kasir',
-            'shift_label' => $isMorningShift ? 'Shift Pagi · Bogor' : 'Shift Sore · Bogor',
+            'shift_label' => ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
+                . ' · Login ' . $loginAt->format('H:i') . ' WIB',
         ];
     }
 

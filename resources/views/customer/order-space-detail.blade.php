@@ -685,7 +685,7 @@
                         class="p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2"
                     >
                         <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                        <span>Pesanan <strong>GRATIS (Rp0)</strong> dari potongan poin — langsung terkonfirmasi tanpa pembayaran Midtrans.</span>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> dari potongan poin — langsung terkonfirmasi tanpa pembayaran tambahan.</span>
                     </div>
 
                     {{-- Persetujuan S&K --}}
@@ -719,7 +719,7 @@
                         <iconify-icon x-show="!submitting" icon="lucide:arrow-right" width="16" height="16" class="shrink-0"></iconify-icon>
                     </button>
 
-                    <p class="text-center font-body text-[11px] text-slate-500" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Total Rp0 — langsung lunas & terkonfirmasi tanpa Midtrans' : 'Slot & poin ditahan selama 15 menit hingga pembayaran selesai'">
+                    <p class="text-center font-body text-[11px] text-slate-500" x-text="grandTotal === 0 && appliedPoints > 0 ? 'Total Rp0 — langsung lunas & terkonfirmasi' : 'Slot & poin ditahan selama 15 menit hingga pembayaran selesai'">
                         Slot &amp; poin ditahan selama 15 menit hingga pembayaran selesai
                     </p>
                 </div>
@@ -754,6 +754,22 @@
                         <p><strong>Ruangan:</strong> <span x-text="createdBooking?.ruangan"></span></p>
                         <p><strong>Jadwal:</strong> <span x-text="`${createdBooking?.waktu_mulai_wib} – ${createdBooking?.waktu_selesai_wib} WIB`"></span></p>
                         <p><strong>Menu Gratis:</strong> <span class="font-semibold text-[#5b8e09]" x-text="selectedBonusLabel"></span></p>
+                        <template x-if="(createdBooking?.addons?.length || confirmedAddons.length) > 0">
+                            <div class="pt-1">
+                                <p class="font-bold text-[#1B3800]">Add-on Menu &amp; Paket:</p>
+                                <ul class="mt-1 space-y-1 pl-1">
+                                    <template x-for="(ad, aIdx) in (createdBooking?.addons?.length ? createdBooking.addons : confirmedAddons)" :key="aIdx">
+                                        <li class="flex items-center justify-between gap-2 text-[11px]">
+                                            <span class="text-slate-700" x-text="`• ${ad.qty}× ${ad.name}`"></span>
+                                            <span class="font-semibold text-[#1B3800] shrink-0" x-text="formatRupiah(ad.subtotal)"></span>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
+                        <template x-if="(createdBooking?.addons?.length || confirmedAddons.length) === 0">
+                            <p><strong>Add-on Menu &amp; Paket:</strong> <span class="text-slate-500">Tanpa add-on</span></p>
+                        </template>
                         <template x-if="createdBooking?.kursi?.length">
                             <p><strong>Kursi Terkunci:</strong> <span x-text="createdBooking.kursi.join(', ')"></span></p>
                         </template>
@@ -858,6 +874,7 @@
             submitError: '',
             confirmOpen: false,
             createdBooking: null,
+            confirmedAddons: [],
             idempotencyKey: `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
 
             init() {
@@ -1272,16 +1289,19 @@
                         return;
                     }
 
+                    this.confirmedAddons = this.savedAddons.map((a) => ({
+                        name: a.name,
+                        qty: Number(a.qty || 1),
+                        subtotal: Number(a.price || 0) * Number(a.qty || 1),
+                    }));
                     this.savedAddons = [];
                     sessionStorage.removeItem(addonKey);
                     sessionStorage.removeItem(bookingKey);
                     this.idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
                     if (json.data?.status_transaksi === 'terkonfirmasi' && json.data?.receipt_url) {
-                        window.location.href = json.data.receipt_url;
+                        window.location.replace(json.data.receipt_url);
                         return;
                     }
-
                     this.createdBooking = json.data;
                     this.confirmOpen = true;
                     await this.refreshAvailability();

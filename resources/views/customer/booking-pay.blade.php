@@ -232,7 +232,7 @@
                             </div>
                             <p class="font-body text-[11px] text-slate-600">
                                 1 Poin = Rp{{ number_format((int) $aturanPoin->nilai_rupiah_per_poin, 0, ',', '.') }}
-                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0 tanpa Midtrans' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
+                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
                             </p>
 
                             @error('poin_digunakan')
@@ -291,14 +291,14 @@
 
                     @if (!$isSimulatorMode && !empty($snap['token_snap']))
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit).
+                            Klik tombol di bawah untuk membuka pop-up pembayaran aman (QRIS, GoPay, Virtual Account, atau Kartu Kredit — tidak mendukung DANA).
                         </p>
                         <button
                             id="midtrans-pay-btn"
                             type="button"
                             class="w-full py-3 px-6 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-sm shadow-xs transition-all cursor-pointer"
                         >
-                            Bayar Sekarang via Midtrans Snap
+                            Bayar Sekarang
                         </button>
                         <form action="{{ route('customer.bookings.sync-status', $transaksi) }}" method="POST">
                             @csrf
@@ -306,7 +306,7 @@
                                 type="submit"
                                 class="w-full py-2.5 px-5 rounded-full border border-[#1B3800]/25 bg-[#F4F6EE] hover:bg-[#E2F4C7] text-[#1B3800] font-sans font-bold text-xs transition-all cursor-pointer"
                             >
-                                Sudah Bayar? Cek Status Midtrans
+                                Sudah Bayar? Cek Status Pembayaran
                             </button>
                         </form>
                     @elseif (!$isSimulatorMode && !empty($snap['error']))
@@ -398,12 +398,22 @@
                             </span>
                         @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Mengarahkan ke cetak struk otomatis...
+                            Struk sedang dibuka dan dicetak otomatis...
                         </p>
-                        <script>
-                            window.location.replace(@json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1])));
-                        </script>
+
+                        <div class="pt-2 space-y-2.5">
+                            <a
+                                href="{{ route('customer.orders') }}"
+                                wire:navigate
+                                class="w-full py-2.5 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-[#1B3800] font-sans font-bold text-xs inline-flex items-center justify-center"
+                            >
+                                Ke Riwayat Pesanan
+                            </a>
+                        </div>
                     </div>
+                    <script>
+                        window.location.replace(@json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])));
+                    </script>
                 @else
                     <div class="text-center space-y-3 py-2">
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
@@ -436,7 +446,7 @@
         (function () {
             const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
             const payPageUrl = @json(route('customer.bookings.pay', $transaksi));
-            const autoPrintReceiptUrl = @json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]));
+            const receiptAutoPrintUrl = @json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]));
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const snapToken = @json($snap['token_snap']);
             const autoPay = @json(request()->boolean('auto_pay'));
@@ -445,7 +455,7 @@
             let hasRedirected = false;
             let pollTimer = null;
 
-            function goToPrintReceipt(targetUrl) {
+            function redirectNow(targetUrl) {
                 if (hasRedirected) return;
                 hasRedirected = true;
                 if (pollTimer) clearInterval(pollTimer);
@@ -454,7 +464,7 @@
                         window.snap.hide();
                     }
                 } catch (e) {}
-                window.location.replace(targetUrl || autoPrintReceiptUrl);
+                window.location.replace(targetUrl || payPageUrl);
             }
 
             async function checkMidtransStatus(forceReloadOnEnd = false) {
@@ -470,23 +480,23 @@
                     });
                     const data = await res.json().catch(() => ({}));
                     const confirmedCodes = ['CONFIRMED', 'ALREADY_FINAL'];
-                    const confirmedTxStatuses = ['terkonfirmasi', 'checkin', 'selesai'];
-                    const closedCodes = ['KEDALUWARSA', 'DIBATALKAN'];
-                    const closedTxStatuses = ['kedaluwarsa', 'dibatalkan'];
+                    const confirmedStatuses = ['terkonfirmasi', 'checkin', 'selesai'];
+                    const failedCodes = ['KEDALUWARSA', 'DIBATALKAN'];
+                    const failedStatuses = ['kedaluwarsa', 'dibatalkan'];
 
                     if (
                         confirmedCodes.includes(data?.code)
-                        || confirmedTxStatuses.includes(data?.status_transaksi)
+                        || confirmedStatuses.includes(data?.status_transaksi)
                     ) {
-                        goToPrintReceipt(data?.receipt_url || autoPrintReceiptUrl);
+                        redirectNow(data?.receipt_url || receiptAutoPrintUrl);
                         return true;
                     }
 
                     if (
-                        closedCodes.includes(data?.code)
-                        || closedTxStatuses.includes(data?.status_transaksi)
+                        failedCodes.includes(data?.code)
+                        || failedStatuses.includes(data?.status_transaksi)
                     ) {
-                        goToPrintReceipt(payPageUrl);
+                        redirectNow(payPageUrl);
                         return true;
                     }
                 } catch (e) {
@@ -495,7 +505,7 @@
                 }
 
                 if (forceReloadOnEnd && !hasRedirected) {
-                    goToPrintReceipt(payPageUrl);
+                    redirectNow(payPageUrl);
                 }
                 return false;
             }

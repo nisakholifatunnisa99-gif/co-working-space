@@ -19,6 +19,7 @@ use App\Http\Controllers\Customer\OrderSpaceController;
 use App\Http\Controllers\Customer\PointHistoryController;
 use App\Http\Controllers\FaqContactController;
 use App\Http\Controllers\Finance\FinanceController;
+use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
 use App\Http\Controllers\Kasir\KasirController;
 use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Owner\OwnerController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
+use App\Http\Controllers\TableQrController;
 use Illuminate\Support\Facades\Route;
 
 // ================= HALAMAN PUBLIK =================
@@ -43,13 +45,31 @@ Route::post('/faq/kontak', [FaqContactController::class, 'store'])
     ->name('faq.contact.store');
 Route::get('/syarat-ketentuan', fn () => view('pages.terms'))->name('terms');
 
+// ================= PEMESANAN TAMU (TANPA LOGIN, LOGIN SAAT PEMBAYARAN) & QR MEJA =================
+Route::get('/pesan/menu', [GuestOrderController::class, 'menu'])->name('guest.order.menu');
+Route::post('/pesan/menu/checkout', [GuestOrderController::class, 'checkoutMenu'])
+    ->middleware('throttle:booking')
+    ->name('guest.order.menu.checkout');
+Route::get('/pesan/ruangan/{id}', [GuestOrderController::class, 'space'])->name('guest.order.space');
+Route::get('/pesan/ruangan/{id}/availability', [GuestOrderController::class, 'spaceAvailability'])->name('guest.order.space.availability');
+Route::post('/pesan/ruangan/{id}/checkout', [GuestOrderController::class, 'checkoutSpace'])
+    ->middleware('throttle:booking')
+    ->name('guest.order.space.checkout');
+Route::post('/pesan/batal-draf', [GuestOrderController::class, 'cancelDraft'])
+    ->name('guest.order.cancel-draft');
+
+Route::get('/scan-meja', [TableQrController::class, 'scanner'])->name('table.qr.scanner');
+Route::post('/scan-meja/resolve', [TableQrController::class, 'resolveScan'])
+    ->middleware('throttle:60,1')
+    ->name('table.qr.resolve');
+Route::get('/meja/{tableCode}/pesan', [TableQrController::class, 'enter'])->name('table.qr.enter');
+
 Route::get('/booking', function () {
     if (auth()->check()) {
         return redirect()->route(auth()->user()->dashboardRouteName());
     }
 
-    return redirect()->route('login')
-        ->with('warning', 'Silakan masuk terlebih dahulu untuk melakukan pemesanan ruangan.');
+    return redirect()->route('guest.order.menu');
 })->name('booking');
 
 // ================= AUTENTIKASI & LUPA PASSWORD OTP =================
@@ -176,6 +196,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account', 'r
     Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->middleware('permission:manajemen_fasilitas,D')->name('facilities.destroy');
 
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->middleware('permission:manajemen_pesanan,R')->name('orders');
+    Route::get('/qr-meja', [TableQrController::class, 'adminIndex'])->name('table-qr');
     Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])
         ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas|laporan_operasional,R')
         ->name('submissions');

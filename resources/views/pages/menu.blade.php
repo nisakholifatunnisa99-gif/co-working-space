@@ -264,20 +264,44 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- ================= HEADER SECTION ================= --}}
-            <div class="animate-fade-up">
-                <div class="inline-flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#1B3800]">
-                    <iconify-icon icon="lucide:coffee" width="24" height="24" class="text-[#1B3800]"></iconify-icon>
-                    <span>MENU CAFE</span>
+            <div class="animate-fade-up flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+                <div>
+                    <div class="inline-flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#1B3800]">
+                        <iconify-icon icon="lucide:coffee" width="24" height="24" class="text-[#1B3800]"></iconify-icon>
+                        <span>MENU CAFE</span>
+                    </div>
+
+                    <h1 class="mt-3 font-sans text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#1B3800] leading-[1.15] tracking-tight">
+                        Jelajahi Beragam Rasa, Temukan Favoritmu.
+                    </h1>
+
+                    <p class="mt-3 font-body text-sm sm:text-[15px] text-[#333333] leading-[1.5] max-w-3xl">
+                        Dari kopi pilihan hingga hidangan lezat, temukan berbagai sajian yang dibuat untuk menemani setiap momen.
+                        Pilih menu favoritmu dan nikmati pengalaman berbeda di Pangrango Space.
+                    </p>
                 </div>
 
-                <h1 class="mt-3 font-sans text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#1B3800] leading-[1.15] tracking-tight">
-                    Jelajahi Beragam Rasa, Temukan Favoritmu.
-                </h1>
-
-                <p class="mt-3 font-body text-sm sm:text-[15px] text-[#333333] leading-[1.5] max-w-3xl">
-                    Dari kopi pilihan hingga hidangan lezat, temukan berbagai sajian yang dibuat untuk menemani setiap momen.
-                    Pilih menu favoritmu dan nikmati pengalaman berbeda di Pangrango Space.
-                </p>
+                @php
+                    $menuOrderHref = auth()->check() && auth()->user()->peran === \App\Models\Pengguna::PERAN_PELANGGAN
+                        ? route('customer.menu')
+                        : route('guest.order.menu');
+                @endphp
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <a
+                        href="{{ $menuOrderHref }}"
+                        class="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs sm:text-sm font-extrabold shadow-sm transition-all hover:scale-105 active:scale-95"
+                    >
+                        <iconify-icon icon="lucide:shopping-bag" width="16" height="16"></iconify-icon>
+                        <span>Pesan Sekarang</span>
+                    </a>
+                    <a
+                        href="{{ route('table.qr.scanner') }}"
+                        class="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[#1B3800] bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs sm:text-sm font-bold transition-all active:scale-95"
+                    >
+                        <iconify-icon icon="lucide:qr-code" width="16" height="16"></iconify-icon>
+                        <span>Scan Barcode Meja</span>
+                    </a>
+                </div>
             </div>
 
             {{-- ================= FILTER KATEGORI & SEARCH BAR ================= --}}

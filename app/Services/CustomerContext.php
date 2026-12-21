@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\AturanPoin;
+use App\Models\LogWebhookPembayaran;
 use App\Models\MutasiPoin;
+use App\Models\Pembayaran;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Transaksi;
@@ -30,12 +32,12 @@ class CustomerContext
         }
 
         return Pengguna::create([
-            'nama'               => 'Dina Aulia',
-            'email'              => 'dina.aulia@pangrangospace.id',
-            'no_hp'              => '081234567890',
-            'kata_sandi'         => 'pangrango123',
-            'peran'              => Pengguna::PERAN_PELANGGAN,
-            'status_aktif'       => true,
+            'nama' => 'Dina Aulia',
+            'email' => 'dina.aulia@pangrangospace.id',
+            'no_hp' => '081234567890',
+            'kata_sandi' => 'pangrango123',
+            'peran' => Pengguna::PERAN_PELANGGAN,
+            'status_aktif' => true,
             'status_persetujuan' => Pengguna::PERSETUJUAN_DISETUJUI,
         ]);
     }
@@ -52,13 +54,13 @@ class CustomerContext
         }
 
         return AturanPoin::create([
-            'versi'                  => 1,
-            'nominal_per_poin'       => 10000,
-            'poin_diperoleh'         => 1,
-            'nilai_rupiah_per_poin'  => 100,
-            'minimal_tukar_poin'     => 0,
+            'versi' => 1,
+            'nominal_per_poin' => 10000,
+            'poin_diperoleh' => 1,
+            'nilai_rupiah_per_poin' => 100,
+            'minimal_tukar_poin' => 0,
             'maksimal_persen_potong' => 100,
-            'status_aktif'           => true,
+            'status_aktif' => true,
         ]);
     }
 
@@ -104,15 +106,24 @@ class CustomerContext
             return asset($path);
         }
 
-        return asset('storage/' . ltrim($path, '/'));
+        return asset('storage/'.ltrim($path, '/'));
     }
 
-    public function awardPointsForTransaction(Transaksi $transaksi, Pengguna $pelanggan, ?AturanPoin $aturan = null): int
-    {
+    public function awardPointsForTransaction(
+        Transaksi $transaksi,
+        Pengguna $pelanggan,
+        ?AturanPoin $aturan = null,
+        ?string $midtransTransactionStatus = null,
+        ?string $midtransFraudStatus = null
+    ): int {
+        if (! $this->isEligibleForPointAward($transaksi, $midtransTransactionStatus, $midtransFraudStatus)) {
+            return 0;
+        }
+
         $aturan = $aturan ?? $this->activeAturanPoin();
         $poinRecord = $this->currentPoin($pelanggan);
 
-        $kunci = 'earn_' . $transaksi->kode_transaksi;
+        $kunci = 'earn_'.$transaksi->kode_transaksi;
 
         if (MutasiPoin::where('kunci_kejadian', $kunci)->exists()) {
             return (int) $transaksi->poin_didapatkan;
@@ -142,18 +153,18 @@ class CustomerContext
         }
 
         $label = $this->isMenuOnly($transaksi)
-            ? 'Pesanan Menu F&B (' . $transaksi->kode_transaksi . ')'
-            : 'Booking ' . ($transaksi->ruangan?->nama_ruangan ?? 'Ruangan') . ' (' . $transaksi->kode_transaksi . ')';
+            ? 'Pesanan Menu F&B ('.$transaksi->kode_transaksi.')'
+            : 'Booking '.($transaksi->ruangan?->nama_ruangan ?? 'Ruangan').' ('.$transaksi->kode_transaksi.')';
 
         MutasiPoin::create([
-            'id_poin'        => $poinRecord->id_poin,
-            'id_transaksi'   => $transaksi->id_transaksi,
+            'id_poin' => $poinRecord->id_poin,
+            'id_transaksi' => $transaksi->id_transaksi,
             'kunci_kejadian' => $kunci,
             'perubahan_poin' => $earned,
-            'jenis_mutasi'   => 'dapat',
-            'versi_aturan'   => (int) $aturan->versi,
-            'keterangan'     => $label,
-            'id_pelaku'      => $pelanggan->id_pengguna,
+            'jenis_mutasi' => 'dapat',
+            'versi_aturan' => (int) $aturan->versi,
+            'keterangan' => $label,
+            'id_pelaku' => $pelanggan->id_pengguna,
             'waktu_kejadian' => now(),
         ]);
 
@@ -163,24 +174,78 @@ class CustomerContext
         return $earned;
     }
 
+    /**
+     * Memastikan penambahan poin pada transaksi online hanya terjadi jika status pembayaran Midtrans benar-benar berhasil.
+     */
+    public function isEligibleForPointAward(
+        Transaksi $transaksi,
+        ?string $midtransTransactionStatus = null,
+        ?string $midtransFraudStatus = null
+    ): bool {
+        if (! in_array((string) $transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            return false;
+        }
+
+        $pembayaran = Pembayaran::query()
+            ->where('id_transaksi', $transaksi->id_transaksi)
+            ->orderByDesc('id_pembayaran')
+            ->first();
+
+        if ($pembayaran === null || (string) $pembayaran->status_pembayaran !== 'lunas') {
+            return false;
+        }
+
+        $provider = strtolower((string) $pembayaran->penyedia_pembayaran);
+
+        // Transaksi kasir offline tidak menggunakan gateway Midtrans
+        if ($provider === 'offline' && (string) $transaksi->sumber_transaksi !== 'online') {
+            return true;
+        }
+
+        // Untuk transaksi online / Midtrans, wajib status pembayaran Midtrans berhasil (settlement atau capture+accept)
+        if ($provider !== 'midtrans') {
+            return false;
+        }
+
+        if ($midtransTransactionStatus !== null) {
+            return MidtransPaymentService::isMidtransSuccessStatus($midtransTransactionStatus, (string) ($midtransFraudStatus ?? ''));
+        }
+
+        $verifiedWebhook = LogWebhookPembayaran::query()
+            ->where('id_pembayaran', $pembayaran->id_pembayaran)
+            ->where('tanda_tangan_valid', true)
+            ->where('status_proses', 'diproses')
+            ->orderByDesc('id_log_webhook')
+            ->first();
+
+        if ($verifiedWebhook === null || ! is_array($verifiedWebhook->isi_payload_tersaring)) {
+            return false;
+        }
+
+        $txStatus = (string) ($verifiedWebhook->isi_payload_tersaring['transaction_status'] ?? '');
+        $fraudStatus = (string) ($verifiedWebhook->isi_payload_tersaring['fraud_status'] ?? '');
+
+        return MidtransPaymentService::isMidtransSuccessStatus($txStatus, $fraudStatus);
+    }
+
     public function sidebarCustomer(): object
     {
         $pelanggan = $this->currentPelanggan();
         $poin = $this->currentPoin($pelanggan);
 
         return (object) [
-            'id'         => $pelanggan->id_pengguna,
-            'name'       => $pelanggan->nama,
-            'email'      => $pelanggan->email,
+            'id' => $pelanggan->id_pengguna,
+            'name' => $pelanggan->nama,
+            'email' => $pelanggan->email,
             'membership' => 'Member Dedicated · Bogor',
-            'points'     => (int) $poin->total_poin,
+            'points' => (int) $poin->total_poin,
         ];
     }
 
     public function generateUniqueCode(string $prefix): string
     {
         do {
-            $code = strtoupper($prefix) . '-' . now()->format('ymd') . '-' . random_int(1000, 9999);
+            $code = strtoupper($prefix).'-'.now()->format('ymd').'-'.random_int(1000, 9999);
         } while (Transaksi::where('kode_transaksi', $code)->exists());
 
         return $code;

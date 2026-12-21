@@ -468,13 +468,33 @@
             return canvas.toDataURL('image/png');
         };
     </script>
-    @if (request()->boolean('auto_print'))
-        <script>
-            window.addEventListener('load', () => {
-                setTimeout(() => {
-                    window.print();
-                }, 350);
-            }, { once: true });
+
+    @if (!empty($autoPrint))
+        <script data-auto-print-receipt="1">
+            (() => {
+                try {
+                    const cleanUrl = new URL(window.location.href);
+                    if (cleanUrl.searchParams.has('autoprint')) {
+                        cleanUrl.searchParams.delete('autoprint');
+                        window.history.replaceState({}, '', cleanUrl.toString());
+                    }
+                } catch (_) {}
+
+                const triggerAutoPrint = () => {
+                    const fontsReady = document.fonts && document.fonts.ready
+                        ? document.fonts.ready.catch(() => {})
+                        : Promise.resolve();
+                    fontsReady.then(() => {
+                        setTimeout(() => window.print(), 250);
+                    });
+                };
+
+                if (document.readyState === 'complete') {
+                    triggerAutoPrint();
+                } else {
+                    window.addEventListener('load', triggerAutoPrint, { once: true });
+                }
+            })();
         </script>
     @endif
 @endsection

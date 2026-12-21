@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>@yield('title', 'Dashboard Kasir — Pangrango Space')</title>
 
     {{-- Google Fonts: Plus Jakarta Sans & Inter --}}
@@ -41,8 +42,16 @@
 >
 
     @php
-        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Barista Nadia');
-        $kasirMeta = $kasir->shift_label ?? 'Shift Pagi · Bogor';
+        $kasirTz = config('app.timezone', 'Asia/Jakarta');
+        $kasirLoginRaw = session('kasir_login_at');
+        $kasirLoginAt = $kasirLoginRaw
+            ? \Carbon\Carbon::parse($kasirLoginRaw)->timezone($kasirTz)
+            : \Carbon\Carbon::now($kasirTz);
+        $kasirMorning = (int) $kasirLoginAt->format('H') < 16;
+        $defaultShiftMeta = ($kasirMorning ? 'Shift Pagi' : 'Shift Sore') . ' · Login ' . $kasirLoginAt->format('H:i') . ' WIB';
+
+        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Kasir');
+        $kasirMeta = $kasir->shift_label ?? $defaultShiftMeta;
         $pendingStatusBadge = $pendingStatusBadge ?? 0;
 
         $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(

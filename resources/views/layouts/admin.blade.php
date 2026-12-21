@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>@yield('title', 'Dashboard Admin — Pangrango Space')</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,6 +63,7 @@
             ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee',             'visible' => $canAccess('manajemen_menu_paket', 'R')],
             ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'),                        'icon' => 'lucide:sliders-horizontal', 'visible' => $canAccess('manajemen_fasilitas', 'R')],
             ['label' => 'Daftar Pesanan',         'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),                            'icon' => 'lucide:clipboard-list',     'badge' => $pendingOrdersBadge, 'visible' => $canAccess('manajemen_pesanan', 'R')],
+            ['label' => 'QR Code Meja',           'href' => route('admin.table-qr'),    'active' => request()->routeIs('admin.table-qr*'),                          'icon' => 'lucide:qr-code',            'visible' => true],
             ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),                       'icon' => 'lucide:history',            'visible' => $canAccess('manajemen_ruangan', 'R') || $canAccess('manajemen_menu_paket', 'R') || $canAccess('manajemen_fasilitas', 'R') || $canAccess('laporan_operasional', 'R')],
             ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),                          'icon' => 'lucide:key-round',          'visible' => $canAccess('registrasi_profil', 'U')],
         ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));

@@ -18,6 +18,7 @@ use App\Models\Transaksi;
 use App\Services\CustomerContext;
 use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
+use App\Services\TableQrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,9 +32,10 @@ class OrderMenuController extends Controller
         private readonly CustomerContext $context,
         private readonly PricingService $pricingService,
         private readonly MidtransPaymentService $midtransService,
+        private readonly TableQrService $tableQrService,
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $pelanggan = $this->context->currentPelanggan();
         $aturanPoin = $this->context->activeAturanPoin();
@@ -46,9 +48,16 @@ class OrderMenuController extends Controller
             ->orderBy('id_ruangan')
             ->get();
 
-        // Area Cafe: nomor meja kafe (M1–M10)
-        $cafeTables = collect(range(1, 10))
-            ->map(fn (int $n): array => ['code' => 'M'.$n, 'booked' => false])
+        // Area Cafe: nomor meja indoor (IN-01..IN-08) & outdoor (OUT-01..OUT-04) sinkron dengan katalog QR Meja
+        $cafeTables = collect($this->tableQrService->cafeCatalog())
+            ->map(fn (array $table): array => [
+                'code' => $table['menu_code'],
+                'label' => $table['menu_label'],
+                'area' => $table['area'],
+                'zone' => $table['zone'],
+                'booked' => false,
+            ])
+            ->values()
             ->all();
 
         // Coworking Space: seluruh ruangan aktif (Private & Shared beserta kursi aktifnya)
@@ -133,6 +142,7 @@ class OrderMenuController extends Controller
             'serviceData' => $serviceData,
             'categories' => $categories,
             'menus' => $menus,
+            'lockedTable' => $this->tableQrService->getLockedTable($request),
             'pointConfig' => [
                 'available' => $availablePoints,
                 'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
@@ -145,12 +155,26 @@ class OrderMenuController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $rawMethod = is_string($request->input('payment_method')) ? $request->input('payment_method') : null;
+        $rawChannel = is_string($request->input('payment_channel')) ? $request->input('payment_channel') : null;
+        if (MidtransPaymentService::isBlockedPaymentMethod($rawMethod, null, $rawChannel)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Pembayaran melalui DANA tidak diperbolehkan oleh sistem.',
+                'errors' => [
+                    'payment_method' => ['Pembayaran melalui DANA tidak diperbolehkan oleh sistem.'],
+                ],
+            ], 422);
+        }
+
         $validated = $request->validate([
             'service_type' => ['nullable', 'in:cafe,cowork'],
             'room_type' => ['nullable', 'in:shared,private,cafe,cowork'],
             'room_id' => ['nullable', 'integer', 'exists:ruangan,id_ruangan'],
-            'location' => ['required', 'string', 'max:150'],
-            'seat' => ['nullable', 'string', 'max:20'],
+            'location' => ['nullable', 'string', 'max:150'],
+            'seat' => ['nullable', 'string', 'max:40'],
+            'table_number' => ['nullable', 'string', 'max:40'],
+            'nomor_meja' => ['nullable', 'string', 'max:40'],
             'poin_digunakan' => ['nullable', 'integer', 'min:0'],
             'payment_method' => ['nullable', 'in:midtrans,kartu_bank,e_wallet,internal_zero,poin'],
             'payment_channel' => ['nullable', 'string', 'max:40'],
@@ -168,14 +192,32 @@ class OrderMenuController extends Controller
             ], 422);
         }
 
-        $serviceType = $validated['service_type']
+        $submittedSeat = $validated['seat']
+            ?? $validated['table_number']
+            ?? $validated['nomor_meja']
+            ?? null;
+
+        $submittedServiceType = $validated['service_type']
             ?? (($validated['room_type'] ?? 'cafe') === 'cowork' || ($validated['room_type'] ?? '') === 'private' ? 'cowork' : 'cafe');
+
+        $enforced = $this->tableQrService->enforceTableSelection(
+            request: $request,
+            submittedLocation: $validated['location'] ?? null,
+            submittedTable: is_string($submittedSeat) ? $submittedSeat : null,
+            submittedServiceType: $submittedServiceType,
+            submittedRoomId: isset($validated['room_id']) ? (int) $validated['room_id'] : null,
+        );
+
+        $serviceType = $enforced['service_type'] === 'cowork' ? 'cowork' : 'cafe';
+        $authoritativeLocation = filled($enforced['location']) ? (string) $enforced['location'] : 'Area Cafe Indoor';
+        $authoritativeSeat = filled($enforced['seat']) ? (string) $enforced['seat'] : null;
+        $authoritativeRoomId = $enforced['room_id'];
 
         $ruangan = null;
         if ($serviceType === 'cowork') {
-            if (! empty($validated['room_id'])) {
+            if (! empty($authoritativeRoomId)) {
                 $ruangan = Ruangan::query()
-                    ->where('id_ruangan', (int) $validated['room_id'])
+                    ->where('id_ruangan', (int) $authoritativeRoomId)
                     ->where('status_aktif', true)
                     ->where('status_persetujuan', 'disetujui')
                     ->first();
@@ -184,7 +226,7 @@ class OrderMenuController extends Controller
             $ruangan ??= Ruangan::query()
                 ->where('status_aktif', true)
                 ->where('status_persetujuan', 'disetujui')
-                ->where('nama_ruangan', $validated['location'])
+                ->where('nama_ruangan', $authoritativeLocation)
                 ->first();
 
             if ($ruangan === null) {
@@ -195,7 +237,7 @@ class OrderMenuController extends Controller
             }
 
             // Jika ruangan coworking bertipe shared, kursi wajib dipilih; jika private, tidak perlu kursi
-            if ($ruangan->jenis_ruangan === 'shared' && blank($validated['seat'] ?? null)) {
+            if ($ruangan->jenis_ruangan === 'shared' && blank($authoritativeSeat)) {
                 return response()->json([
                     'ok' => false,
                     'message' => 'Silakan pilih nomor kursi terlebih dahulu untuk ruangan Shared.',
@@ -274,7 +316,7 @@ class OrderMenuController extends Controller
         $requestedPoints = max(0, (int) ($validated['poin_digunakan'] ?? 0));
 
         try {
-            $result = DB::transaction(function () use ($validated, $serviceType, $ruangan, $resolvedItems, $subtotalMenu, $requestedPoints): array {
+            $result = DB::transaction(function () use ($enforced, $authoritativeLocation, $authoritativeSeat, $serviceType, $ruangan, $resolvedItems, $subtotalMenu, $requestedPoints): array {
                 $pelanggan = $this->context->currentPelanggan();
                 $aturan = $this->context->activeAturanPoin();
                 $poinRecord = $this->context->currentPoin($pelanggan);
@@ -340,11 +382,11 @@ class OrderMenuController extends Controller
 
                 $effectiveSeat = ($serviceType === 'cowork' && $ruangan->jenis_ruangan === 'private')
                     ? null
-                    : (filled($validated['seat'] ?? null) ? trim((string) $validated['seat']) : null);
+                    : (filled($authoritativeSeat) ? trim((string) $authoritativeSeat) : null);
 
                 $lokasiAntar = $serviceType === 'cowork'
                     ? $ruangan->nama_ruangan
-                    : $validated['location'];
+                    : $authoritativeLocation;
 
                 $transaksi = Transaksi::create([
                     'kode_transaksi' => $kode,
@@ -372,6 +414,9 @@ class OrderMenuController extends Controller
                         'room_type' => $serviceType === 'cowork' ? $ruangan->jenis_ruangan : 'cafe',
                         'lokasi_antar' => $lokasiAntar,
                         'kode_kursi' => $effectiveSeat,
+                        'nomor_meja' => $effectiveSeat,
+                        'table_locked' => (bool) $enforced['locked'],
+                        'locked_table_code' => $enforced['code'],
                         'metode_pembayaran' => $paymentMethod,
                         'channel_pembayaran' => $paymentChannel,
                         'penyedia' => $isZeroTotal ? 'internal' : 'midtrans',
@@ -464,7 +509,7 @@ class OrderMenuController extends Controller
                     'waktu_kejadian' => $now,
                 ]);
 
-                // Penambahan poin hanya diberikan saat webhook/status Midtrans berhasil dibayar (bukan saat Rp0 internal)
+                // Penambahan poin untuk pesanan online hanya terjadi setelah status pembayaran Midtrans berhasil (settlement/capture+accept)
                 $pointsEarned = 0;
                 $updatedAvailablePoints = $this->pricingService->availablePointsFor($pelanggan);
 
@@ -481,6 +526,9 @@ class OrderMenuController extends Controller
                     'points_discount' => $nilaiDiskonPoin,
                     'points_earned' => $pointsEarned,
                     'available_points' => $updatedAvailablePoints,
+                    'table_locked' => (bool) $enforced['locked'],
+                    'table_code' => $effectiveSeat,
+                    'location' => $lokasiAntar,
                 ];
             });
         } catch (ValidationException $e) {
@@ -500,6 +548,8 @@ class OrderMenuController extends Controller
         if (! $result['is_zero']) {
             // Meminta Snap Token Midtrans di luar DB transaction
             $snap = $this->midtransService->ensureSnapToken($pembayaran, $transaksi);
+        } else {
+            $this->tableQrService->clearLock($request);
         }
 
         $notes = [];
@@ -522,8 +572,14 @@ class OrderMenuController extends Controller
             'points_discount' => $result['points_discount'],
             'points_earned' => $result['points_earned'],
             'available_points' => $result['available_points'],
+            'table_locked' => $result['table_locked'],
+            'table_code' => $result['table_code'],
+            'location' => $result['location'],
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', ['transaksi' => $transaksi, 'auto_print' => 1]),
+            'receipt_url' => $result['is_zero']
+                ? route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+                : route('customer.bookings.receipt', $transaksi),
+            'auto_print' => (bool) $result['is_zero'],
             'snap' => $snap,
             'message' => $result['is_zero']
                 ? "Pesanan {$result['kode']} GRATIS (lunas 100% dengan poin, tanpa Midtrans) berhasil dikonfirmasi!{$pointNote}"

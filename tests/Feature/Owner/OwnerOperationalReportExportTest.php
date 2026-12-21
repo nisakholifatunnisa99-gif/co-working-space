@@ -31,12 +31,23 @@ class OwnerOperationalReportExportTest extends TestCase
     {
         parent::setUp();
 
+        // Freeze test clock during OP-002's active check-in slot (13:00-15:00 WIB)
+        // so real auto-checkout runs without prematurely closing the active fixture.
+        Carbon::setTestNow(Carbon::parse('2026-12-08 14:00:00', 'Asia/Jakarta'));
+
         $this->seed(DatabaseSeeder::class);
         $this->owner = Pengguna::query()->where('email', 'owner@pangrangoweb.id')->firstOrFail();
         $this->admin = Pengguna::query()->where('email', 'admin@pangrangoweb.id')->firstOrFail();
         $this->customer = Pengguna::query()->where('email', 'pelanggan@pangrangoweb.id')->firstOrFail();
         $this->privateSpace = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
         $this->sharedSpot = Ruangan::query()->where('slug', 'shared-spot')->firstOrFail();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
     }
 
     public function test_owner_operational_report_page_and_role_guards(): void

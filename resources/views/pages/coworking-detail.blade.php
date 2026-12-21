@@ -68,7 +68,7 @@
             ? 'Private Space'
             : 'Shared Space');
 
-    $bookingUrl = route('booking');
+    $bookingUrl = route('guest.order.space', $space->id);
     if (auth()->check()) {
         $dashboardRoute = auth()->user()->dashboardRouteName();
         $bookingUrl = $dashboardRoute === 'dashboard'
