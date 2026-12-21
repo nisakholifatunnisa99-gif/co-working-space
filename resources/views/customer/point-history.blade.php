@@ -23,15 +23,14 @@
     ];
 
     $activeHolds = $activeHolds ?? collect();
-    $monthOptions = $monthOptions ?? [];
-    $periodDisplayLabel = $periodDisplayLabel ?? '1 Tahun Terakhir';
-    $filters = $filters ?? ['type' => 'all', 'search' => '', 'period' => 'all', 'month' => ''];
-    $activePeriod = $filters['period'] ?? 'all';
-    $activeMonth = $filters['month'] ?? '';
+    $periodDisplayLabel = $periodDisplayLabel ?? 'Semua Periode';
+    $filters = $filters ?? ['type' => 'all', 'search' => '', 'date_start' => '', 'date_end' => ''];
+    $dateStart = $filters['date_start'] ?? '';
+    $dateEnd = $filters['date_end'] ?? '';
     $hasActiveFilter = ($filters['type'] ?? 'all') !== 'all'
         || ($filters['search'] ?? '') !== ''
-        || $activePeriod !== 'all'
-        || $activeMonth !== '';
+        || $dateStart !== ''
+        || $dateEnd !== '';
 @endphp
 
 @section('title', 'Riwayat Poin & Penukaran — Pangrango Space')
@@ -136,82 +135,50 @@
             </div>
         @endif
 
-        {{-- ================= FILTER PERIODE RIWAYAT POIN ================= --}}
+        {{-- ================= FILTER PERIODE & PENCARIAN RIWAYAT POIN ================= --}}
         <form
             x-ref="filterForm"
             x-data
             action="{{ route('customer.points') }}"
             method="GET"
-            class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-2xs"
+            class="rounded-2xl border border-[#C3E69A] bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs"
         >
-            <input type="hidden" name="period" value="{{ $activePeriod }}">
+            <div>
+                <h2 class="font-sans text-sm font-extrabold text-[#1B3800]">Filter Periode Riwayat Poin</h2>
+                <p class="mt-0.5 font-body text-xs text-slate-500 leading-relaxed">
+                    Cari aktivitas poin atau pilih rentang tanggal mulai dan tanggal akhir untuk menampilkan riwayat poin.
+                </p>
+            </div>
 
-            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                {{-- Kiri: Pill Filter Periode --}}
-                <div class="space-y-2">
-                    <span class="block font-sans text-xs font-bold text-[#1B3800]">Filter Periode Riwayat Poin</span>
-                    <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
-                        @foreach ([
-                            'all' => 'Semua',
-                            'hari' => 'Hari',
-                            'minggu' => 'Minggu',
-                            'bulan' => 'Bulan',
-                            'tahun' => 'Tahun',
-                        ] as $pKey => $pLabel)
-                            @php
-                                $isPeriodActive = $activePeriod === $pKey && ($activeMonth === '' || $pKey === 'bulan');
-                            @endphp
-                            <a
-                                href="{{ route('customer.points', array_filter(['period' => $pKey, 'type' => ($filters['type'] ?? 'all') !== 'all' ? $filters['type'] : null, 'search' => ($filters['search'] ?? '') !== '' ? $filters['search'] : null])) }}"
-                                wire:navigate
-                                class="px-5 py-1.5 rounded-full border text-center font-sans text-xs font-bold transition-colors {{ $isPeriodActive ? 'bg-[#1B3800] border-[#1B3800] text-white' : 'bg-white border-[#C3E69A] text-[#1B3800] hover:bg-[#F4F6EE]' }}"
-                            >
-                                {{ $pLabel }}
-                            </a>
-                        @endforeach
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-end gap-2.5">
+                {{-- Pencarian --}}
+                <div class="sm:col-span-2 lg:flex-1 lg:min-w-[220px]">
+                    <label for="point-search-input" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Pencarian</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                            <iconify-icon icon="lucide:search" width="15" height="15"></iconify-icon>
+                        </span>
+                        <input
+                            id="point-search-input"
+                            name="search"
+                            type="search"
+                            value="{{ $filters['search'] ?? '' }}"
+                            placeholder="Cari kode transaksi, invoice, atau keterangan..."
+                            class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] font-body text-xs text-[#333333] focus:outline-none focus:bg-white focus:border-[#94DD22]"
+                        >
                     </div>
                 </div>
 
-                {{-- Kanan: Pilih Bulan --}}
-                <div class="w-full lg:w-72 space-y-1.5">
-                    <label for="point-month-select" class="block font-sans text-xs font-bold text-[#1B3800]">Pilih Bulan</label>
+                {{-- Tipe Mutasi --}}
+                <div class="w-full lg:w-44 shrink-0">
+                    <label for="point-type-select" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Tipe Mutasi</label>
                     <select
-                        id="point-month-select"
-                        name="month"
-                        @change="$refs.filterForm.submit()"
-                        class="w-full px-4 py-2 rounded-full border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
-                    >
-                        <option value="">Semua Bulan</option>
-                        @foreach ($monthOptions as $opt)
-                            <option value="{{ $opt['value'] }}" @selected($activeMonth === $opt['value'])>
-                                {{ $opt['label'] }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
-
-            {{-- Bar Pencarian & Tipe Mutasi --}}
-            <div class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                <div class="relative sm:col-span-6">
-                    <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                        <iconify-icon icon="lucide:search" width="15" height="15"></iconify-icon>
-                    </span>
-                    <input
-                        name="search"
-                        type="search"
-                        value="{{ $filters['search'] ?? '' }}"
-                        placeholder="Cari kode transaksi, invoice, atau keterangan..."
-                        class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] font-body text-xs text-[#333333] focus:outline-none focus:bg-white focus:border-[#94DD22]"
-                    >
-                </div>
-
-                <div class="sm:col-span-4">
-                    <select
+                        id="point-type-select"
                         name="type"
-                        class="w-full px-4 py-2 rounded-full border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                        @change="$refs.filterForm.submit()"
+                        class="w-full px-3.5 py-2 rounded-full border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
-                        <option value="all" @selected(($filters['type'] ?? 'all') === 'all')>Semua Tipe Mutasi</option>
+                        <option value="all" @selected(($filters['type'] ?? 'all') === 'all')>Semua Tipe</option>
                         <option value="dapat" @selected(($filters['type'] ?? '') === 'dapat')>Perolehan</option>
                         <option value="tukar" @selected(($filters['type'] ?? '') === 'tukar')>Penukaran</option>
                         <option value="kembalikan_refund" @selected(($filters['type'] ?? '') === 'kembalikan_refund')>Pengembalian Refund</option>
@@ -220,22 +187,44 @@
                     </select>
                 </div>
 
-                <div class="sm:col-span-2 flex items-center gap-2">
-                    <button
-                        type="submit"
-                        class="flex-1 px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
+                {{-- Tanggal Mulai (sejajar di sebelah kanan pencarian) --}}
+                <div class="w-full lg:w-40 shrink-0">
+                    <label for="point-date-start" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Mulai</label>
+                    <input
+                        id="point-date-start"
+                        name="date_start"
+                        type="date"
+                        value="{{ $dateStart }}"
+                        max="{{ $dateEnd }}"
+                        @change="$refs.filterForm.submit()"
+                        class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-body text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                     >
-                        Terapkan
-                    </button>
-                    @if ($hasActiveFilter)
-                        <a
-                            href="{{ route('customer.points') }}"
-                            wire:navigate
-                            class="px-3.5 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-sans text-xs font-bold transition-colors"
-                        >
-                            Reset
-                        </a>
-                    @endif
+                </div>
+
+                {{-- Tanggal Akhir --}}
+                <div class="w-full lg:w-40 shrink-0">
+                    <label for="point-date-end" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Akhir</label>
+                    <input
+                        id="point-date-end"
+                        name="date_end"
+                        type="date"
+                        value="{{ $dateEnd }}"
+                        min="{{ $dateStart }}"
+                        @change="$refs.filterForm.submit()"
+                        class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-body text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                    >
+                </div>
+
+                {{-- Tombol Terapkan & Reset --}}
+                <div class="sm:col-span-2 flex items-center gap-2 shrink-0">
+                    
+                    <a
+                        href="{{ route('customer.points') }}"
+                        wire:navigate
+                        class="flex-1 lg:flex-none text-center px-5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-colors"
+                    >
+                        Reset
+                    </a>
                 </div>
             </div>
         </form>
