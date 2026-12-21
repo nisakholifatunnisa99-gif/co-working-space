@@ -2,6 +2,8 @@
      GLOBAL MOTION & INTERACTIVE SENSATION ENGINE — PANGRANGO SPACE
      100% compositor-friendly (transform + opacity only, zero blur lag).
      ========================================================================= --}}
+@include('partials.theme-styles')
+
 <style>
     :root {
         --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
@@ -16,7 +18,7 @@
         height: 3px;
         width: 100%;
         z-index: 9999;
-        background: linear-gradient(90deg, #94DD22 0%, #5ea80a 50%, #1B3800 100%);
+        background: linear-gradient(90deg, var(--pg-accent, #94DD22) 0%, var(--pg-accent-text, #5ea80a) 50%, var(--pg-primary, #1B3800) 100%);
         transform-origin: left center;
         transform: scaleX(0);
         pointer-events: none;
@@ -31,7 +33,7 @@
         height: 3px;
         z-index: 9998;
         pointer-events: none;
-        background: linear-gradient(90deg, transparent, #94DD22, #D7F59E, transparent);
+        background: linear-gradient(90deg, transparent, var(--pg-accent, #94DD22), var(--pg-accent-soft, #D7F59E), transparent);
         transform: translate3d(-100%, 0, 0);
         animation: pgTopSweep 0.75s var(--ease-out-expo) forwards;
     }
@@ -83,10 +85,10 @@
 
     @keyframes pgSoftPulse {
         0%, 100% {
-            box-shadow: 0 0 0 0 rgba(148, 221, 34, 0.5);
+            box-shadow: 0 0 0 0 rgba(var(--pg-accent-rgb, 148, 221, 34), 0.5);
         }
         50% {
-            box-shadow: 0 0 0 7px rgba(148, 221, 34, 0);
+            box-shadow: 0 0 0 7px rgba(var(--pg-accent-rgb, 148, 221, 34), 0);
         }
     }
 
@@ -192,7 +194,7 @@
         inset: 0;
         background: radial-gradient(
             320px circle at var(--mx, 50%) var(--my, 50%),
-            rgba(148, 221, 34, 0.15),
+            rgba(var(--pg-accent-rgb, 148, 221, 34), 0.15),
             transparent 65%
         );
         opacity: 0;
@@ -208,7 +210,7 @@
     .pg-spotlight-dark::before {
         background: radial-gradient(
             400px circle at var(--mx, 50%) var(--my, 50%),
-            rgba(148, 221, 34, 0.22),
+            rgba(var(--pg-accent-rgb, 148, 221, 34), 0.22),
             transparent 68%
         );
     }
@@ -232,7 +234,7 @@
         background: linear-gradient(
             90deg,
             rgba(255, 255, 255, 0) 0%,
-            rgba(148, 221, 34, 0.14) 50%,
+            rgba(var(--pg-accent-rgb, 148, 221, 34), 0.14) 50%,
             rgba(255, 255, 255, 0) 100%
         );
         transform: translate3d(-140%, 0, 0) skewX(-18deg);
@@ -259,8 +261,8 @@
     }
 
     .pg-tilt:hover {
-        box-shadow: 0 14px 28px -14px rgba(27, 56, 0, 0.16);
-        border-color: rgba(148, 221, 34, 0.75);
+        box-shadow: 0 14px 28px -14px rgba(var(--pg-primary-rgb, 27, 56, 0), 0.16);
+        border-color: rgba(var(--pg-accent-rgb, 148, 221, 34), 0.75);
     }
 
     /* Enhanced Menu & Room Catalog Cards (Expressive, Smooth, Never Static)
@@ -309,9 +311,9 @@
     main article.rounded-2xl:has(img):hover,
     main .grid > div.rounded-3xl.border:has(img):hover,
     main .grid > div.rounded-2xl.border:has(img):hover {
-        box-shadow: 0 30px 58px -12px rgba(27, 56, 0, 0.3),
-                    0 0 0 1.5px rgba(148, 221, 34, 0.85);
-        border-color: #94DD22 !important;
+        box-shadow: 0 30px 58px -12px rgba(var(--pg-primary-rgb, 27, 56, 0), 0.3),
+                    0 0 0 1.5px rgba(var(--pg-accent-rgb, 148, 221, 34), 0.85);
+        border-color: var(--pg-accent, #94DD22) !important;
     }
 
     /* Calm Catalog Mode (Dashboard Pelanggan & Kasir: Menu & Ruangan)
@@ -341,9 +343,9 @@
     .pg-calm-catalog .grid > div.rounded-3xl.border:has(img):hover,
     .pg-calm-catalog .grid > div.rounded-2xl.border:has(img):hover,
     .pg-calm-catalog .grid > button.rounded-2xl.border:has(img):hover {
-        box-shadow: 0 20px 38px -12px rgba(27, 56, 0, 0.2),
-                    0 0 0 1.5px rgba(148, 221, 34, 0.78);
-        border-color: #94DD22 !important;
+        box-shadow: 0 20px 38px -12px rgba(var(--pg-primary-rgb, 27, 56, 0), 0.2),
+                    0 0 0 1.5px rgba(var(--pg-accent-rgb, 148, 221, 34), 0.78);
+        border-color: var(--pg-accent, #94DD22) !important;
     }
 
     /* Compact Horizontal Cards (e.g. Bonus Menu): Gentle, Crisp Pop-Up */
@@ -353,15 +355,15 @@
     }
 
     .pg-compact-card:hover {
-        box-shadow: 0 12px 24px -10px rgba(27, 56, 0, 0.16),
-                    0 0 0 1px rgba(148, 221, 34, 0.65) !important;
-        border-color: #94DD22 !important;
+        box-shadow: 0 12px 24px -10px rgba(var(--pg-primary-rgb, 27, 56, 0), 0.16),
+                    0 0 0 1px rgba(var(--pg-accent-rgb, 148, 221, 34), 0.65) !important;
+        border-color: var(--pg-accent, #94DD22) !important;
     }
 
     .pg-compact-card::before {
         background: radial-gradient(
             240px circle at var(--mx, 50%) var(--my, 50%),
-            rgba(148, 221, 34, 0.13),
+            rgba(var(--pg-accent-rgb, 148, 221, 34), 0.13),
             transparent 62%
         ) !important;
     }
@@ -397,7 +399,7 @@
     .pg-media-card::before {
         background: radial-gradient(
             360px circle at var(--mx, 50%) var(--my, 50%),
-            rgba(148, 221, 34, 0.24),
+            rgba(var(--pg-accent-rgb, 148, 221, 34), 0.24),
             rgba(215, 245, 158, 0.1) 42%,
             transparent 66%
         );
@@ -478,7 +480,7 @@
     main article.rounded-2xl:has(img):hover h2,
     main .grid > div.rounded-3xl.border:has(img):hover h2,
     main .grid > div.rounded-2xl.border:has(img):hover h2 {
-        color: #1B3800;
+        color: var(--pg-text-heading, #1B3800);
         transform: translateX(3px);
     }
 
@@ -546,7 +548,7 @@
         position: absolute;
         border-radius: 9999px;
         pointer-events: none;
-        background: rgba(148, 221, 34, 0.42);
+        background: rgba(var(--pg-accent-rgb, 148, 221, 34), 0.42);
         animation: pgRippleOut 0.55s var(--ease-out-expo) forwards;
         z-index: 20;
     }
@@ -766,7 +768,7 @@
                     if (!reducedMotion && !banner.querySelector('.pg-orb')) {
                         const orb1 = document.createElement('span');
                         orb1.className = 'pg-orb';
-                        orb1.style.cssText = 'width:280px;height:280px;right:-60px;top:-90px;background:radial-gradient(circle, rgba(148,221,34,0.28) 0%, rgba(148,221,34,0) 70%);animation-delay:0s;';
+                        orb1.style.cssText = 'width:280px;height:280px;right:-60px;top:-90px;background:radial-gradient(circle, rgba(var(--pg-accent-rgb, 148, 221, 34), 0.28) 0%, rgba(var(--pg-accent-rgb, 148, 221, 34), 0) 70%);animation-delay:0s;';
                         const orb2 = document.createElement('span');
                         orb2.className = 'pg-orb';
                         orb2.style.cssText = 'width:220px;height:220px;left:15%;bottom:-95px;background:radial-gradient(circle, rgba(195,230,154,0.18) 0%, rgba(195,230,154,0) 70%);animation-delay:-4s;';
