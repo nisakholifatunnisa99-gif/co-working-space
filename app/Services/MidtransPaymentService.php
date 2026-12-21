@@ -22,7 +22,6 @@ use Throwable;
 class MidtransPaymentService
 {
     /**
-    /**
      * Metode pembayaran yang dilarang/diblokir oleh sistem.
      *
      * @var list<string>
@@ -54,7 +53,6 @@ class MidtransPaymentService
         'alfamart',
         'kredivo',
         'akulaku',
-    ];
     ];
 
     public function __construct(

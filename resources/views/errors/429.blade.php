@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script src="https://code.iconify.design/iconify-icon/3.0.5/iconify-icon.min.js"></script>
+    @include('partials.theme-styles')
 </head>
 <body class="min-h-screen bg-[#F7F9F5] text-[#333333] antialiased flex items-center justify-center p-4" style="font-family:'Inter',sans-serif;">
     @php
