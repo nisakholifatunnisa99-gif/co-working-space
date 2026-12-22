@@ -197,7 +197,7 @@ class TableQrScanTest extends TestCase
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
             ])
-            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $tx, 'autoprint' => 1]))
+            ->assertRedirect(route('customer.bookings.receipt', $tx))
             ->assertSessionMissing(TableQrService::SESSION_KEY);
 
         // 4. Buka halaman pesan menu lagi -> tidak terkunci di MEJA-05 dan bisa pilih meja lain

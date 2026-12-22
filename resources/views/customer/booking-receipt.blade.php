@@ -13,7 +13,6 @@
 </head>
 <body class="bg-[#F7F9F5] text-[#333333] antialiased py-8 px-4 print:bg-white print:p-0" style="font-family:'Inter',sans-serif;">
     @php
-        $autoPrint = (bool) ($autoPrint ?? false);
         $mulaiWib = $transaksi->waktu_mulai?->copy()->timezone('Asia/Jakarta');
         $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone('Asia/Jakarta');
         $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->implode(', ');
@@ -482,34 +481,5 @@
             });
         })();
     </script>
-
-    @if ($autoPrint)
-        <script data-auto-print-receipt="1">
-            (() => {
-                try {
-                    const cleanUrl = new URL(window.location.href);
-                    if (cleanUrl.searchParams.has('autoprint')) {
-                        cleanUrl.searchParams.delete('autoprint');
-                        window.history.replaceState({}, '', cleanUrl.toString());
-                    }
-                } catch (_) {}
-
-                const triggerAutoPrint = () => {
-                    const fontsReady = document.fonts && document.fonts.ready
-                        ? document.fonts.ready.catch(() => {})
-                        : Promise.resolve();
-                    fontsReady.then(() => {
-                        setTimeout(() => window.print(), 250);
-                    });
-                };
-
-                if (document.readyState === 'complete') {
-                    triggerAutoPrint();
-                } else {
-                    window.addEventListener('load', triggerAutoPrint, { once: true });
-                }
-            })();
-        </script>
-    @endif
 </body>
 </html>
