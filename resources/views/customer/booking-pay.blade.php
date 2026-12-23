@@ -398,7 +398,7 @@
                             </span>
                         @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Struk sedang dibuka dan dicetak otomatis...
+                            Struk sedang dibuka...
                         </p>
 
                         <div class="pt-2 space-y-2.5">
@@ -412,7 +412,7 @@
                         </div>
                     </div>
                     <script>
-                        window.location.replace(@json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])));
+                        window.location.replace(@json(route('customer.bookings.receipt', $transaksi)));
                     </script>
                 @else
                     <div class="text-center space-y-3 py-2">
@@ -446,7 +446,7 @@
         (function () {
             const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
             const payPageUrl = @json(route('customer.bookings.pay', $transaksi));
-            const receiptAutoPrintUrl = @json(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]));
+            const receiptUrl = @json(route('customer.bookings.receipt', $transaksi));
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const snapToken = @json($snap['token_snap']);
             const autoPay = @json(request()->boolean('auto_pay'));
@@ -488,7 +488,7 @@
                         confirmedCodes.includes(data?.code)
                         || confirmedStatuses.includes(data?.status_transaksi)
                     ) {
-                        redirectNow(data?.receipt_url || receiptAutoPrintUrl);
+                        redirectNow(data?.receipt_url || receiptUrl);
                         return true;
                     }
 

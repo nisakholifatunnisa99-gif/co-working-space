@@ -576,10 +576,8 @@ class OrderMenuController extends Controller
             'table_code' => $result['table_code'],
             'location' => $result['location'],
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => $result['is_zero']
-                ? route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
-                : route('customer.bookings.receipt', $transaksi),
-            'auto_print' => (bool) $result['is_zero'],
+            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'auto_print' => false,
             'snap' => $snap,
             'message' => $result['is_zero']
                 ? "Pesanan {$result['kode']} GRATIS (lunas 100% dengan poin, tanpa Midtrans) berhasil dikonfirmasi!{$pointNote}"

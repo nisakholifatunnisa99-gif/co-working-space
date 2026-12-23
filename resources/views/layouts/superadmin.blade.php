@@ -102,6 +102,8 @@
                     </a>
                 @endforeach
             </nav>
+
+            @include('partials.extra-role-nav')
         </div>
 
         <div class="pt-4 border-t border-slate-200/80 px-2">
