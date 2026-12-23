@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.admin'))
 
 @php
     $summary = $summary ?? [

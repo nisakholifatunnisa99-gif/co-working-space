@@ -1,4 +1,4 @@
-@extends('layouts.owner')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.owner'))
 
 @section('title', 'Laporan Keuangan Owner — Pangrango Space')
 

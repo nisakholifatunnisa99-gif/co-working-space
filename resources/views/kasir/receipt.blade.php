@@ -1,4 +1,4 @@
-@extends($layoutName ?? 'layouts.kasir')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), $layoutName ?? 'layouts.kasir'))
 
 @section('title', 'Struk Transaksi ' . $transaksi->kode_transaksi . ' — Pangrango Space')
 

@@ -92,8 +92,8 @@ class BookingPaymentWebhookTest extends TestCase
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
             ])
-            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
-            ->assertSessionHas('auto_print_receipt', true)
+            ->assertRedirect(route('customer.bookings.receipt', $transaksi))
+            ->assertSessionMissing('auto_print_receipt')
             ->assertSessionHas('success');
 
         // 3. Verifikasi transaksi menjadi terkonfirmasi + invoice + poin terpakai + email terkirim
@@ -419,8 +419,8 @@ class BookingPaymentWebhookTest extends TestCase
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
             ])
-            ->assertRedirect(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
-            ->assertSessionHas('auto_print_receipt', true);
+            ->assertRedirect(route('customer.bookings.receipt', $transaksi))
+            ->assertSessionMissing('auto_print_receipt');
 
         $transaksi->refresh();
         $poin = Poin::query()->where('id_pengguna', $pelanggan->id_pengguna)->firstOrFail();
@@ -640,40 +640,46 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertDontSee('Lihat Struk Booking')
             ->assertDontSee('Lihat Struk Pesanan');
 
-        // Setelah bayar via simulate -> langsung diarahkan ke halaman struk dengan autoprint=1
-        $expectedAutoPrintUrl = route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        // Setelah bayar via simulate -> langsung diarahkan ke halaman struk pelanggan TANPA autoprint
+        $expectedReceiptUrl = route('customer.bookings.receipt', $transaksi);
         $this->actingAs($pelanggan)
             ->post(route('customer.bookings.simulate', $transaksi), [
                 'scenario' => 'settlement',
                 'payment_type' => 'qris',
             ])
-            ->assertRedirect($expectedAutoPrintUrl)
-            ->assertSessionHas('auto_print_receipt', true);
+            ->assertRedirect($expectedReceiptUrl)
+            ->assertSessionMissing('auto_print_receipt');
 
-        // Membuka halaman struk dengan autoprint=1 menyertakan skrip window.print() otomatis
+        // Halaman struk pelanggan (meski dibuka dengan ?autoprint=1) TIDAK boleh memuat skrip window.print() otomatis
         $this->actingAs($pelanggan)
-            ->get($expectedAutoPrintUrl)
+            ->get($expectedReceiptUrl)
             ->assertOk()
-            ->assertSee('data-auto-print-receipt="1"', false)
-            ->assertSee('window.print()', false);
+            ->assertDontSee('data-auto-print-receipt="1"', false)
+            ->assertDontSee('window.print()', false);
 
-        // Membuka kembali halaman bayar pada transaksi yang sudah lunas langsung redirect ke struk autoprint
+        $this->actingAs($pelanggan)
+            ->get(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
+            ->assertOk()
+            ->assertDontSee('data-auto-print-receipt="1"', false)
+            ->assertDontSee('window.print()', false);
+
+        // Membuka kembali halaman bayar pada transaksi yang sudah lunas langsung redirect ke struk tanpa autoprint
         $this->actingAs($pelanggan)
             ->get(route('customer.bookings.pay', $transaksi))
-            ->assertRedirect($expectedAutoPrintUrl);
+            ->assertRedirect($expectedReceiptUrl);
 
-        // Endpoint sync-status JSON mengembalikan receipt_url autoprint untuk transaksi yang sudah lunas
+        // Endpoint sync-status JSON mengembalikan receipt_url tanpa autoprint untuk pelanggan
         $this->actingAs($pelanggan)
             ->postJson(route('customer.bookings.sync-status', $transaksi))
             ->assertOk()
             ->assertJson([
                 'ok' => true,
                 'code' => 'ALREADY_FINAL',
-                'receipt_url' => $expectedAutoPrintUrl,
-                'auto_print' => true,
+                'receipt_url' => $expectedReceiptUrl,
+                'auto_print' => false,
             ]);
 
-        // Kasir POS juga mengembalikan receipt_url dengan autoprint=1 dan halaman struk kasir memuat window.print() otomatis
+        // Kasir POS WAJIB tetap mengembalikan receipt_url dengan autoprint=1 dan halaman struk kasir memuat window.print() otomatis
         $kasirRes = $this->actingAs($kasir)
             ->postJson(route('kasir.menu.store'), [
                 'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],

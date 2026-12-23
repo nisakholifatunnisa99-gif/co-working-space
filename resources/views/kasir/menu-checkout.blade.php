@@ -1,4 +1,4 @@
-@extends('layouts.kasir')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.kasir'))
 
 @php
     $checkoutPayload = [

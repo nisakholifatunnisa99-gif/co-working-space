@@ -1,4 +1,4 @@
-@extends('layouts.finance')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.finance'))
 
 @section('title', 'Laporan Keuangan Finance — Pangrango Space')
 
