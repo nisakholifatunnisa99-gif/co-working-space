@@ -200,6 +200,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account'])->
     Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->middleware('permission:manajemen_fasilitas,D,admin')->name('facilities.destroy');
 
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->middleware('permission:manajemen_pesanan,R,admin,R|C|U|D|A')->name('orders');
+    Route::get('/pesanan/{transaksi}/struk', [AdminOrderController::class, 'receipt'])->middleware('permission:manajemen_pesanan,R,admin,R|C|U|D|A')->name('orders.receipt');
     Route::get('/qr-meja', [TableQrController::class, 'adminIndex'])->middleware('role:admin')->name('table-qr');
     Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])
         ->middleware('permission:manajemen_ruangan|manajemen_menu_paket|manajemen_fasilitas|laporan_operasional,R,admin')

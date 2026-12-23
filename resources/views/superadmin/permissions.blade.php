@@ -32,7 +32,7 @@
                 manajemen_fasilitas: 'Manajemen Fasilitas Admin & Persetujuan Owner',
                 manajemen_kategori: 'Tambah / Kelola Kategori Menu Admin',
                 manajemen_menu_paket: 'Manajemen Menu & Paket Admin & Persetujuan Owner',
-                manajemen_pesanan: 'Daftar Pesanan Admin & Perubahan Status Kasir',
+                manajemen_pesanan: 'Riwayat Transaksi Admin & Perubahan Status Kasir',
                 verifikasi_pembayaran_refund: 'Daftar Refund & Riwayat Transaksi Finance',
                 laporan_keuangan: 'Laporan Keuangan Finance & Owner (PDF/Excel)',
                 laporan_operasional: 'Laporan Operasional Owner & Riwayat Pengajuan Admin',

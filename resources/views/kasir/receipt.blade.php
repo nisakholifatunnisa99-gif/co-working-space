@@ -1,4 +1,4 @@
-@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.kasir'))
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), $layoutName ?? 'layouts.kasir'))
 
 @section('title', 'Struk Transaksi ' . $transaksi->kode_transaksi . ' — Pangrango Space')
 
@@ -78,7 +78,7 @@
         {{-- Toolbar Aksi --}}
         <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 print:hidden">
             <a
-                href="{{ route('kasir.transactions') }}"
+                href="{{ $backUrl ?? route('kasir.transactions') }}"
                 wire:navigate
                 class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all duration-200 active:scale-95"
             >
@@ -89,20 +89,22 @@
             </a>
 
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-                <a
-                    href="{{ route('kasir.menu') }}"
-                    wire:navigate
-                    class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
-                >
-                    + Pesan Menu
-                </a>
-                <a
-                    href="{{ route('kasir.rooms') }}"
-                    wire:navigate
-                    class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
-                >
-                    + Pesan Ruangan
-                </a>
+                @if ($showPosActions ?? true)
+                    <a
+                        href="{{ route('kasir.menu') }}"
+                        wire:navigate
+                        class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
+                    >
+                        + Pesan Menu
+                    </a>
+                    <a
+                        href="{{ route('kasir.rooms') }}"
+                        wire:navigate
+                        class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
+                    >
+                        + Pesan Ruangan
+                    </a>
+                @endif
                 <button
                     @click="saveAsPng()"
                     :disabled="savingPng"
