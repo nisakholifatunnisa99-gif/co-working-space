@@ -1,4 +1,4 @@
-@extends('layouts.kasir')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.kasir'))
 
 @php
     $kasirDate = $kasirDate ?? \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y') . ' · Jl. Pinus Tinggi No. 27, Bogor';

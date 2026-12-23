@@ -416,4 +416,91 @@ class SuperAdminAccountAndPermissionTest extends TestCase
             'modul' => 'hak_akses',
         ]);
     }
+
+    public function test_cross_role_permission_grant_enables_customer_to_create_rooms_in_own_layout(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $customer = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $existingRoom = Ruangan::query()->create([
+            'nama_ruangan' => 'Ruang Eksisting',
+            'slug' => 'ruang-eksisting',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 4,
+            'harga_ruangan' => 100000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+
+        // 1. Default pelanggan (hanya izin pasif R bawaan) -> tidak boleh buka halaman Manajemen Ruangan Admin
+        $this->actingAs($customer)->get(route('admin.spaces'))->assertStatus(403);
+        $this->actingAs($customer)->get(route('admin.spaces.create'))->assertStatus(403);
+        $this->actingAs($customer)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('Akses Tambahan');
+
+        // 2. Superadmin memberikan izin Create (C) saja pada manajemen_ruangan untuk Customer
+        $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'manajemen_ruangan',
+            'role' => 'pelanggan',
+            'perms' => ['C'],
+        ])->assertOk();
+
+        // Sidebar Customer langsung menampilkan Akses Tambahan -> Manajemen Ruangan
+        $this->flushSession()->actingAs($customer)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Akses Tambahan')
+            ->assertSee(route('admin.spaces'), false);
+
+        // Customer bisa membuka daftar ruangan (dalam layout Customer) & melihat tombol Tambah, tanpa Edit/Hapus
+        $this->flushSession()->actingAs($customer)->get(route('admin.spaces'))
+            ->assertOk()
+            ->assertSee('+ Tambah Ruangan')
+            ->assertDontSee('Edit Ruangan')
+            ->assertDontSee('Hapus ruangan')
+            ->assertSee('Pesan Ruangan');
+
+        // Customer bisa membuka form tambah ruangan & menyimpan ruangan baru (menunggu persetujuan Owner)
+        $this->flushSession()->actingAs($customer)->get(route('admin.spaces.create'))
+            ->assertOk()
+            ->assertSee('Tambah Ruangan')
+            ->assertSee('Pesan Ruangan');
+
+        $this->flushSession()->actingAs($customer)->post(route('admin.spaces.store'), [
+            'nama_ruangan' => 'Ruang Karya Customer',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 6,
+            'harga_ruangan' => '150.000',
+            'status_aktif' => '1',
+            'deskripsi' => 'Ruangan dibuat oleh Customer via RBAC dinamis',
+        ])->assertRedirect(route('admin.spaces'));
+
+        $this->assertDatabaseHas('ruangan', [
+            'nama_ruangan' => 'Ruang Karya Customer',
+            'status_persetujuan' => 'menunggu',
+        ]);
+
+        // Customer tetap ditolak 403 untuk Edit / Hapus karena hanya diberi izin C
+        $this->flushSession()->actingAs($customer)->get(route('admin.spaces.edit', $existingRoom))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->delete(route('admin.spaces.destroy', $existingRoom))->assertStatus(403);
+
+        // 3. Superadmin memberikan Read (R) pada laporan_operasional untuk Customer
+        $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'laporan_operasional',
+            'role' => 'pelanggan',
+            'perms' => ['R'],
+        ])->assertOk();
+
+        $this->flushSession()->actingAs($customer)->get(route('owner.operational'))
+            ->assertOk()
+            ->assertSee('Pesan Ruangan');
+
+        // 4. Reset ke default -> akses lintas-role langsung dicabut kembali
+        $this->flushSession()->actingAs($superadmin)->postJson(route('superadmin.permissions.reset'))->assertOk();
+        $this->flushSession()->actingAs($customer)->get(route('admin.spaces'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('admin.spaces.create'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('owner.operational'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('Akses Tambahan');
+    }
 }

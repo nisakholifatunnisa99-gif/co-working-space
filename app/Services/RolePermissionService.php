@@ -403,6 +403,258 @@ class RolePermissionService
     }
 
     /**
+     * Mengembalikan izin default untuk satu pasangan (peran, modul).
+     *
+     * @return list<string>
+     */
+    public static function defaultPermissionsFor(string $peran, string $moduleCode): array
+    {
+        foreach (self::defaultMatrixDefinition() as $mod) {
+            if ($mod['code'] === $moduleCode) {
+                return $mod['perms'][$peran] ?? [];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Memeriksa akses lintas-role berdasarkan matriks database:
+     * - Jika peran termasuk `$primaryRoles`, cek langsung izin modul terhadap `$primaryActions`.
+     * - Jika peran di luar `$primaryRoles`, izinkan bila peran memiliki salah satu `$crossRoleActions`
+     *   DAN terdapat hak akses tambahan di luar izin default peran tersebut (mencegah izin `R` pasif
+     *   bawaan atau overlap default membuka halaman role lain tanpa sengaja).
+     *
+     * @param  list<string>  $moduleCodes
+     * @param  list<string>  $primaryActions
+     * @param  list<string>  $primaryRoles
+     * @param  ?list<string>  $crossRoleActions
+     */
+    public function hasRoutePermission(
+        string $peran,
+        array $moduleCodes,
+        array $primaryActions,
+        array $primaryRoles = [],
+        ?array $crossRoleActions = null,
+    ): bool {
+        if ($primaryRoles === [] || in_array($peran, $primaryRoles, true)) {
+            return $this->hasAnyPermission($peran, $moduleCodes, $primaryActions);
+        }
+
+        $targetActions = $crossRoleActions ?? $primaryActions;
+        $normalizedActions = $this->normalizeActionList($targetActions);
+        if ($normalizedActions === [] || $moduleCodes === []) {
+            return false;
+        }
+
+        $roleMap = $this->permissionsForRole($peran);
+        foreach ($moduleCodes as $rawModule) {
+            $moduleCode = trim($rawModule);
+            $granted = $roleMap[$moduleCode] ?? [];
+            $default = self::defaultPermissionsFor($peran, $moduleCode);
+
+            // Harus ada izin baru di luar default agar overlap default tidak bocor
+            if (array_diff($granted, $default) === []) {
+                continue;
+            }
+
+            foreach ($normalizedActions as $code) {
+                if (in_array($code, $granted, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $actions
+     * @return list<string>
+     */
+    private function normalizeActionList(array $actions): array
+    {
+        return array_values(array_filter(array_map(
+            static fn (string $aksi): ?string => match (strtoupper(trim($aksi))) {
+                'C', 'CREATE' => 'C',
+                'R', 'READ' => 'R',
+                'U', 'UPDATE' => 'U',
+                'D', 'DELETE' => 'D',
+                'A', 'APPROVE' => 'A',
+                default => null,
+            },
+            $actions
+        )));
+    }
+
+    /**
+     * Mengembalikan nama layout Blade sesuai peran pengguna yang sedang login.
+     */
+    public function layoutForRole(string $peran): string
+    {
+        return match ($peran) {
+            Pengguna::PERAN_PELANGGAN => 'layouts.customer',
+            Pengguna::PERAN_KASIR => 'layouts.kasir',
+            Pengguna::PERAN_FINANCE => 'layouts.finance',
+            Pengguna::PERAN_ADMIN => 'layouts.admin',
+            Pengguna::PERAN_SUPERADMIN => 'layouts.superadmin',
+            Pengguna::PERAN_OWNER => 'layouts.owner',
+            default => 'layouts.customer',
+        };
+    }
+
+    /**
+     * Mengembalikan layout Blade milik user yang sedang login (agar halaman lintas-role
+     * tetap berada dalam kerangka sidebar peran user tersebut).
+     */
+    public function layoutForUser(?Pengguna $user = null, string $fallback = 'layouts.admin'): string
+    {
+        $resolved = $user ?? auth()->user();
+        if (! $resolved instanceof Pengguna) {
+            return $fallback;
+        }
+
+        return $this->layoutForRole((string) $resolved->peran);
+    }
+
+    /**
+     * Daftar menu sidebar tambahan untuk hak akses lintas-role yang diberikan Super Admin.
+     *
+     * @return list<array{label: string, href: string, active: bool, icon: string}>
+     */
+    public function extraSidebarMenusFor(?Pengguna $user = null): array
+    {
+        $resolved = $user ?? auth()->user();
+        if (! $resolved instanceof Pengguna) {
+            return [];
+        }
+
+        $role = (string) $resolved->peran;
+        $definitions = [
+            [
+                'module' => 'manajemen_ruangan',
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Ruangan',
+                'route' => 'admin.spaces',
+                'active' => 'admin.spaces*',
+                'icon' => 'lucide:building-2',
+            ],
+            [
+                'module' => 'manajemen_menu_paket',
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Menu & Paket',
+                'route' => 'admin.menus',
+                'active' => ['admin.menus*', 'admin.packages*'],
+                'icon' => 'lucide:coffee',
+            ],
+            [
+                'module' => 'manajemen_fasilitas',
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Fasilitas',
+                'route' => 'admin.facilities',
+                'active' => 'admin.facilities*',
+                'icon' => 'lucide:sliders-horizontal',
+            ],
+            [
+                'module' => 'manajemen_pesanan',
+                'primary' => [Pengguna::PERAN_ADMIN, Pengguna::PERAN_KASIR],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Daftar Pesanan',
+                'route' => 'admin.orders',
+                'active' => 'admin.orders*',
+                'icon' => 'lucide:clipboard-list',
+            ],
+            [
+                'module' => 'transaksi_pos',
+                'primary' => [Pengguna::PERAN_KASIR],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Transaksi Menu (POS)',
+                'route' => 'kasir.menu',
+                'active' => 'kasir.menu*',
+                'icon' => 'lucide:utensils',
+            ],
+            [
+                'module' => 'transaksi_pos',
+                'primary' => [Pengguna::PERAN_KASIR],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Transaksi Ruangan (POS)',
+                'route' => 'kasir.rooms',
+                'active' => 'kasir.rooms*',
+                'icon' => 'lucide:door-open',
+            ],
+            [
+                'module' => 'verifikasi_pembayaran_refund',
+                'primary' => [Pengguna::PERAN_FINANCE],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Daftar Refund',
+                'route' => 'finance.refunds',
+                'active' => 'finance.refunds*',
+                'icon' => 'lucide:wallet',
+            ],
+            [
+                'module' => 'laporan_keuangan',
+                'primary' => [Pengguna::PERAN_FINANCE, Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Laporan Keuangan',
+                'route' => 'finance.reports',
+                'active' => 'finance.reports*',
+                'icon' => 'lucide:landmark',
+            ],
+            [
+                'module' => 'laporan_operasional',
+                'primary' => [Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Laporan Operasional',
+                'route' => 'owner.operational',
+                'active' => 'owner.operational*',
+                'icon' => 'lucide:bar-chart-3',
+            ],
+            [
+                'module' => 'pengaturan_sistem',
+                'primary' => [Pengguna::PERAN_SUPERADMIN, Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Hak Akses',
+                'route' => 'superadmin.permissions',
+                'active' => 'superadmin.permissions*',
+                'icon' => 'lucide:shield-check',
+            ],
+            [
+                'module' => 'katalog_pemesanan_mandiri',
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C'],
+                'label' => 'Pesan Ruangan (Customer)',
+                'route' => 'customer.spaces',
+                'active' => 'customer.spaces*',
+                'icon' => 'lucide:calendar',
+            ],
+        ];
+
+        $items = [];
+        foreach ($definitions as $def) {
+            if (in_array($role, $def['primary'], true)) {
+                continue;
+            }
+
+            if (! $this->hasRoutePermission($role, [$def['module']], $def['actions'], $def['primary'], $def['actions'])) {
+                continue;
+            }
+
+            $activePatterns = (array) $def['active'];
+            $items[] = [
+                'label' => $def['label'],
+                'href' => route($def['route']),
+                'active' => request()->routeIs(...$activePatterns),
+                'icon' => $def['icon'],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
      * @param  array<int, string>  $perms
      * @return list<string>
      */

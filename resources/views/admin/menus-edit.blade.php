@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.admin'))
 
 @section('title', 'Edit Menu — Admin Pangrango Space')
 

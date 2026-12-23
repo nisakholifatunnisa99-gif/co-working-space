@@ -1,4 +1,4 @@
-@extends('layouts.finance')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.finance'))
 
 @php
     $refunds = $refunds ?? [];
