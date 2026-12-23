@@ -21,6 +21,7 @@ class EnsureRoleHasPermission
         string $action,
         ?string $primaryRoles = null,
         ?string $crossRoleActions = null,
+        ?string $mode = null,
     ): Response {
         $user = $request->user();
 
@@ -43,8 +44,9 @@ class EnsureRoleHasPermission
         $crossActions = $crossRoleActions !== null && trim($crossRoleActions) !== ''
             ? array_values(array_filter(array_map('trim', explode('|', $crossRoleActions))))
             : null;
+        $strictDefaultDiff = strtolower(trim((string) $mode)) === 'strict';
 
-        if (! $this->rolePermissionService->hasRoutePermission((string) $user->peran, $modules, $actions, $primaries, $crossActions)) {
+        if (! $this->rolePermissionService->hasRoutePermission((string) $user->peran, $modules, $actions, $primaries, $crossActions, $strictDefaultDiff)) {
             $message = 'Akses ditolak: peran Anda tidak memiliki hak akses pada modul ini.';
 
             if ($request->expectsJson() || $request->is('api/*')) {

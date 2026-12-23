@@ -2,6 +2,15 @@
 
 @php
     $approvals = $approvals ?? [];
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_OWNER);
+    $canApproveChanges = $permService->hasRoutePermission(
+        $userRole,
+        ['persetujuan_perubahan'],
+        ['R', 'A'],
+        [\App\Models\Pengguna::PERAN_OWNER],
+        ['A']
+    );
     $approvalsConfig = [
         'approvals' => $approvals,
     ];
@@ -161,22 +170,24 @@
                     </div>
 
                     {{-- Tombol Aksi --}}
-                    <div x-show="item.status === 'Pending'" class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 pt-1">
-                        <button
-                            @click="openApprove(item)"
-                            type="button"
-                            class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
-                        >
-                            Setujui &amp; Terapkan Data
-                        </button>
-                        <button
-                            @click="openReject(item)"
-                            type="button"
-                            class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold transition-colors cursor-pointer"
-                        >
-                            Tolak Perubahan
-                        </button>
-                    </div>
+                    @if ($canApproveChanges)
+                        <div x-show="item.status === 'Pending'" class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 pt-1">
+                            <button
+                                @click="openApprove(item)"
+                                type="button"
+                                class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
+                            >
+                                Setujui &amp; Terapkan Data
+                            </button>
+                            <button
+                                @click="openReject(item)"
+                                type="button"
+                                class="w-full sm:w-auto text-center px-5 py-2.5 sm:py-2 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-xs font-bold transition-colors cursor-pointer"
+                            >
+                                Tolak Perubahan
+                            </button>
+                        </div>
+                    @endif
                 </article>
             </template>
 

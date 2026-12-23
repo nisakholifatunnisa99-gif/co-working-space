@@ -503,31 +503,6 @@ class SuperAdminController extends Controller
 
         $actor = $request->user();
 
-        // Cegah Super Admin mengunci dirinya sendiri dari modul Pengaturan Sistem
-        if (
-            $validated['role'] === Pengguna::PERAN_SUPERADMIN
-            && $validated['module_code'] === 'pengaturan_sistem'
-        ) {
-            $missingRequired = array_values(array_diff(
-                RolePermissionService::REQUIRED_SUPERADMIN_SYSTEM_PERMS,
-                $validated['perms']
-            ));
-
-            if ($missingRequired !== []) {
-                $lockMessage = 'Hak akses Read (R) dan Update (U) Superadmin pada modul Pengaturan Sistem wajib aktif agar tidak terkunci dari sistem.';
-
-                if ($request->expectsJson()) {
-                    return response()->json([
-                        'ok' => false,
-                        'message' => $lockMessage,
-                        'errors' => ['perms' => [$lockMessage]],
-                    ], 422);
-                }
-
-                return redirect()->route('superadmin.permissions')->withErrors(['perms' => $lockMessage]);
-            }
-        }
-
         $updated = DB::transaction(function () use ($validated, $actor, $request): array {
             $result = $this->rolePermissions->updateRoleModulePermission(
                 moduleCode: $validated['module_code'],

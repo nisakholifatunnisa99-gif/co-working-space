@@ -4,6 +4,9 @@
     $menuOrders = $menuOrders ?? [];
     $roomOrders = $roomOrders ?? [];
     $initialTab = $initialTab ?? (request('tab', 'menu') === 'ruangan' ? 'ruangan' : 'menu');
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_KASIR);
+    $canUpdateStatus = $permService->hasPermission($userRole, 'perubahan_status_transaksi', 'U');
 
     $statusPayload = [
         'initialTab' => $initialTab,
@@ -277,34 +280,38 @@
                                     ></span>
                                 </td>
                                 <td class="py-3.5 px-5 whitespace-nowrap text-right align-middle">
-                                    <div class="inline-flex items-center justify-end gap-2">
-                                        <button
-                                            x-show="order.status === 'Sedang Disiapkan'"
-                                            @click="updateMenuStatus(order, 'disajikan')"
-                                            :disabled="isMenuLoading(order.id)"
-                                            type="button"
-                                            class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
-                                        >
-                                            <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
-                                        </button>
+                                    @if ($canUpdateStatus)
+                                        <div class="inline-flex items-center justify-end gap-2">
+                                            <button
+                                                x-show="order.status === 'Sedang Disiapkan'"
+                                                @click="updateMenuStatus(order, 'disajikan')"
+                                                :disabled="isMenuLoading(order.id)"
+                                                type="button"
+                                                class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
+                                            >
+                                                <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
+                                            </button>
 
-                                        <template x-if="order.status !== 'Sedang Disiapkan'">
-                                            <div class="inline-flex items-center gap-2">
-                                                <span class="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-emerald-700">
-                                                    <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
-                                                    Selesai
-                                                </span>
-                                                <button
-                                                    @click="updateMenuStatus(order, 'diproses')"
-                                                    :disabled="isMenuLoading(order.id)"
-                                                    type="button"
-                                                    class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
-                                                >
-                                                    Kembalikan
-                                                </button>
-                                            </div>
-                                        </template>
-                                    </div>
+                                            <template x-if="order.status !== 'Sedang Disiapkan'">
+                                                <div class="inline-flex items-center gap-2">
+                                                    <span class="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-emerald-700">
+                                                        <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
+                                                        Selesai
+                                                    </span>
+                                                    <button
+                                                        @click="updateMenuStatus(order, 'diproses')"
+                                                        :disabled="isMenuLoading(order.id)"
+                                                        type="button"
+                                                        class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-slate-600 font-sans text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                                    >
+                                                        Kembalikan
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    @else
+                                        <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                    @endif
                                 </td>
                             </tr>
                         </template>
@@ -368,35 +375,39 @@
                                     ></span>
                                 </td>
                                 <td class="py-3.5 px-5 whitespace-nowrap text-right align-middle">
-                                    <div class="inline-flex items-center justify-end gap-1.5">
-                                        <button
-                                            @click="setRoomStatus(room, 'checkin')"
-                                            :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                            :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
-                                            type="button"
-                                            class="px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
-                                        >
-                                            Check-in
-                                        </button>
-                                        <button
-                                            @click="setRoomStatus(room, 'checkout')"
-                                            :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
-                                            :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
-                                            type="button"
-                                            class="px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
-                                        >
-                                            Check-out
-                                        </button>
-                                        <button
-                                            @click="setRoomStatus(room, 'no_show')"
-                                            :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                            :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
-                                            type="button"
-                                            class="px-3.5 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
-                                        >
-                                            No Show
-                                        </button>
-                                    </div>
+                                    @if ($canUpdateStatus)
+                                        <div class="inline-flex items-center justify-end gap-1.5">
+                                            <button
+                                                @click="setRoomStatus(room, 'checkin')"
+                                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
+                                                :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
+                                                type="button"
+                                                class="px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
+                                            >
+                                                Check-in
+                                            </button>
+                                            <button
+                                                @click="setRoomStatus(room, 'checkout')"
+                                                :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
+                                                :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
+                                                type="button"
+                                                class="px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
+                                            >
+                                                Check-out
+                                            </button>
+                                            <button
+                                                @click="setRoomStatus(room, 'no_show')"
+                                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
+                                                :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
+                                                type="button"
+                                                class="px-3.5 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
+                                            >
+                                                No Show
+                                            </button>
+                                        </div>
+                                    @else
+                                        <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                    @endif
                                 </td>
                             </tr>
                         </template>

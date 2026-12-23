@@ -34,181 +34,199 @@ class RolePermissionService
     ];
 
     /**
-     * Definisi default matriks CRUDA per modul dan peran.
+     * Definisi default matriks hak akses per modul dan peran.
      *
      * @return list<array{code: string, module: string, urutan: int, perms: array<string, list<string>>}>
      */
     public static function defaultMatrixDefinition(): array
     {
+        $allRoles = [
+            Pengguna::PERAN_PELANGGAN => ['C', 'R', 'U', 'D', 'A'],
+            Pengguna::PERAN_KASIR => ['C', 'R', 'U', 'D', 'A'],
+            Pengguna::PERAN_FINANCE => ['C', 'R', 'U', 'D', 'A'],
+            Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D', 'A'],
+            Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
+            Pengguna::PERAN_OWNER => ['C', 'R', 'U', 'D', 'A'],
+        ];
+
+        $only = static function (array $allowedRoles): array {
+            $map = [];
+            foreach (self::ROLE_COLUMNS as $col) {
+                $roleKey = $col['key'];
+                $map[$roleKey] = in_array($roleKey, $allowedRoles, true) ? ['C', 'R', 'U', 'D', 'A'] : [];
+            }
+
+            return $map;
+        };
+
         return [
             [
-                'code' => 'registrasi_profil',
-                'module' => 'Registrasi & Profil Pribadi',
+                'code' => 'pesan_menu_pelanggan',
+                'module' => 'Pesan Menu (Alur Pelanggan)',
                 'urutan' => 1,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['C', 'R', 'U'],
-                    Pengguna::PERAN_KASIR => ['C', 'R', 'U'],
-                    Pengguna::PERAN_FINANCE => ['C', 'R', 'U'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['C', 'R', 'U'],
-                ],
+                'perms' => $only([Pengguna::PERAN_PELANGGAN]),
             ],
             [
-                'code' => 'katalog_pemesanan_mandiri',
-                'module' => 'Katalog & Pemesanan Mandiri',
+                'code' => 'pesan_ruangan_pelanggan',
+                'module' => 'Pesan Ruangan (Alur Pelanggan)',
                 'urutan' => 2,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['C', 'R'],
-                    Pengguna::PERAN_KASIR => [],
-                    Pengguna::PERAN_FINANCE => [],
-                    Pengguna::PERAN_ADMIN => [],
-                    Pengguna::PERAN_SUPERADMIN => [],
-                    Pengguna::PERAN_OWNER => [],
-                ],
+                'perms' => $only([Pengguna::PERAN_PELANGGAN]),
             ],
             [
-                'code' => 'riwayat_transaksi_pribadi',
-                'module' => 'Riwayat Transaksi Pribadi',
+                'code' => 'beranda_pelanggan',
+                'module' => 'Beranda Pelanggan',
                 'urutan' => 3,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['C', 'R', 'U'],
-                    Pengguna::PERAN_KASIR => [],
-                    Pengguna::PERAN_FINANCE => [],
-                    Pengguna::PERAN_ADMIN => [],
-                    Pengguna::PERAN_SUPERADMIN => [],
-                    Pengguna::PERAN_OWNER => [],
-                ],
+                'perms' => $only([Pengguna::PERAN_PELANGGAN]),
             ],
             [
-                'code' => 'transaksi_pos',
-                'module' => 'Transaksi POS / Penjualan Langsung',
+                'code' => 'riwayat_pesanan_pribadi',
+                'module' => 'Riwayat Pesanan Pribadi',
                 'urutan' => 4,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => ['C', 'R', 'U'],
-                    Pengguna::PERAN_FINANCE => [],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => [],
-                ],
+                'perms' => $only([Pengguna::PERAN_PELANGGAN]),
+            ],
+            [
+                'code' => 'riwayat_poin_pribadi',
+                'module' => 'Riwayat Poin Pribadi',
+                'urutan' => 5,
+                'perms' => $only([Pengguna::PERAN_PELANGGAN]),
+            ],
+            [
+                'code' => 'ubah_password',
+                'module' => 'Ubah Password',
+                'urutan' => 6,
+                'perms' => $allRoles,
+            ],
+            [
+                'code' => 'beranda_admin',
+                'module' => 'Beranda Admin',
+                'urutan' => 7,
+                'perms' => $only([Pengguna::PERAN_ADMIN]),
             ],
             [
                 'code' => 'manajemen_ruangan',
-                'module' => 'Manajemen Ruangan',
-                'urutan' => 5,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['R'],
-                    Pengguna::PERAN_KASIR => ['R'],
-                    Pengguna::PERAN_FINANCE => ['R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
-            ],
-            [
-                'code' => 'manajemen_fasilitas',
-                'module' => 'Manajemen Fasilitas',
-                'urutan' => 6,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['R'],
-                    Pengguna::PERAN_KASIR => ['R'],
-                    Pengguna::PERAN_FINANCE => ['R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
-            ],
-            [
-                'code' => 'manajemen_kategori',
-                'module' => 'Manajemen Kategori',
-                'urutan' => 7,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => ['R'],
-                    Pengguna::PERAN_FINANCE => ['R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'module' => 'Manajemen Ruangan (CRUD)',
+                'urutan' => 8,
+                'perms' => $only([Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
             [
                 'code' => 'manajemen_menu_paket',
-                'module' => 'Manajemen Menu & Paket Menu',
-                'urutan' => 8,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => ['R'],
-                    Pengguna::PERAN_KASIR => ['R'],
-                    Pengguna::PERAN_FINANCE => ['R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'D'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
-            ],
-            [
-                'code' => 'manajemen_pesanan',
-                'module' => 'Manajemen Pesanan & Pengiriman',
+                'module' => 'Manajemen Menu dan Paket (CRUD)',
                 'urutan' => 9,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => ['R', 'U', 'A'],
-                    Pengguna::PERAN_FINANCE => ['R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R', 'U', 'A'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'perms' => $only([Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
             [
-                'code' => 'verifikasi_pembayaran_refund',
-                'module' => 'Verifikasi Pembayaran & Refund',
+                'code' => 'riwayat_transaksi',
+                'module' => 'Riwayat Transaksi',
                 'urutan' => 10,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => [],
-                    Pengguna::PERAN_FINANCE => ['R', 'U', 'A'],
-                    Pengguna::PERAN_ADMIN => [],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'perms' => $only([Pengguna::PERAN_ADMIN, Pengguna::PERAN_KASIR, Pengguna::PERAN_FINANCE, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'qr_code_meja',
+                'module' => 'QR Code Meja dan Kursi',
+                'urutan' => 11,
+                'perms' => $only([Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'riwayat_pengajuan',
+                'module' => 'Riwayat Pengajuan',
+                'urutan' => 12,
+                'perms' => $only([Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'beranda_kasir',
+                'module' => 'Beranda Kasir',
+                'urutan' => 13,
+                'perms' => $only([Pengguna::PERAN_KASIR]),
+            ],
+            [
+                'code' => 'transaksi_menu_kasir',
+                'module' => 'Transaksi Menu (Alur Kasir)',
+                'urutan' => 14,
+                'perms' => $only([Pengguna::PERAN_KASIR, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'transaksi_ruangan_kasir',
+                'module' => 'Transaksi Ruangan (Alur Kasir)',
+                'urutan' => 15,
+                'perms' => $only([Pengguna::PERAN_KASIR, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'perubahan_status_transaksi',
+                'module' => 'Perubahan Status Transaksi',
+                'urutan' => 16,
+                'perms' => $only([Pengguna::PERAN_KASIR, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'daftar_refund',
+                'module' => 'Daftar Refund',
+                'urutan' => 17,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_riwayat_transaksi_excel',
+                'module' => 'Ekspor Riwayat Transaksi Excel',
+                'urutan' => 18,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_riwayat_transaksi_pdf',
+                'module' => 'Ekspor Riwayat Transaksi PDF',
+                'urutan' => 19,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'beranda_owner',
+                'module' => 'Beranda Owner',
+                'urutan' => 20,
+                'perms' => $only([Pengguna::PERAN_OWNER]),
+            ],
+            [
+                'code' => 'persetujuan_perubahan',
+                'module' => 'Persetujuan Perubahan',
+                'urutan' => 21,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'audit_log',
+                'module' => 'Audit Log',
+                'urutan' => 22,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
             ],
             [
                 'code' => 'laporan_keuangan',
-                'module' => 'Laporan Keuangan & Laba Rugi',
-                'urutan' => 11,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => [],
-                    Pengguna::PERAN_FINANCE => ['C', 'R'],
-                    Pengguna::PERAN_ADMIN => [],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'module' => 'Laporan Keuangan',
+                'urutan' => 23,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
             ],
             [
                 'code' => 'laporan_operasional',
-                'module' => 'Laporan Penjualan & Operasional',
-                'urutan' => 12,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => ['R'],
-                    Pengguna::PERAN_FINANCE => ['C', 'R'],
-                    Pengguna::PERAN_ADMIN => ['C', 'R'],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'module' => 'Laporan Operasional',
+                'urutan' => 24,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
             [
-                'code' => 'pengaturan_sistem',
-                'module' => 'Pengaturan Poin, Pajak & Hak Akses',
-                'urutan' => 13,
-                'perms' => [
-                    Pengguna::PERAN_PELANGGAN => [],
-                    Pengguna::PERAN_KASIR => [],
-                    Pengguna::PERAN_FINANCE => [],
-                    Pengguna::PERAN_ADMIN => [],
-                    Pengguna::PERAN_SUPERADMIN => ['C', 'R', 'U', 'D', 'A'],
-                    Pengguna::PERAN_OWNER => ['R'],
-                ],
+                'code' => 'ekspor_laporan_keuangan_excel',
+                'module' => 'Ekspor Laporan Keuangan Excel',
+                'urutan' => 25,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_keuangan_pdf',
+                'module' => 'Ekspor Laporan Keuangan PDF',
+                'urutan' => 26,
+                'perms' => $only([Pengguna::PERAN_FINANCE, Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_operasional_pdf',
+                'module' => 'Ekspor Laporan Operasional PDF',
+                'urutan' => 27,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_operasional_excel',
+                'module' => 'Ekspor Laporan Operasional Excel',
+                'urutan' => 28,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
         ];
     }
@@ -436,6 +454,7 @@ class RolePermissionService
         array $primaryActions,
         array $primaryRoles = [],
         ?array $crossRoleActions = null,
+        bool $strictDefaultDiff = false,
     ): bool {
         if ($primaryRoles === [] || in_array($peran, $primaryRoles, true)) {
             return $this->hasAnyPermission($peran, $moduleCodes, $primaryActions);
@@ -448,13 +467,15 @@ class RolePermissionService
         }
 
         $roleMap = $this->permissionsForRole($peran);
+        $skipDefaultDiff = $peran === Pengguna::PERAN_SUPERADMIN && ! $strictDefaultDiff;
+
         foreach ($moduleCodes as $rawModule) {
             $moduleCode = trim($rawModule);
             $granted = $roleMap[$moduleCode] ?? [];
             $default = self::defaultPermissionsFor($peran, $moduleCode);
 
             // Harus ada izin baru di luar default agar overlap default tidak bocor
-            if (array_diff($granted, $default) === []) {
+            if (! $skipDefaultDiff && array_diff($granted, $default) === []) {
                 continue;
             }
 
@@ -532,7 +553,61 @@ class RolePermissionService
         $role = (string) $resolved->peran;
         $definitions = [
             [
-                'module' => 'manajemen_ruangan',
+                'modules' => ['pesan_menu_pelanggan'],
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Pesan Menu (Pelanggan)',
+                'route' => 'customer.menu',
+                'active' => 'customer.menu*',
+                'icon' => 'lucide:utensils',
+            ],
+            [
+                'modules' => ['pesan_ruangan_pelanggan'],
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Pesan Ruangan (Pelanggan)',
+                'route' => 'customer.spaces',
+                'active' => 'customer.spaces*',
+                'icon' => 'lucide:calendar',
+            ],
+            [
+                'modules' => ['beranda_pelanggan'],
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Beranda Pelanggan',
+                'route' => 'dashboard',
+                'active' => 'dashboard',
+                'icon' => 'lucide:home',
+            ],
+            [
+                'modules' => ['riwayat_pesanan_pribadi'],
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Riwayat Pesanan Pribadi',
+                'route' => 'customer.orders',
+                'active' => 'customer.orders*',
+                'icon' => 'lucide:receipt-text',
+            ],
+            [
+                'modules' => ['riwayat_poin_pribadi'],
+                'primary' => [Pengguna::PERAN_PELANGGAN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Riwayat Poin Pribadi',
+                'route' => 'customer.points',
+                'active' => 'customer.points*',
+                'icon' => 'lucide:award',
+            ],
+            [
+                'modules' => ['beranda_admin'],
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Beranda Admin',
+                'route' => 'admin.dashboard',
+                'active' => 'admin.dashboard',
+                'icon' => 'lucide:layout-dashboard',
+            ],
+            [
+                'modules' => ['manajemen_ruangan'],
                 'primary' => [Pengguna::PERAN_ADMIN],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
                 'label' => 'Manajemen Ruangan',
@@ -541,16 +616,7 @@ class RolePermissionService
                 'icon' => 'lucide:building-2',
             ],
             [
-                'module' => 'manajemen_menu_paket',
-                'primary' => [Pengguna::PERAN_ADMIN],
-                'actions' => ['R', 'C', 'U', 'D', 'A'],
-                'label' => 'Manajemen Menu & Paket',
-                'route' => 'admin.menus',
-                'active' => ['admin.menus*', 'admin.packages*'],
-                'icon' => 'lucide:coffee',
-            ],
-            [
-                'module' => 'manajemen_fasilitas',
+                'modules' => ['manajemen_ruangan'],
                 'primary' => [Pengguna::PERAN_ADMIN],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
                 'label' => 'Manajemen Fasilitas',
@@ -559,34 +625,88 @@ class RolePermissionService
                 'icon' => 'lucide:sliders-horizontal',
             ],
             [
-                'module' => 'manajemen_pesanan',
-                'primary' => [Pengguna::PERAN_ADMIN, Pengguna::PERAN_KASIR],
+                'modules' => ['manajemen_menu_paket'],
+                'primary' => [Pengguna::PERAN_ADMIN],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
-                'label' => 'Daftar Pesanan',
-                'route' => 'admin.orders',
-                'active' => 'admin.orders*',
-                'icon' => 'lucide:clipboard-list',
+                'label' => 'Manajemen Menu & Paket',
+                'route' => 'admin.menus',
+                'active' => ['admin.menus*', 'admin.packages*'],
+                'icon' => 'lucide:coffee',
             ],
             [
-                'module' => 'transaksi_pos',
+                'modules' => ['riwayat_transaksi'],
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Riwayat Transaksi (Admin)',
+                'route' => 'admin.orders',
+                'active' => 'admin.orders*',
+                'icon' => 'lucide:receipt',
+            ],
+            [
+                'modules' => ['riwayat_transaksi'],
+                'primary' => [Pengguna::PERAN_FINANCE],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Riwayat Transaksi (Finance)',
+                'route' => 'finance.transactions',
+                'active' => 'finance.transactions*',
+                'icon' => 'lucide:receipt-text',
+            ],
+            [
+                'modules' => ['qr_code_meja'],
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'QR Code Meja & Kursi',
+                'route' => 'admin.table-qr',
+                'active' => 'admin.table-qr*',
+                'icon' => 'lucide:qr-code',
+            ],
+            [
+                'modules' => ['riwayat_pengajuan'],
+                'primary' => [Pengguna::PERAN_ADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Riwayat Pengajuan',
+                'route' => 'admin.submissions',
+                'active' => 'admin.submissions*',
+                'icon' => 'lucide:history',
+            ],
+            [
+                'modules' => ['beranda_kasir'],
                 'primary' => [Pengguna::PERAN_KASIR],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
-                'label' => 'Transaksi Menu (POS)',
+                'label' => 'Beranda Kasir',
+                'route' => 'kasir.dashboard',
+                'active' => 'kasir.dashboard',
+                'icon' => 'lucide:store',
+            ],
+            [
+                'modules' => ['transaksi_menu_kasir'],
+                'primary' => [Pengguna::PERAN_KASIR],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Transaksi Menu (Kasir)',
                 'route' => 'kasir.menu',
                 'active' => 'kasir.menu*',
                 'icon' => 'lucide:utensils',
             ],
             [
-                'module' => 'transaksi_pos',
+                'modules' => ['transaksi_ruangan_kasir'],
                 'primary' => [Pengguna::PERAN_KASIR],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
-                'label' => 'Transaksi Ruangan (POS)',
+                'label' => 'Transaksi Ruangan (Kasir)',
                 'route' => 'kasir.rooms',
                 'active' => 'kasir.rooms*',
                 'icon' => 'lucide:door-open',
             ],
             [
-                'module' => 'verifikasi_pembayaran_refund',
+                'modules' => ['perubahan_status_transaksi'],
+                'primary' => [Pengguna::PERAN_KASIR],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Perubahan Status Transaksi',
+                'route' => 'kasir.status',
+                'active' => 'kasir.status*',
+                'icon' => 'lucide:arrow-left-right',
+            ],
+            [
+                'modules' => ['daftar_refund'],
                 'primary' => [Pengguna::PERAN_FINANCE],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
                 'label' => 'Daftar Refund',
@@ -595,7 +715,34 @@ class RolePermissionService
                 'icon' => 'lucide:wallet',
             ],
             [
-                'module' => 'laporan_keuangan',
+                'modules' => ['beranda_owner'],
+                'primary' => [Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Beranda Owner',
+                'route' => 'owner.dashboard',
+                'active' => 'owner.dashboard',
+                'icon' => 'lucide:layout-dashboard',
+            ],
+            [
+                'modules' => ['persetujuan_perubahan'],
+                'primary' => [Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Persetujuan Perubahan',
+                'route' => 'owner.approvals',
+                'active' => 'owner.approvals*',
+                'icon' => 'lucide:clipboard-check',
+            ],
+            [
+                'modules' => ['audit_log'],
+                'primary' => [Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Audit Log',
+                'route' => 'owner.audit',
+                'active' => 'owner.audit*',
+                'icon' => 'lucide:history',
+            ],
+            [
+                'modules' => ['laporan_keuangan'],
                 'primary' => [Pengguna::PERAN_FINANCE, Pengguna::PERAN_OWNER],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
                 'label' => 'Laporan Keuangan',
@@ -604,8 +751,8 @@ class RolePermissionService
                 'icon' => 'lucide:landmark',
             ],
             [
-                'module' => 'laporan_operasional',
-                'primary' => [Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN],
+                'modules' => ['laporan_operasional'],
+                'primary' => [Pengguna::PERAN_OWNER],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
                 'label' => 'Laporan Operasional',
                 'route' => 'owner.operational',
@@ -613,22 +760,13 @@ class RolePermissionService
                 'icon' => 'lucide:bar-chart-3',
             ],
             [
-                'module' => 'pengaturan_sistem',
-                'primary' => [Pengguna::PERAN_SUPERADMIN, Pengguna::PERAN_OWNER],
+                'modules' => ['laporan_keuangan'],
+                'primary' => [Pengguna::PERAN_OWNER],
                 'actions' => ['R', 'C', 'U', 'D', 'A'],
-                'label' => 'Manajemen Hak Akses',
-                'route' => 'superadmin.permissions',
-                'active' => 'superadmin.permissions*',
-                'icon' => 'lucide:shield-check',
-            ],
-            [
-                'module' => 'katalog_pemesanan_mandiri',
-                'primary' => [Pengguna::PERAN_PELANGGAN],
-                'actions' => ['R', 'C'],
-                'label' => 'Pesan Ruangan (Customer)',
-                'route' => 'customer.spaces',
-                'active' => 'customer.spaces*',
-                'icon' => 'lucide:calendar',
+                'label' => 'Laporan Keuangan Owner',
+                'route' => 'owner.financial',
+                'active' => 'owner.financial*',
+                'icon' => 'lucide:landmark',
             ],
         ];
 
@@ -638,7 +776,9 @@ class RolePermissionService
                 continue;
             }
 
-            if (! $this->hasRoutePermission($role, [$def['module']], $def['actions'], $def['primary'], $def['actions'])) {
+            $moduleList = $def['modules'] ?? [$def['module']];
+            $strict = (bool) ($def['strict'] ?? false);
+            if (! $this->hasRoutePermission($role, $moduleList, $def['actions'], $def['primary'], $def['actions'], $strict)) {
                 continue;
             }
 
@@ -705,10 +845,19 @@ class RolePermissionService
      */
     private function normalizeMatrix(array $rawModules): array
     {
-        $normalized = [];
+        $defaultsByCode = [];
+        foreach (self::defaultMatrixDefinition() as $defaultMod) {
+            $defaultsByCode[$defaultMod['code']] = $defaultMod;
+        }
 
-        foreach ($rawModules as $idx => $item) {
-            if (! is_array($item) || empty($item['code']) || empty($item['module'])) {
+        $storedByCode = [];
+        foreach ($rawModules as $item) {
+            if (! is_array($item) || empty($item['code'])) {
+                continue;
+            }
+
+            $code = (string) $item['code'];
+            if (! isset($defaultsByCode[$code])) {
                 continue;
             }
 
@@ -723,19 +872,17 @@ class RolePermissionService
                 $perms[$roleKey] = is_array($roleRaw) ? self::normalizeCrudaList($roleRaw) : [];
             }
 
-            $normalized[] = [
-                'code' => (string) $item['code'],
-                'module' => (string) $item['module'],
-                'urutan' => (int) ($item['urutan'] ?? ($idx + 1)),
-                'perms' => $perms,
-            ];
+            $storedByCode[$code] = $perms;
         }
 
-        $existingCodes = array_column($normalized, 'code');
-        foreach (self::defaultMatrixDefinition() as $defaultMod) {
-            if (! in_array($defaultMod['code'], $existingCodes, true)) {
-                $normalized[] = $defaultMod;
-            }
+        $normalized = [];
+        foreach ($defaultsByCode as $code => $defaultMod) {
+            $normalized[] = [
+                'code' => $code,
+                'module' => $defaultMod['module'],
+                'urutan' => $defaultMod['urutan'],
+                'perms' => $storedByCode[$code] ?? $defaultMod['perms'],
+            ];
         }
 
         usort($normalized, static fn (array $a, array $b): int => $a['urutan'] <=> $b['urutan']);

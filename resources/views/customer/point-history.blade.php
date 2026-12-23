@@ -1,4 +1,4 @@
-@extends('layouts.customer')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.customer'))
 
 @php
     $pointSummary = $pointSummary ?? (object) [

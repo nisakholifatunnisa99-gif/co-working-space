@@ -21,6 +21,11 @@
         'date_end' => null,
     ];
 
+    $permService = app(\App\Services\RolePermissionService::class);
+    $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_OWNER);
+    $canExportExcel = $permService->hasRoutePermission($userRole, ['ekspor_laporan_operasional_excel'], ['R'], [\App\Models\Pengguna::PERAN_OWNER], ['R', 'C', 'U', 'D', 'A']);
+    $canExportPdf = $permService->hasRoutePermission($userRole, ['ekspor_laporan_operasional_pdf'], ['R'], [\App\Models\Pengguna::PERAN_OWNER], ['R', 'C', 'U', 'D', 'A']);
+
     $operationalConfig = [
         'defaultPeriodLabel' => $periodLabel,
         'masterRooms' => $masterRooms,
@@ -52,24 +57,30 @@
                 </p>
             </div>
 
-            <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto shrink-0">
-                <button
-                    @click="triggerExport('excel')"
-                    type="button"
-                    class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor Excel</span>
-                </button>
-                <button
-                    @click="triggerExport('pdf')"
-                    type="button"
-                    class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
-                    <span>Ekspor PDF</span>
-                </button>
-            </div>
+            @if ($canExportExcel || $canExportPdf)
+                <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto shrink-0">
+                    @if ($canExportExcel)
+                        <button
+                            @click="triggerExport('excel')"
+                            type="button"
+                            class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:file-spreadsheet" width="14" height="14" class="block"></iconify-icon>
+                            <span>Ekspor Excel</span>
+                        </button>
+                    @endif
+                    @if ($canExportPdf)
+                        <button
+                            @click="triggerExport('pdf')"
+                            type="button"
+                            class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:file-text" width="14" height="14" class="block"></iconify-icon>
+                            <span>Ekspor PDF</span>
+                        </button>
+                    @endif
+                </div>
+            @endif
         </div>
 
         @if ($errors->any())

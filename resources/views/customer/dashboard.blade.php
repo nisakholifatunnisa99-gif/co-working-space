@@ -1,4 +1,4 @@
-@extends('layouts.customer')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.customer'))
 
 @section('title', 'Beranda Pelanggan — Pangrango Space')
 
@@ -24,8 +24,9 @@
     $todayFormatted = \Carbon\Carbon::now()->locale('id')->translatedFormat('l, j F Y');
     $permService = app(\App\Services\RolePermissionService::class);
     $customerRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_PELANGGAN);
-    $canSelfOrder = $permService->hasPermission($customerRole, 'katalog_pemesanan_mandiri', 'R');
-    $canSelfHistory = $permService->hasPermission($customerRole, 'riwayat_transaksi_pribadi', 'R');
+    $canOrderMenu = $permService->hasPermission($customerRole, 'pesan_menu_pelanggan', 'R');
+    $canOrderSpace = $permService->hasPermission($customerRole, 'pesan_ruangan_pelanggan', 'R');
+    $canSelfHistory = $permService->hasPermission($customerRole, 'riwayat_pesanan_pribadi', 'R');
 @endphp
 
 @section('content')
@@ -50,7 +51,7 @@
                 <span>Jelajahi Website</span>
             </a>
 
-            @if ($canSelfOrder)
+            @if ($canOrderSpace)
                 <a
                     href="{{ route('customer.spaces') }}"
                     class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-xs transition-all hover:scale-105 active:scale-95 text-center"
@@ -145,7 +146,7 @@
     <div id="riwayat-pesanan" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {{-- Kiri: Tabel Booking & Riwayat Kunjungan --}}
-        <div class="{{ $canSelfOrder ? 'lg:col-span-8' : 'lg:col-span-12' }} animate-fade-up">
+        <div class="{{ $canOrderMenu ? 'lg:col-span-8' : 'lg:col-span-12' }} animate-fade-up">
             <div class="flex items-baseline justify-between gap-4">
                 <div>
                     <h2 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
@@ -219,7 +220,7 @@
         </div>
 
         {{-- Kanan: Kartu CTA Pesan Kopi & Camilan --}}
-        @if ($canSelfOrder)
+        @if ($canOrderMenu)
             <div class="lg:col-span-4 animate-fade-up">
                 <div class="rounded-3xl bg-[#1B3800] p-6 sm:p-7 text-white shadow-lg">
                     <div class="w-11 h-11 rounded-2xl bg-[#94DD22] text-[#1B3800] flex items-center justify-center">

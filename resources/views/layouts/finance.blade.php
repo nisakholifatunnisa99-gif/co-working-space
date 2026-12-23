@@ -51,10 +51,10 @@
 
         $financeMenus = array_values(array_filter([
             ['label' => 'Beranda',           'href' => route('finance.dashboard'),    'active' => request()->routeIs('finance.dashboard'),     'icon' => 'lucide:home',         'visible' => true],
-            ['label' => 'Daftar Refund',     'href' => route('finance.refunds'),      'active' => request()->routeIs('finance.refunds*'),      'icon' => 'lucide:wallet',       'badge' => $pendingRefundBadge, 'visible' => $canAccess('verifikasi_pembayaran_refund', 'R')],
-            ['label' => 'Riwayat Transaksi', 'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*'), 'icon' => 'lucide:receipt-text', 'visible' => $canAccess('verifikasi_pembayaran_refund', 'R')],
+            ['label' => 'Daftar Refund',     'href' => route('finance.refunds'),      'active' => request()->routeIs('finance.refunds*'),      'icon' => 'lucide:wallet',       'badge' => $pendingRefundBadge, 'visible' => $canAccess('daftar_refund', 'R')],
+            ['label' => 'Riwayat Transaksi', 'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*'), 'icon' => 'lucide:receipt-text', 'visible' => $canAccess('riwayat_transaksi', 'R')],
             ['label' => 'Laporan Keuangan',  'href' => route('finance.reports'),      'active' => request()->routeIs('finance.reports*'),      'icon' => 'lucide:landmark',     'visible' => $canAccess('laporan_keuangan', 'R')],
-            ['label' => 'Ubah Password',     'href' => route('password.change'),      'active' => request()->routeIs('password.change'),       'icon' => 'lucide:key-round',    'visible' => $canAccess('registrasi_profil', 'U')],
+            ['label' => 'Ubah Password',     'href' => route('password.change'),      'active' => request()->routeIs('password.change'),       'icon' => 'lucide:key-round',    'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
         ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 

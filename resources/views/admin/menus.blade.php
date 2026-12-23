@@ -7,7 +7,7 @@
     $activeTab = $activeTab ?? 'menus';
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
-    $canCreateCategory = $permService->hasPermission($userRole, 'manajemen_kategori', 'C');
+    $canCreateCategory = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'C');
     $canCreateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'C');
     $canUpdateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'U');
     $canDeleteMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'D');

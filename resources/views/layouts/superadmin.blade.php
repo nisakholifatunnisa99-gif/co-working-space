@@ -52,10 +52,10 @@
 
         $superAdminMenus = array_values(array_filter([
             ['label' => 'Beranda',             'href' => route('superadmin.dashboard'),   'active' => request()->routeIs('superadmin.dashboard'),   'icon' => 'lucide:home',         'visible' => true],
-            ['label' => 'Manajemen Akun',      'href' => route('superadmin.accounts'),    'active' => request()->routeIs('superadmin.accounts*'),    'icon' => 'lucide:user-cog',     'visible' => $canAccess('pengaturan_sistem', 'R')],
-            ['label' => 'Manajemen Hak Akses', 'href' => route('superadmin.permissions'), 'active' => request()->routeIs('superadmin.permissions*'), 'icon' => 'lucide:shield-check', 'visible' => $canAccess('pengaturan_sistem', 'R')],
-            ['label' => 'Poin dan Pajak',      'href' => route('superadmin.settings'),    'active' => request()->routeIs('superadmin.settings*'),    'icon' => 'lucide:percent',      'visible' => $canAccess('pengaturan_sistem', 'R')],
-            ['label' => 'Ubah Password',       'href' => route('password.change'),        'active' => request()->routeIs('password.change'),        'icon' => 'lucide:key-round',    'visible' => $canAccess('registrasi_profil', 'U')],
+            ['label' => 'Manajemen Akun',      'href' => route('superadmin.accounts'),    'active' => request()->routeIs('superadmin.accounts*'),    'icon' => 'lucide:user-cog',     'visible' => true],
+            ['label' => 'Manajemen Hak Akses', 'href' => route('superadmin.permissions'), 'active' => request()->routeIs('superadmin.permissions*'), 'icon' => 'lucide:shield-check', 'visible' => true],
+            ['label' => 'Poin dan Pajak',      'href' => route('superadmin.settings'),    'active' => request()->routeIs('superadmin.settings*'),    'icon' => 'lucide:percent',      'visible' => true],
+            ['label' => 'Ubah Password',       'href' => route('password.change'),        'active' => request()->routeIs('password.change'),        'icon' => 'lucide:key-round',    'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
         ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
@@ -74,8 +74,8 @@
         x-transition:leave-end="-translate-x-full"
         class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 shadow-2xl flex flex-col justify-between px-4 py-6 will-change-transform print:hidden"
     >
-        <div>
-            <div class="flex items-center justify-between px-2">
+        <div class="flex-1 min-h-0 flex flex-col">
+            <div class="flex items-center justify-between px-2 shrink-0">
                 <a href="{{ route('superadmin.dashboard') }}" wire:navigate class="flex items-center gap-3">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space Logo" class="w-9 h-9 object-contain">
                     <div class="leading-tight">
@@ -89,21 +89,23 @@
                 </button>
             </div>
 
-            <nav class="mt-8 space-y-1.5">
-                @foreach ($superAdminMenus as $nav)
-                    <a
-                        href="{{ $nav['href'] }}"
-                        wire:navigate
-                        @click="sidebarOpen = false"
-                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
-                    >
-                        <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
-                        <span class="flex-1 truncate">{{ $nav['label'] }}</span>
-                    </a>
-                @endforeach
-            </nav>
+            <div class="mt-8 flex-1 min-h-0 overflow-y-auto pr-1 pb-4">
+                <nav class="space-y-1.5">
+                    @foreach ($superAdminMenus as $nav)
+                        <a
+                            href="{{ $nav['href'] }}"
+                            wire:navigate
+                            @click="sidebarOpen = false"
+                            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
+                        >
+                            <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
+                            <span class="flex-1 truncate">{{ $nav['label'] }}</span>
+                        </a>
+                    @endforeach
+                </nav>
 
-            @include('partials.extra-role-nav')
+                @include('partials.extra-role-nav')
+            </div>
         </div>
 
         <div class="pt-4 border-t border-slate-200/80 px-2">
