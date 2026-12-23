@@ -420,15 +420,18 @@ class FinanceRefundAndReportExportTest extends TestCase
         $pelanggan = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
         ['refund' => $refund] = $this->createRefundFixture($pelanggan, kodeSuffix: 'AUTH1');
 
-        foreach ([Pengguna::PERAN_PELANGGAN, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN, Pengguna::PERAN_KASIR, Pengguna::PERAN_OWNER] as $role) {
+        foreach ([Pengguna::PERAN_PELANGGAN, Pengguna::PERAN_ADMIN, Pengguna::PERAN_KASIR, Pengguna::PERAN_OWNER] as $role) {
             $user = Pengguna::factory()->peran($role)->create();
 
             $this->flushSession()->actingAs($user)->patchJson(route('finance.refunds.approve', $refund))->assertStatus(403);
             $this->flushSession()->actingAs($user)->patchJson(route('finance.refunds.reject', $refund), ['alasan_ditolak' => 'Test'])->assertStatus(403);
-            $this->flushSession()->actingAs($user)->get(route('finance.reports.export.pdf'))->assertStatus(403);
-            $this->flushSession()->actingAs($user)->get(route('finance.reports.export.excel'))->assertStatus(403);
             $this->flushSession()->actingAs($user)->get(route('finance.transactions.export.pdf'))->assertStatus(403);
             $this->flushSession()->actingAs($user)->get(route('finance.transactions.export.excel'))->assertStatus(403);
+
+            if ($role !== Pengguna::PERAN_OWNER) {
+                $this->flushSession()->actingAs($user)->get(route('finance.reports.export.pdf'))->assertStatus(403);
+                $this->flushSession()->actingAs($user)->get(route('finance.reports.export.excel'))->assertStatus(403);
+            }
         }
     }
 

@@ -10,6 +10,7 @@ use App\Models\Transaksi;
 use App\Services\RolePermissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class SuperAdminAccountAndPermissionTest extends TestCase
@@ -255,9 +256,9 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
         $service = app(RolePermissionService::class);
 
-        // Pastikan 13 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
+        // Pastikan 28 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
         $matrix = $service->getMatrix();
-        $this->assertCount(13, $matrix);
+        $this->assertCount(28, $matrix);
         $this->assertDatabaseHas('pengaturan_sistem', [
             'kunci_pengaturan' => RolePermissionService::SETTING_KEY,
         ]);
@@ -357,16 +358,14 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
         $owner = Pengguna::factory()->peran(Pengguna::PERAN_OWNER)->create();
 
-        // 1. Self-lockout guard: Superadmin tidak boleh menghapus R atau U dari pengaturan_sistem
+        // 1. Cabut izin pesan_menu_pelanggan & pesan_ruangan_pelanggan dari Customer -> route diblokir 403 & menu sidebar hilang
         $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
-            'module_code' => 'pengaturan_sistem',
-            'role' => 'superadmin',
-            'perms' => ['C', 'D', 'A'],
-        ])->assertStatus(422)->assertJsonValidationErrors('perms');
-
-        // 2. Cabut izin katalog_pemesanan_mandiri dari Customer -> route diblokir 403 & menu sidebar hilang
+            'module_code' => 'pesan_menu_pelanggan',
+            'role' => 'pelanggan',
+            'perms' => [],
+        ])->assertOk();
         $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
-            'module_code' => 'katalog_pemesanan_mandiri',
+            'module_code' => 'pesan_ruangan_pelanggan',
             'role' => 'pelanggan',
             'perms' => [],
         ])->assertOk();
@@ -502,5 +501,105 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $this->flushSession()->actingAs($customer)->get(route('dashboard'))
             ->assertOk()
             ->assertDontSee('Akses Tambahan');
+    }
+
+    public function test_cross_role_rbac_covers_status_refunds_owner_pages_and_all_exports(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $customer = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+
+        // 1. Default: seluruh halaman & ekspor lintas-role ditolak 403
+        foreach ([
+            route('kasir.status'),
+            route('finance.refunds'),
+            route('finance.transactions'),
+            route('finance.transactions.export.excel'),
+            route('finance.transactions.export.pdf'),
+            route('finance.reports'),
+            route('finance.reports.export.excel'),
+            route('finance.reports.export.pdf'),
+            route('owner.dashboard'),
+            route('owner.approvals'),
+            route('owner.audit'),
+            route('owner.financial'),
+            route('owner.financial.export.excel'),
+            route('owner.financial.export.pdf'),
+            route('owner.operational'),
+            route('owner.operational.export.excel'),
+            route('owner.operational.export.pdf'),
+        ] as $url) {
+            $this->flushSession()->actingAs($customer)->get($url)->assertStatus(403);
+        }
+
+        // 2. Berikan izin lintas-role melalui Super Admin
+        foreach ([
+            ['module_code' => 'perubahan_status_transaksi', 'perms' => ['R', 'U']],
+            ['module_code' => 'daftar_refund', 'perms' => ['R', 'A']],
+            ['module_code' => 'riwayat_transaksi', 'perms' => ['R']],
+            ['module_code' => 'ekspor_riwayat_transaksi_excel', 'perms' => ['R']],
+            ['module_code' => 'ekspor_riwayat_transaksi_pdf', 'perms' => ['R']],
+            ['module_code' => 'laporan_keuangan', 'perms' => ['R']],
+            ['module_code' => 'ekspor_laporan_keuangan_excel', 'perms' => ['R']],
+            ['module_code' => 'ekspor_laporan_keuangan_pdf', 'perms' => ['R']],
+            ['module_code' => 'laporan_operasional', 'perms' => ['R']],
+            ['module_code' => 'ekspor_laporan_operasional_excel', 'perms' => ['R']],
+            ['module_code' => 'ekspor_laporan_operasional_pdf', 'perms' => ['R']],
+            ['module_code' => 'beranda_owner', 'perms' => ['R']],
+            ['module_code' => 'persetujuan_perubahan', 'perms' => ['R', 'A']],
+            ['module_code' => 'audit_log', 'perms' => ['R']],
+        ] as $grant) {
+            $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+                'module_code' => $grant['module_code'],
+                'role' => 'pelanggan',
+                'perms' => $grant['perms'],
+            ])->assertOk();
+        }
+
+        // 3. Sidebar Customer memuat seluruh menu lintas-role baru
+        $this->flushSession()->actingAs($customer)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Akses Tambahan')
+            ->assertSee(route('kasir.status'), false)
+            ->assertSee(route('finance.refunds'), false)
+            ->assertSee(route('finance.transactions'), false)
+            ->assertSee(route('owner.dashboard'), false)
+            ->assertSee(route('owner.approvals'), false)
+            ->assertSee(route('owner.audit'), false)
+            ->assertSee(route('owner.financial'), false)
+            ->assertSee(route('owner.operational'), false);
+
+        // 4. Semua halaman & ekspor PDF/Excel bisa diakses 200 dalam layout Customer
+        RateLimiter::clear(md5('report-export'.'report-export|'.$customer->id_pengguna));
+        foreach ([
+            route('kasir.status'),
+            route('finance.refunds'),
+            route('finance.transactions'),
+            route('finance.transactions.export.excel'),
+            route('finance.transactions.export.pdf'),
+            route('finance.reports'),
+            route('finance.reports.export.excel'),
+            route('finance.reports.export.pdf'),
+            route('owner.dashboard'),
+            route('owner.approvals'),
+            route('owner.audit'),
+            route('owner.financial'),
+            route('owner.financial.export.excel'),
+            route('owner.financial.export.pdf'),
+            route('owner.operational'),
+            route('owner.operational.export.excel'),
+            route('owner.operational.export.pdf'),
+        ] as $url) {
+            $res = $this->flushSession()->actingAs($customer)->get($url);
+            $this->assertSame(200, $res->status(), "Expected 200 for {$url}, got {$res->status()}");
+        }
+
+        // 5. Reset ke default -> semua kembali 403
+        $this->flushSession()->actingAs($superadmin)->postJson(route('superadmin.permissions.reset'))->assertOk();
+        $this->flushSession()->actingAs($customer)->get(route('kasir.status'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('finance.transactions.export.excel'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('owner.dashboard'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('owner.audit'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('owner.financial.export.pdf'))->assertStatus(403);
+        $this->flushSession()->actingAs($customer)->get(route('owner.operational.export.excel'))->assertStatus(403);
     }
 }

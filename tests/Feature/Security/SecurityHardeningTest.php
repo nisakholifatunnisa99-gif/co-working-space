@@ -146,8 +146,8 @@ class SecurityHardeningTest extends TestCase
         /** @var RolePermissionService $permissions */
         $permissions = app(RolePermissionService::class);
 
-        // Cabut hak Create (C) transaksi_pos dari Kasir -> POST checkout ditolak 403, tapi GET katalog (R) tetap 200
-        $permissions->updateRoleModulePermission('transaksi_pos', Pengguna::PERAN_KASIR, ['R', 'U']);
+        // Cabut hak Create (C) transaksi_menu_kasir dari Kasir -> POST checkout ditolak 403, tapi GET katalog (R) tetap 200
+        $permissions->updateRoleModulePermission('transaksi_menu_kasir', Pengguna::PERAN_KASIR, ['R', 'U']);
 
         $this->actingAs($kasir)
             ->get(route('kasir.menu'))
@@ -162,8 +162,9 @@ class SecurityHardeningTest extends TestCase
             ->assertStatus(403)
             ->assertJson(['ok' => false]);
 
-        // Cabut hak Read (R) laporan_keuangan dari Finance -> laporan & ekspor ditolak 403
+        // Cabut hak Read (R) laporan_keuangan & ekspor_laporan_keuangan_excel dari Finance -> laporan & ekspor ditolak 403
         $permissions->updateRoleModulePermission('laporan_keuangan', Pengguna::PERAN_FINANCE, []);
+        $permissions->updateRoleModulePermission('ekspor_laporan_keuangan_excel', Pengguna::PERAN_FINANCE, []);
 
         $this->actingAs($finance)
             ->get(route('finance.reports'))
@@ -174,7 +175,8 @@ class SecurityHardeningTest extends TestCase
             ->assertStatus(403);
 
         // Kembalikan izin -> akses kembali normal (200)
-        $permissions->updateRoleModulePermission('laporan_keuangan', Pengguna::PERAN_FINANCE, ['C', 'R']);
+        $permissions->updateRoleModulePermission('laporan_keuangan', Pengguna::PERAN_FINANCE, ['C', 'R', 'U', 'D', 'A']);
+        $permissions->updateRoleModulePermission('ekspor_laporan_keuangan_excel', Pengguna::PERAN_FINANCE, ['C', 'R', 'U', 'D', 'A']);
 
         $this->actingAs($finance)
             ->get(route('finance.reports'))

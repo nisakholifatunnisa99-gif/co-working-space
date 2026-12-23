@@ -4,9 +4,9 @@
     $facilities = $facilities ?? [];
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
-    $canCreateFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'C');
-    $canUpdateFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'U');
-    $canDeleteFacility = $permService->hasPermission($userRole, 'manajemen_fasilitas', 'D');
+    $canCreateFacility = $permService->hasPermission($userRole, 'manajemen_ruangan', 'C');
+    $canUpdateFacility = $permService->hasPermission($userRole, 'manajemen_ruangan', 'U');
+    $canDeleteFacility = $permService->hasPermission($userRole, 'manajemen_ruangan', 'D');
     $facilitiesConfig = [
         'facilities' => $facilities,
         'storeUrl' => route('admin.facilities.store'),

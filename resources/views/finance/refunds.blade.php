@@ -4,7 +4,7 @@
     $refunds = $refunds ?? [];
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_FINANCE);
-    $canApproveRefund = $permService->hasPermission($userRole, 'verifikasi_pembayaran_refund', 'A');
+    $canApproveRefund = $permService->hasPermission($userRole, 'daftar_refund', 'A');
     $refundsConfig = [
         'refunds' => $refunds,
     ];

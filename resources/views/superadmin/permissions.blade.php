@@ -6,6 +6,7 @@
     $permissionsConfig = [
         'roleColumns' => $roleColumns,
         'matrix'      => $matrix,
+        'currentRole' => (string) (auth()->user()?->peran ?? ''),
         'updateUrl'   => $updateUrl ?? route('superadmin.permissions.update'),
         'resetUrl'    => $resetUrl ?? route('superadmin.permissions.reset'),
     ];
@@ -18,39 +19,45 @@
 
     <div
         x-data="{
-            order: ['C', 'R', 'U', 'D', 'A'],
             roleColumns: [],
             matrix: [],
+            currentRole: '',
             updateUrl: '',
             resetUrl: '',
+            savingCell: null,
             moduleHints: {
-                registrasi_profil: 'Halaman Ubah Password & profil akun',
-                katalog_pemesanan_mandiri: 'Pesan Menu & Pesan Ruangan (Customer)',
-                riwayat_transaksi_pribadi: 'Riwayat Pesanan, Riwayat Poin & Bayar (Customer)',
-                transaksi_pos: 'Transaksi Menu, Ruangan & Riwayat Kasir',
-                manajemen_ruangan: 'Manajemen Ruangan Admin & Persetujuan Owner',
-                manajemen_fasilitas: 'Manajemen Fasilitas Admin & Persetujuan Owner',
-                manajemen_kategori: 'Tambah / Kelola Kategori Menu Admin',
-                manajemen_menu_paket: 'Manajemen Menu & Paket Admin & Persetujuan Owner',
-                manajemen_pesanan: 'Riwayat Transaksi Admin & Perubahan Status Kasir',
-                verifikasi_pembayaran_refund: 'Daftar Refund & Riwayat Transaksi Finance',
-                laporan_keuangan: 'Laporan Keuangan Finance & Owner (PDF/Excel)',
-                laporan_operasional: 'Laporan Operasional Owner & Riwayat Pengajuan Admin',
-                pengaturan_sistem: 'Manajemen Akun, Hak Akses, Poin/Pajak & Audit Log Owner',
+                pesan_menu_pelanggan: 'Halaman Pesan Menu alur pelanggan',
+                pesan_ruangan_pelanggan: 'Halaman Pesan Ruangan alur pelanggan',
+                beranda_pelanggan: 'Halaman Beranda / Dashboard Pelanggan',
+                riwayat_pesanan_pribadi: 'Riwayat Pesanan, Pembayaran & Struk pribadi pelanggan',
+                riwayat_poin_pribadi: 'Riwayat Poin pribadi pelanggan',
+                ubah_password: 'Halaman Ubah Password akun sendiri',
+                beranda_admin: 'Halaman Beranda / Dashboard Admin',
+                manajemen_ruangan: 'CRUD Ruangan & Fasilitas ruangan',
+                manajemen_menu_paket: 'CRUD Menu, Kategori & Paket Menu',
+                riwayat_transaksi: 'Riwayat Transaksi Admin, Kasir & Finance',
+                qr_code_meja: 'Halaman QR Code Meja dan Kursi',
+                riwayat_pengajuan: 'Halaman Riwayat Pengajuan perubahan Admin',
+                beranda_kasir: 'Halaman Beranda / Dashboard Kasir',
+                transaksi_menu_kasir: 'Transaksi Menu & Checkout (POS Kasir)',
+                transaksi_ruangan_kasir: 'Transaksi Ruangan (POS Kasir)',
+                perubahan_status_transaksi: 'Halaman Perubahan Status Transaksi seperti di Kasir',
+                daftar_refund: 'Halaman Daftar Refund & Persetujuan Refund',
+                ekspor_riwayat_transaksi_excel: 'Tombol & unduhan Ekspor Riwayat Transaksi Excel',
+                ekspor_riwayat_transaksi_pdf: 'Tombol & unduhan Ekspor Riwayat Transaksi PDF',
+                beranda_owner: 'Halaman Beranda / Dashboard Owner',
+                persetujuan_perubahan: 'Halaman Persetujuan Perubahan data Admin',
+                audit_log: 'Halaman Audit Log aktivitas sistem',
+                laporan_keuangan: 'Halaman Laporan Keuangan (Finance & Owner)',
+                laporan_operasional: 'Halaman Laporan Operasional',
+                ekspor_laporan_keuangan_excel: 'Tombol & unduhan Ekspor Laporan Keuangan Excel',
+                ekspor_laporan_keuangan_pdf: 'Tombol & unduhan Ekspor Laporan Keuangan PDF',
+                ekspor_laporan_operasional_pdf: 'Tombol & unduhan Ekspor Laporan Operasional PDF',
+                ekspor_laporan_operasional_excel: 'Tombol & unduhan Ekspor Laporan Operasional Excel',
             },
-            crudaOptions: [
-                { code: 'C', name: 'Create',  desc: 'Menambah data / membuat transaksi baru' },
-                { code: 'R', name: 'Read',    desc: 'Membuka halaman & melihat daftar/detail data' },
-                { code: 'U', name: 'Update',  desc: 'Mengubah data atau status yang ada' },
-                { code: 'D', name: 'Delete',  desc: 'Menghapus data' },
-                { code: 'A', name: 'Approve', desc: 'Menyetujui / menolak pengajuan & refund' },
-            ],
-            editing: null,
-            draftPerms: [],
-            submitting: false,
             resetModalOpen: false,
             resetting: false,
-            modalError: '',
+            errorMsg: '',
             toast: '',
             init() {
                 const el = document.getElementById('superadmin-permissions-config');
@@ -58,73 +65,34 @@
                     const cfg = JSON.parse(el.textContent || '{}');
                     this.roleColumns = Array.isArray(cfg.roleColumns) ? cfg.roleColumns : [];
                     this.matrix = Array.isArray(cfg.matrix) ? cfg.matrix : [];
+                    this.currentRole = cfg.currentRole || '';
                     this.updateUrl = cfg.updateUrl || '';
                     this.resetUrl = cfg.resetUrl || '';
                 }
             },
-            formatPerms(list) {
-                if (!list || list.length === 0) return 'Tidak Ada';
-                return this.order.filter((c) => list.includes(c)).join(', ');
+            hasAccess(row, roleKey) {
+                const list = row?.perms?.[roleKey];
+                return Array.isArray(list) && list.length > 0;
             },
-            cellPillClass(list) {
-                if (!list || list.length === 0) {
-                    return 'bg-[#F4F6EE] border-transparent text-slate-400';
-                }
-                if (list.includes('A')) {
-                    return 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800]';
-                }
-                return 'bg-[#E9F9D2] border-[#1B3800]/60 text-[#1B3800]';
+            isLocked(row, roleKey) {
+                return false;
             },
-            isLockedPerm(code) {
-                if (!this.editing) return false;
-                const row = this.matrix[this.editing.rowIdx];
-                return Boolean(
-                    row &&
-                    row.code === 'pengaturan_sistem' &&
-                    this.editing.roleKey === 'superadmin' &&
-                    (code === 'R' || code === 'U')
-                );
+            isSaving(rowCode, roleKey) {
+                return this.savingCell === `${rowCode}:${roleKey}`;
             },
-            openEditor(rowIdx, roleKey, roleLabel) {
-                this.modalError = '';
-                this.editing = { rowIdx, roleKey, roleLabel };
-                this.draftPerms = [...(this.matrix[rowIdx]?.perms?.[roleKey] || [])];
-            },
-            toggleDraft(code) {
-                if (this.isLockedPerm(code)) return;
-                if (this.draftPerms.includes(code)) {
-                    this.draftPerms = this.draftPerms.filter((c) => c !== code);
-                } else {
-                    this.draftPerms = [...this.draftPerms, code];
-                }
-            },
-            clearDraft() {
-                if (!this.editing) return;
-                const row = this.matrix[this.editing.rowIdx];
-                if (row && row.code === 'pengaturan_sistem' && this.editing.roleKey === 'superadmin') {
-                    this.draftPerms = ['R', 'U'];
-                    return;
-                }
-                this.draftPerms = [];
-            },
-            selectAllDraft() {
-                this.draftPerms = ['C', 'R', 'U', 'D', 'A'];
-            },
-            closeEditor() {
-                if (this.submitting) return;
-                this.editing = null;
-                this.draftPerms = [];
-                this.modalError = '';
-            },
-            async applyEditor() {
-                if (!this.editing || this.submitting || !this.updateUrl) return;
-                const { rowIdx, roleKey, roleLabel } = this.editing;
+            async toggleAccess(rowIdx, roleKey, roleLabel, checked) {
                 const row = this.matrix[rowIdx];
-                if (!row) return;
+                if (!row || this.isLocked(row, roleKey) || this.savingCell !== null || !this.updateUrl) return;
 
-                const sortedPerms = this.order.filter((c) => this.draftPerms.includes(c));
-                this.modalError = '';
-                this.submitting = true;
+                const prevPerms = Array.isArray(row.perms?.[roleKey]) ? [...row.perms[roleKey]] : [];
+                const nextPerms = checked ? ['C', 'R', 'U', 'D', 'A'] : [];
+
+                this.errorMsg = '';
+                this.savingCell = `${row.code}:${roleKey}`;
+                this.matrix[rowIdx].perms = {
+                    ...this.matrix[rowIdx].perms,
+                    [roleKey]: nextPerms,
+                };
 
                 try {
                     const res = await fetch(this.updateUrl, {
@@ -137,37 +105,46 @@
                         body: JSON.stringify({
                             module_code: row.code,
                             role: roleKey,
-                            perms: sortedPerms
+                            perms: nextPerms
                         })
                     });
 
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok || !data.ok) {
+                        this.matrix[rowIdx].perms = {
+                            ...this.matrix[rowIdx].perms,
+                            [roleKey]: prevPerms,
+                        };
                         const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
-                        this.modalError = firstErr || data.message || 'Gagal menyimpan perubahan hak akses.';
+                        this.errorMsg = firstErr || data.message || 'Gagal menyimpan perubahan hak akses.';
                         return;
                     }
 
-                    const updatedPerms = Array.isArray(data.perms) ? data.perms : sortedPerms;
+                    const updatedPerms = Array.isArray(data.perms) ? data.perms : nextPerms;
                     this.matrix[rowIdx].perms = {
                         ...this.matrix[rowIdx].perms,
                         [roleKey]: updatedPerms,
                     };
-                    const modName = row.module;
-                    this.editing = null;
-                    this.draftPerms = [];
-                    this.modalError = '';
-                    this.toast = data.message || `Hak akses ${roleLabel} pada '${modName}' berhasil disimpan ke database.`;
-                    setTimeout(() => { this.toast = ''; }, 4500);
+                    if (roleKey === this.currentRole) {
+                        window.location.reload();
+                        return;
+                    }
+                    this.toast = data.message || `Hak akses ${roleLabel} pada '${row.module}' berhasil disimpan.`;
+                    setTimeout(() => { this.toast = ''; }, 3500);
                 } catch (e) {
-                    this.modalError = 'Terjadi kesalahan jaringan saat menyimpan hak akses.';
+                    this.matrix[rowIdx].perms = {
+                        ...this.matrix[rowIdx].perms,
+                        [roleKey]: prevPerms,
+                    };
+                    this.errorMsg = 'Terjadi kesalahan jaringan saat menyimpan hak akses.';
                 } finally {
-                    this.submitting = false;
+                    this.savingCell = null;
                 }
             },
             async confirmResetDefault() {
                 if (this.resetting || !this.resetUrl) return;
                 this.resetting = true;
+                this.errorMsg = '';
                 try {
                     const res = await fetch(this.resetUrl, {
                         method: 'POST',
@@ -179,17 +156,17 @@
                     });
                     const data = await res.json().catch(() => ({}));
                     if (res.ok && data.ok && Array.isArray(data.matrix)) {
-                        this.matrix = data.matrix;
-                        this.resetModalOpen = false;
-                        this.toast = data.message || 'Matriks hak akses berhasil dikembalikan ke default.';
-                        setTimeout(() => { this.toast = ''; }, 4500);
+                        window.location.reload();
+                        return;
+                    } else {
+                        this.errorMsg = data.message || 'Gagal mereset hak akses.';
                     }
                 } finally {
                     this.resetting = false;
                 }
             }
         }"
-        @keydown.escape.window="closeEditor(); if (!resetting) resetModalOpen = false"
+        @keydown.escape.window="if (!resetting) resetModalOpen = false"
         class="space-y-5"
     >
 
@@ -197,7 +174,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Manajemen Hak Akses Akun</h1>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Perubahan izin langsung berlaku pada menu sidebar dan akses rute setiap role secara real-time</p>
+                <p class="mt-0.5 font-body text-xs text-slate-500">Centang kotak untuk memberikan atau mencabut akses modul bagi setiap role secara langsung</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -224,40 +201,31 @@
             </div>
         @endif
 
-        {{-- Legend Kode Akses (CRUDA) --}}
-        <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-            <span class="font-sans font-bold text-[#1B3800]">Kode Akses (CRUDA):</span>
+        <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
 
-            <span class="inline-flex items-center gap-1.5 text-slate-600">
-                <span class="w-5 h-5 rounded-md bg-[#1B3800] text-white font-sans text-[10px] font-extrabold inline-flex items-center justify-center">C</span>
-                Create
+        {{-- Keterangan Centang --}}
+        <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600">
+            <span class="font-sans font-bold text-[#1B3800]">Keterangan:</span>
+            <span class="inline-flex items-center gap-2">
+                <span class="w-4 h-4 rounded bg-[#1B3800] text-[#94DD22] inline-flex items-center justify-center">
+                    <iconify-icon icon="lucide:check" width="12" height="12" class="block"></iconify-icon>
+                </span>
+                Memiliki Akses
             </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-600">
-                <span class="w-5 h-5 rounded-md bg-[#1B3800] text-white font-sans text-[10px] font-extrabold inline-flex items-center justify-center">R</span>
-                Read
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-600">
-                <span class="w-5 h-5 rounded-md bg-[#1B3800] text-white font-sans text-[10px] font-extrabold inline-flex items-center justify-center">U</span>
-                Update
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-600">
-                <span class="w-5 h-5 rounded-md bg-[#1B3800] text-white font-sans text-[10px] font-extrabold inline-flex items-center justify-center">D</span>
-                Delete
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-600">
-                <span class="w-5 h-5 rounded-md bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold inline-flex items-center justify-center">A</span>
-                Approve
+            <span class="inline-flex items-center gap-2">
+                <span class="w-4 h-4 rounded border border-slate-300 bg-white inline-flex items-center justify-center"></span>
+                Tidak Memiliki Akses
             </span>
         </div>
 
-        {{-- Tabel Matriks Hak Akses --}}
+        {{-- Tabel Matriks Centang Hak Akses --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[940px]">
+            <table class="w-full text-left border-collapse min-w-[820px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5 w-72">Modul / Fitur</th>
+                        <th class="py-3.5 px-5 w-80">Modul / Fitur</th>
                         @foreach ($roleColumns as $col)
-                            <th class="py-3.5 px-2.5 text-center">{{ $col['label'] }}</th>
+                            <th class="py-3.5 px-3 text-center">{{ $col['label'] }}</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -270,16 +238,20 @@
                             </td>
 
                             <template x-for="col in roleColumns" :key="col.key">
-                                <td class="py-3 px-2 text-center">
-                                    <button
-                                        @click="openEditor(rowIdx, col.key, col.label)"
-                                        :class="cellPillClass(row.perms[col.key])"
-                                        type="button"
-                                        class="w-full min-w-[100px] px-3 py-1.5 rounded-full border font-sans text-[11px] font-bold inline-flex items-center justify-between gap-1.5 transition-all hover:opacity-90 cursor-pointer"
+                                <td class="py-3 px-3 text-center">
+                                    <label
+                                        :class="isLocked(row, col.key) ? 'cursor-not-allowed opacity-75' : (savingCell !== null ? 'cursor-wait' : 'cursor-pointer')"
+                                        :title="isLocked(row, col.key) ? 'Wajib aktif agar Superadmin tidak terkunci dari sistem' : `${col.label} — ${row.module}`"
+                                        class="inline-flex items-center justify-center w-9 h-9 rounded-xl transition-colors hover:bg-[#F4F6EE]"
                                     >
-                                        <span class="truncate" x-text="formatPerms(row.perms[col.key])"></span>
-                                        <iconify-icon icon="lucide:chevron-down" width="12" height="12" class="shrink-0 opacity-70"></iconify-icon>
-                                    </button>
+                                        <input
+                                            type="checkbox"
+                                            :checked="hasAccess(row, col.key)"
+                                            :disabled="isLocked(row, col.key) || savingCell !== null"
+                                            @change="toggleAccess(rowIdx, col.key, col.label, $event.target.checked)"
+                                            class="w-5 h-5 accent-[#1B3800] rounded cursor-pointer disabled:cursor-not-allowed"
+                                        >
+                                    </label>
                                 </td>
                             </template>
                         </tr>
@@ -294,75 +266,13 @@
             </table>
         </div>
 
-        {{-- Modal Editor Hak Akses CRUDA --}}
-        <template x-teleport="body">
-            <div x-cloak x-show="editing !== null" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-                <div x-show="editing !== null" x-transition.scale.95.duration.220ms @click.outside="closeEditor()" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold" x-text="editing ? editing.roleLabel : ''"></span>
-                            <h3 class="mt-1.5 font-sans text-base font-extrabold text-[#1B3800]" x-text="editing ? matrix[editing.rowIdx]?.module : ''"></h3>
-                            <p x-show="editing && moduleHints[matrix[editing.rowIdx]?.code]" class="mt-0.5 font-body text-[11px] text-slate-500" x-text="editing ? moduleHints[matrix[editing.rowIdx]?.code] : ''"></p>
-                        </div>
-                        <button @click="closeEditor()" :disabled="Boolean(submitting)" type="button" class="text-slate-400 hover:text-slate-700 disabled:opacity-50 cursor-pointer">
-                            <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
-                        </button>
-                    </div>
-
-                    <div x-show="modalError !== ''" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="modalError"></div>
-
-                    <div class="space-y-2">
-                        <template x-for="opt in crudaOptions" :key="opt.code">
-                            <label
-                                :class="isLockedPerm(opt.code) ? 'bg-[#F4F6EE]/80 border-[#C3E69A] cursor-not-allowed' : 'border-slate-200 hover:bg-[#F4F6EE]/70 cursor-pointer'"
-                                class="flex items-center justify-between p-3 rounded-xl border"
-                            >
-                                <div class="flex items-center gap-2.5">
-                                    <span
-                                        :class="opt.code === 'A' ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-[#1B3800] text-white'"
-                                        class="w-6 h-6 rounded-md font-sans text-[11px] font-extrabold inline-flex items-center justify-center shrink-0"
-                                        x-text="opt.code"
-                                    ></span>
-                                    <div>
-                                        <p class="font-sans text-xs font-bold text-[#1B3800] inline-flex items-center gap-1.5">
-                                            <span x-text="opt.name"></span>
-                                            <span x-show="isLockedPerm(opt.code)" class="px-1.5 py-0.5 rounded bg-[#D7F59E] text-[#1B3800] text-[9px] font-extrabold">Wajib</span>
-                                        </p>
-                                        <p class="font-body text-[11px] text-slate-500" x-text="opt.desc"></p>
-                                    </div>
-                                </div>
-                                <input
-                                    type="checkbox"
-                                    :checked="draftPerms.includes(opt.code)"
-                                    :disabled="Boolean(submitting || isLockedPerm(opt.code))"
-                                    @change="toggleDraft(opt.code)"
-                                    class="w-4 h-4 accent-[#1B3800] rounded cursor-pointer disabled:opacity-60"
-                                >
-                            </label>
-                        </template>
-                    </div>
-
-                    <div class="flex items-center justify-between pt-2">
-                        <div class="flex items-center gap-2">
-                            <button @click="clearDraft()" :disabled="Boolean(submitting)" type="button" class="font-sans text-[11px] font-bold text-slate-500 hover:text-red-600 disabled:opacity-50 cursor-pointer">Kosongkan</button>
-                            <span class="text-slate-300">&middot;</span>
-                            <button @click="selectAllDraft()" :disabled="Boolean(submitting)" type="button" class="font-sans text-[11px] font-bold text-[#1B3800] hover:underline disabled:opacity-50 cursor-pointer">Pilih Semua</button>
-                        </div>
-                        <button @click="applyEditor()" :disabled="Boolean(submitting)" type="button" class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 font-sans text-xs font-extrabold text-[#1B3800] cursor-pointer" x-text="submitting ? 'Menyimpan...' : 'Simpan'">
-                            Simpan
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </template>
-
         {{-- Modal Konfirmasi Reset Default --}}
         <template x-teleport="body">
             <div x-cloak x-show="resetModalOpen" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
                 <div x-show="resetModalOpen" x-transition.scale.95.duration.220ms @click.outside="if (!resetting) resetModalOpen = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Reset Hak Akses ke Default?</h3>
                     <p class="font-body text-xs text-slate-600 leading-relaxed">
-                        Seluruh pengaturan CRUDA pada 13 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
+                        Seluruh centang hak akses pada 28 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
                     </p>
                     <div class="flex items-center justify-end gap-2 pt-1">
                         <button @click="resetModalOpen = false" :disabled="Boolean(resetting)" type="button" class="px-4 py-2 rounded-full border border-slate-200 text-slate-600 font-sans text-xs font-bold hover:bg-slate-50 cursor-pointer">Batal</button>

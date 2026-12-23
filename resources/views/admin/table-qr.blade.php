@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.admin'))
 
 @section('title', 'QR Code Meja — Dashboard Admin Pangrango Space')
 
