@@ -18,6 +18,8 @@ use Illuminate\View\View;
 
 class FinanceController extends Controller
 {
+    private const APPROVED_REFUND_STATUSES = ['disetujui', 'diproses', 'berhasil'];
+
     public function __construct(
         private readonly AuditLogService $auditLog,
         private readonly FinanceReportExportService $reportExport
@@ -676,16 +678,161 @@ class FinanceController extends Controller
             ->where('status_refund', 'diajukan')
             ->count();
 
-        $reportData = $this->buildReportData();
+        $viewData = $this->buildFinancialViewData();
 
         return view('finance.reports', [
-            'periodLabel' => $reportData['periodLabel'],
+            'periodLabel' => $viewData['periodLabel'],
             'pendingRefundBadge' => $pendingRefunds,
-            'incomeSummary' => $reportData['incomeSummary'],
-            'incomes' => $reportData['incomes'],
+            'summary' => $viewData['summary'],
+            'transactions' => $viewData['transactions'],
+            'refunds' => $viewData['refunds'],
+            'initialFilters' => $this->parseViewFilters($request),
             'exportPdfUrl' => route('finance.reports.export.pdf'),
             'exportExcelUrl' => route('finance.reports.export.excel'),
         ]);
+    }
+
+    /**
+     * @return array{search: string, date_start: ?string, date_end: ?string}
+     */
+    private function parseViewFilters(Request $request): array
+    {
+        $rawSearch = $request->query('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : '';
+
+        $rawStart = $request->query('date_start');
+        $dateStart = is_string($rawStart) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStart) === 1 ? $rawStart : null;
+
+        $rawEnd = $request->query('date_end');
+        $dateEnd = is_string($rawEnd) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEnd) === 1 ? $rawEnd : null;
+
+        if ($dateStart !== null && $dateEnd !== null && $dateEnd < $dateStart) {
+            $dateEnd = null;
+        }
+
+        return [
+            'search' => $search,
+            'date_start' => $dateStart,
+            'date_end' => $dateEnd,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildFinancialViewData(): array
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
+
+        $paidTransaksis = Transaksi::query()
+            ->with(['pelanggan', 'ruangan' => fn ($q) => $q->withTrashed(), 'detailKursi.kursi', 'detailMenu', 'pembayaran'])
+            ->where(function ($q): void {
+                $q->whereHas('pembayaran', fn ($pq) => $pq->whereIn('status_pembayaran', ['lunas', 'refund_sebagian']))
+                    ->orWhereIn('status_transaksi', ['terkonfirmasi', 'checkin', 'selesai']);
+            })
+            ->latest('tanggal_dibuat')
+            ->get();
+
+        $totalIncome = 0;
+        $transactions = [];
+
+        foreach ($paidTransaksis as $trx) {
+            $paidPayment = $trx->pembayaran
+                ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
+                ->sortByDesc('id_pembayaran')
+                ->first()
+                ?? $trx->pembayaran->sortByDesc('id_pembayaran')->first();
+
+            $amount = $paidPayment && in_array($paidPayment->status_pembayaran, ['lunas', 'refund_sebagian'], true)
+                ? (int) $paidPayment->jumlah_dibayar
+                : (int) $trx->total_bayar;
+
+            $paidAt = ($paidPayment?->waktu_bayar ?? $trx->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
+            $totalIncome += $amount;
+
+            $transactions[] = [
+                'code' => (string) $trx->kode_transaksi,
+                'room' => $this->formatTransactionItem($trx),
+                'buyer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu')),
+                'method' => $this->formatPaymentMethod($paidPayment, $trx),
+                'paid_at' => $paidAt ? $paidAt->translatedFormat('j M Y · H:i').' WIB' : '-',
+                'date' => $paidAt ? $paidAt->format('Y-m-d') : '',
+                'amount' => $amount,
+            ];
+        }
+
+        $refundRows = Refund::query()
+            ->with([
+                'transaksi.ruangan' => fn ($q) => $q->withTrashed(),
+                'transaksi.detailKursi.kursi',
+                'transaksi.detailMenu',
+                'transaksi.pelanggan',
+                'pengaju',
+            ])
+            ->latest('waktu_diajukan')
+            ->latest('id_refund')
+            ->get();
+
+        $approvedRefundTotal = 0;
+        $allRefundTotal = 0;
+        $pendingRefundCount = 0;
+        $refunds = [];
+
+        foreach ($refundRows as $ref) {
+            $trx = $ref->transaksi;
+            $submitted = ($ref->waktu_diajukan ?? $ref->tanggal_dibuat)?->copy()->timezone($tz)->locale('id');
+            $statusKey = (string) $ref->status_refund;
+            $statusLabel = match ($statusKey) {
+                'diajukan' => 'Menunggu',
+                'disetujui' => 'Disetujui',
+                'diproses' => 'Diproses',
+                'berhasil' => 'Berhasil',
+                'ditolak' => 'Ditolak',
+                'gagal' => 'Gagal',
+                default => ucfirst($statusKey),
+            };
+
+            $refundAmount = (int) $ref->total_dana_refund;
+            $allRefundTotal += $refundAmount;
+
+            $countsAsApproved = in_array($statusKey, self::APPROVED_REFUND_STATUSES, true);
+            if ($countsAsApproved) {
+                $approvedRefundTotal += $refundAmount;
+            }
+            if ($statusKey === 'diajukan') {
+                $pendingRefundCount++;
+            }
+
+            $refunds[] = [
+                'id' => (int) $ref->id_refund,
+                'refund_code' => (string) $ref->kode_refund,
+                'code' => (string) ($trx?->kode_transaksi ?? '-'),
+                'room' => $this->formatTransactionItem($trx),
+                'customer' => (string) ($trx?->nama_tamu ?: ($ref->pengaju?->nama ?: ($trx?->pelanggan?->nama ?? 'Pelanggan'))),
+                'date' => $submitted ? $submitted->format('Y-m-d') : '',
+                'date_label' => $submitted ? $submitted->translatedFormat('j M Y') : '-',
+                'amount' => $refundAmount,
+                'status' => $statusLabel,
+                'status_key' => $statusKey,
+                'is_approved' => $countsAsApproved,
+            ];
+        }
+
+        return [
+            'periodLabel' => 'Periode '.$now->translatedFormat('F Y'),
+            'summary' => [
+                'total_income' => $totalIncome,
+                'approved_refund_total' => $approvedRefundTotal,
+                'all_refund_total' => $allRefundTotal,
+                'net_income' => $totalIncome - $approvedRefundTotal,
+                'transaction_count' => count($transactions),
+                'refund_count' => count($refunds),
+                'pending_refund_count' => $pendingRefundCount,
+            ],
+            'transactions' => $transactions,
+            'refunds' => $refunds,
+        ];
     }
 
     public function exportReportsPdf(Request $request): Response
