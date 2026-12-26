@@ -379,7 +379,7 @@ class BookingPaymentController extends Controller
     {
         Gate::authorize('view', $transaksi);
 
-        if (! $this->midtransService->isSimulatorMode() && ! app()->environment(['local', 'testing'])) {
+        if (! app()->environment(['local', 'testing'])) {
             abort(403, 'Mode Sandbox Simulator tidak aktif pada lingkungan produksi.');
         }
 

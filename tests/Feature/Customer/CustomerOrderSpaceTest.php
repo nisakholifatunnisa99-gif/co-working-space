@@ -47,7 +47,7 @@ class CustomerOrderSpaceTest extends TestCase
         $this->actingAs($pelanggan)
             ->get(route('customer.spaces.detail', 'private-space'))
             ->assertStatus(200)
-            ->assertSee('Mode Ruang Private');
+            ->assertSee('Ruangan Penuh (Private');
 
         // Halaman Add-on
         $this->actingAs($pelanggan)

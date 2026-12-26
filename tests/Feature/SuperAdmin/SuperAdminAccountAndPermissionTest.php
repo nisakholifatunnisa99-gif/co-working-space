@@ -602,4 +602,68 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $this->flushSession()->actingAs($customer)->get(route('owner.financial.export.pdf'))->assertStatus(403);
         $this->flushSession()->actingAs($customer)->get(route('owner.operational.export.excel'))->assertStatus(403);
     }
+
+    public function test_cross_role_grant_allows_non_customer_to_book_room_and_manage_own_transaction(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
+        $ruangan = Ruangan::query()->create([
+            'nama_ruangan' => 'Ruang Lintas Role',
+            'slug' => 'ruang-lintas-role',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 4,
+            'harga_ruangan' => 100000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+
+        // Default: admin & superadmin belum diberi pesan_ruangan_pelanggan -> createOnline ditolak
+        $this->assertFalse($admin->can('createOnline', Transaksi::class));
+        $this->assertFalse($superadmin->can('createOnline', Transaksi::class));
+
+        // Grant pesan_ruangan_pelanggan ke admin & superadmin
+        foreach (['admin', 'superadmin'] as $role) {
+            $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+                'module_code' => 'pesan_ruangan_pelanggan',
+                'role' => $role,
+                'perms' => ['C', 'R', 'U', 'D', 'A'],
+            ])->assertOk();
+        }
+
+        $this->assertTrue($admin->fresh()->can('createOnline', Transaksi::class));
+        $this->assertTrue($superadmin->fresh()->can('createOnline', Transaksi::class));
+
+        // Superadmin dapat membuat booking ruangan online & mengelola/membatalkan hold miliknya sendiri
+        $res = $this->flushSession()->actingAs($superadmin)
+            ->postJson(route('customer.spaces.store', $ruangan->id_ruangan), [
+                'date' => now('Asia/Jakarta')->addDays(4)->format('Y-m-d'),
+                'start_hour' => 10,
+                'duration' => 1,
+                'participants' => 1,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $ownTx = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+        $this->assertTrue($superadmin->fresh()->can('view', $ownTx));
+        $this->assertTrue($superadmin->fresh()->can('cancelHold', $ownTx));
+
+        // Superadmin tetap tidak boleh melihat transaksi milik pelanggan lain (anti-IDOR)
+        $customer = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $otherTx = Transaksi::query()->create([
+            'kode_transaksi' => 'PGW-OTHER-001',
+            'id_pelanggan' => $customer->id_pengguna,
+            'id_ruangan' => $ruangan->id_ruangan,
+            'sumber_transaksi' => 'online',
+            'waktu_mulai' => now('Asia/Jakarta')->addDays(5)->setTime(9, 0),
+            'waktu_selesai' => now('Asia/Jakarta')->addDays(5)->setTime(10, 0),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 100000,
+            'subtotal_menu' => 0,
+            'total_bayar' => 100000,
+            'snapshot_harga' => ['tarif' => 100000],
+            'status_transaksi' => 'menunggu_pembayaran',
+        ]);
+        $this->assertFalse($superadmin->fresh()->can('view', $otherTx));
+        $this->assertFalse($superadmin->fresh()->can('cancelHold', $otherTx));
+    }
 }

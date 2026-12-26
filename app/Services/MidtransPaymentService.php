@@ -87,16 +87,23 @@ class MidtransPaymentService
 
     public function isSimulatorMode(): bool
     {
-        return blank(config('services.midtrans.server_key'));
+        return app()->environment(['local', 'testing'])
+            && blank(config('services.midtrans.server_key'));
     }
 
     public function activeServerKey(): string
     {
         $configured = (string) config('services.midtrans.server_key', '');
 
-        return $configured !== ''
-            ? $configured
-            : (string) config('services.midtrans.simulator_secret', 'SB-Mid-server-local-simulator');
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        if (! app()->environment(['local', 'testing'])) {
+            return '';
+        }
+
+        return (string) config('services.midtrans.simulator_secret', 'SB-Mid-server-local-simulator');
     }
 
     public function generateSignature(string $orderId, string $statusCode, string $grossAmount): string
@@ -106,6 +113,11 @@ class MidtransPaymentService
 
     public function verifySignature(array $payload): bool
     {
+        $serverKey = $this->activeServerKey();
+        if ($serverKey === '') {
+            return false;
+        }
+
         $orderId = (string) ($payload['order_id'] ?? '');
         $statusCode = (string) ($payload['status_code'] ?? '');
         $grossAmount = (string) ($payload['gross_amount'] ?? '');
@@ -142,6 +154,18 @@ class MidtransPaymentService
                 'token_snap' => $pembayaran->token_snap,
                 'client_key' => null,
                 'snap_js_url' => null,
+            ];
+        }
+
+        if ($this->activeServerKey() === '') {
+            Log::error('MIDTRANS_SERVER_KEY belum dikonfigurasi pada environment non-lokal.');
+
+            return [
+                'mode' => 'midtrans_error',
+                'token_snap' => null,
+                'client_key' => config('services.midtrans.client_key'),
+                'snap_js_url' => $snapJsUrl,
+                'error' => 'Layanan pembayaran Midtrans belum dikonfigurasi. Hubungi pengelola.',
             ];
         }
 
@@ -214,6 +238,15 @@ class MidtransPaymentService
      */
     public function syncStatusFromMidtrans(Pembayaran $pembayaran, Transaksi $transaksi): array
     {
+        if (in_array($pembayaran->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true)) {
+            return [
+                'ok' => true,
+                'code' => 'ALREADY_FINAL',
+                'message' => 'Pembayaran sudah lunas dan terkonfirmasi.',
+                'status_transaksi' => $transaksi->status_transaksi,
+            ];
+        }
+
         if ($this->isSimulatorMode()) {
             return [
                 'ok' => false,
@@ -222,12 +255,11 @@ class MidtransPaymentService
             ];
         }
 
-        if (in_array($pembayaran->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true)) {
+        if ($this->activeServerKey() === '') {
             return [
-                'ok' => true,
-                'code' => 'ALREADY_FINAL',
-                'message' => 'Pembayaran sudah lunas dan terkonfirmasi.',
-                'status_transaksi' => $transaksi->status_transaksi,
+                'ok' => false,
+                'code' => 'MIDTRANS_NOT_CONFIGURED',
+                'message' => 'Layanan pembayaran Midtrans belum dikonfigurasi.',
             ];
         }
 
