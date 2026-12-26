@@ -2,6 +2,18 @@
 
 @section('title', 'FAQ — Pangrango Space')
 
+@push('styles')
+<style>
+    html.faq-jump-pending body { opacity: 0 !important; }
+</style>
+<script>
+    if (window.location.hash === '#kontak') {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        document.documentElement.classList.add('faq-jump-pending');
+    }
+</script>
+@endpush
+
 @php
     // =========================================================================
     // DATA FALLBACK DUMMY FAQ (Nantinya bisa dikirim dari Controller / Database)
@@ -117,8 +129,47 @@
             tabLabel: 'Umum',
             query: '',
             openId: 'umum-0',
-            contactSent: false,
+            contactUrl: @js(route('faq.contact.store')),
+            contactLoading: false,
+            contactSent: @js((bool) session('contact_success')),
+            contactSuccessMsg: @js((string) session('contact_success', '')),
+            contactErrorMsg: @js((string) (session('contact_error') ?: ($errors->any() ? $errors->first() : ''))),
             copiedField: '',
+            async sendContact(formEl) {
+                if (this.contactLoading) return;
+                this.contactLoading = true;
+                this.contactSent = false;
+                this.contactSuccessMsg = '';
+                this.contactErrorMsg = '';
+
+                try {
+                    const formData = new FormData(formEl);
+                    const token = formData.get('_token') || document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                    const response = await fetch(this.contactUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': String(token),
+                        },
+                        body: formData,
+                    });
+
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        const firstValidationError = payload.errors ? Object.values(payload.errors).flat()[0] : null;
+                        this.contactErrorMsg = firstValidationError || payload.message || 'Gagal mengirim email. Silakan periksa isian Anda dan coba lagi.';
+                        return;
+                    }
+
+                    this.contactSent = true;
+                    this.contactSuccessMsg = payload.message || 'Terima kasih! Pesan Anda berhasil dikirim ke tim Pangrango Space.';
+                    formEl.reset();
+                } catch (e) {
+                    this.contactErrorMsg = 'Terjadi gangguan jaringan saat mengirim pesan. Silakan coba beberapa saat lagi.';
+                } finally {
+                    this.contactLoading = false;
+                }
+            },
             get isSearching() { return this.query.trim().length > 0; },
             matches(cat, search) {
                 const q = this.query.trim().toLowerCase();
@@ -330,7 +381,7 @@
     </section>
 
     {{-- ================= SECTION 3: KONTAK & KIRIM PESAN ================= --}}
-    <section class="bg-white pb-20 pt-4">
+    <section id="kontak" class="scroll-mt-24 bg-white pb-20 pt-4">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
             <div class="reveal">
@@ -446,8 +497,14 @@
                             Kirim pesan
                         </h3>
 
-                        <form @submit.prevent="contactSent = true; $el.reset()" class="mt-5 space-y-4">
+                        <form
+                            action="{{ route('faq.contact.store') }}"
+                            method="POST"
+                            @submit.prevent="sendContact($el)"
+                            class="mt-5 space-y-4"
+                        >
                             @csrf
+                            <input type="text" name="website" value="" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {{-- Nama --}}
@@ -460,6 +517,9 @@
                                         name="name"
                                         type="text"
                                         required
+                                        minlength="2"
+                                        maxlength="120"
+                                        value="{{ old('name') }}"
                                         placeholder="Nama Lengkap"
                                         class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                     >
@@ -475,6 +535,8 @@
                                         name="email"
                                         type="email"
                                         required
+                                        maxlength="255"
+                                        value="{{ old('email') }}"
                                         placeholder="emailanda@gmail.com"
                                         class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                     >
@@ -491,6 +553,9 @@
                                     name="subject"
                                     type="text"
                                     required
+                                    minlength="3"
+                                    maxlength="150"
+                                    value="{{ old('subject') }}"
                                     placeholder="Misal : Booking event space"
                                     class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
                                 >
@@ -506,29 +571,43 @@
                                     name="message"
                                     rows="5"
                                     required
+                                    minlength="5"
+                                    maxlength="3000"
                                     placeholder="Ceritakan kebutuhanmu...."
                                     class="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 resize-none transition-all"
-                                ></textarea>
+                                >{{ old('message') }}</textarea>
                             </div>
 
                             {{-- Tombol Submit --}}
                             <button
                                 type="submit"
-                                class="group w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all duration-200 active:scale-[0.98] cursor-pointer"
+                                :disabled="contactLoading"
+                                class="group w-full py-3 px-6 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-55 disabled:cursor-not-allowed text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all duration-200 active:scale-[0.98] cursor-pointer"
                             >
-                                <span>Kirim pesan</span>
-                                <iconify-icon icon="lucide:send" width="16" height="16" class="transition-transform duration-250 group-hover:translate-x-1 group-hover:-translate-y-0.5"></iconify-icon>
+                                <span x-text="contactLoading ? 'Mengirim pesan...' : 'Kirim pesan'">Kirim pesan</span>
+                                <iconify-icon x-show="!contactLoading" icon="lucide:send" width="16" height="16" class="transition-transform duration-250 group-hover:translate-x-1 group-hover:-translate-y-0.5"></iconify-icon>
                             </button>
 
-                            {{-- Notifikasi Sukses Sementara (Frontend Preview) --}}
+                            {{-- Notifikasi Error --}}
                             <div
                                 x-cloak
-                                x-show="contactSent"
+                                x-show="contactErrorMsg !== ''"
+                                x-transition
+                                class="p-3.5 rounded-xl border border-red-200 bg-red-50 text-xs font-body font-semibold text-red-700 flex items-center gap-2"
+                            >
+                                <iconify-icon icon="lucide:alert-circle" width="16" height="16" class="text-red-600 shrink-0"></iconify-icon>
+                                <span x-text="contactErrorMsg"></span>
+                            </div>
+
+                            {{-- Notifikasi Sukses --}}
+                            <div
+                                x-cloak
+                                x-show="contactSent && contactSuccessMsg !== ''"
                                 x-transition
                                 class="p-3.5 rounded-xl border border-[#C3E69A] bg-white text-xs font-body font-semibold text-[#1B3800] flex items-center gap-2"
                             >
-                                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#1B3800] shrink-0"></iconify-icon>
-                                <span>Terima kasih! Pesan Anda telah dicatat dan tim Pangrango Space akan segera menghubungi Anda.</span>
+                                <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-emerald-600 shrink-0"></iconify-icon>
+                                <span x-text="contactSuccessMsg"></span>
                             </div>
                         </form>
                     </div>
@@ -538,4 +617,38 @@
         </div>
     </section>
     </div>
+
+    <script>
+        (() => {
+            if (window.location.hash !== '#kontak') return;
+
+            let revealed = false;
+            const jumpAndReveal = () => {
+                const target = document.getElementById('kontak');
+                if (target) {
+                    target.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-visible'));
+                    const top = target.getBoundingClientRect().top + window.scrollY - 88;
+                    window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+                }
+                if (!revealed) {
+                    revealed = true;
+                    document.documentElement.classList.remove('faq-jump-pending');
+                }
+            };
+
+            const finish = () => {
+                requestAnimationFrame(() => {
+                    jumpAndReveal();
+                    setTimeout(jumpAndReveal, 60);
+                });
+            };
+
+            if (document.readyState === 'complete') {
+                finish();
+            } else {
+                window.addEventListener('load', finish, { once: true });
+                setTimeout(finish, 350);
+            }
+        })();
+    </script>
 @endsection

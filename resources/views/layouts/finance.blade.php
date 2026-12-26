@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>@yield('title', 'Dashboard Finance — Pangrango Space')</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,13 +44,18 @@
         $financeMeta = $finance->role_label ?? 'Finance · Bogor';
         $pendingRefundBadge = $pendingRefundBadge ?? 0;
 
-        $financeMenus = [
-            ['label' => 'Beranda',           'href' => route('finance.dashboard'),    'active' => request()->routeIs('finance.dashboard'),    'icon' => 'lucide:home'],
-            ['label' => 'Daftar Refund',     'href' => route('finance.refunds'),      'active' => request()->routeIs('finance.refunds*'),     'icon' => 'lucide:wallet', 'badge' => $pendingRefundBadge],
-            ['label' => 'Riwayat Transaksi', 'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*'),'icon' => 'lucide:receipt-text'],
-            ['label' => 'Laporan Keuangan',  'href' => route('finance.reports'),      'active' => request()->routeIs('finance.reports*'),     'icon' => 'lucide:landmark'],
-            ['label' => 'Ubah Password',     'href' => route('password.change'),      'active' => request()->routeIs('password.change'),      'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_FINANCE)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $financeMenus = array_values(array_filter([
+            ['label' => 'Beranda',           'href' => route('finance.dashboard'),    'active' => request()->routeIs('finance.dashboard'),     'icon' => 'lucide:home',         'visible' => true],
+            ['label' => 'Daftar Refund',     'href' => route('finance.refunds'),      'active' => request()->routeIs('finance.refunds*'),      'icon' => 'lucide:wallet',       'badge' => $pendingRefundBadge, 'visible' => $canAccess('daftar_refund', 'R')],
+            ['label' => 'Riwayat Transaksi', 'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*'), 'icon' => 'lucide:receipt-text', 'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'Laporan Keuangan',  'href' => route('finance.reports'),      'active' => request()->routeIs('finance.reports*'),      'icon' => 'lucide:landmark',     'visible' => $canAccess('laporan_keuangan', 'R')],
+            ['label' => 'Ubah Password',     'href' => route('password.change'),      'active' => request()->routeIs('password.change'),       'icon' => 'lucide:key-round',    'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}
@@ -104,6 +110,8 @@
                     </a>
                 @endforeach
             </nav>
+
+            @include('partials.extra-role-nav')
         </div>
 
         <div class="pt-4 border-t border-slate-200/80 px-2">

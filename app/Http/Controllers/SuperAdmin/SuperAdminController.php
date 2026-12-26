@@ -458,6 +458,7 @@ class SuperAdminController extends Controller
             'roleColumns' => RolePermissionService::ROLE_COLUMNS,
             'matrix' => $this->rolePermissions->getMatrix(),
             'updateUrl' => route('superadmin.permissions.update'),
+            'resetUrl' => route('superadmin.permissions.reset'),
         ]);
     }
 
@@ -545,6 +546,42 @@ class SuperAdminController extends Controller
                 'module_name' => $updated['module_name'],
                 'role' => $updated['role'],
                 'perms' => $updated['new_perms'],
+            ]);
+        }
+
+        return redirect()->route('superadmin.permissions')->with('success', $message);
+    }
+
+    public function resetPermissions(Request $request): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        $result = DB::transaction(function () use ($actor, $request): array {
+            $reset = $this->rolePermissions->resetToDefault();
+
+            $this->auditLog->record(
+                aksi: 'reset_hak_akses',
+                modul: 'hak_akses',
+                pelaku: $actor,
+                tabelTarget: 'pengaturan_sistem',
+                idTarget: $reset['setting_id'],
+                nilaiBaru: [
+                    'versi' => $reset['version'],
+                    'jumlah_modul' => count($reset['matrix']),
+                ],
+                alamatIp: $request->ip()
+            );
+
+            return $reset;
+        });
+
+        $message = 'Matriks hak akses berhasil dikembalikan ke pengaturan default.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'matrix' => $result['matrix'],
             ]);
         }
 

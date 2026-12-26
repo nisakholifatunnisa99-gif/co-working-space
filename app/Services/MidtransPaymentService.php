@@ -21,9 +21,69 @@ use Throwable;
 
 class MidtransPaymentService
 {
+    /**
+     * Metode pembayaran yang dilarang/diblokir oleh sistem.
+     *
+     * @var list<string>
+     */
+    public const BLOCKED_PAYMENT_METHODS = ['dana'];
+
+    /**
+     * Daftar metode pembayaran Midtrans Snap yang diizinkan (secara eksplisit mengecualikan DANA).
+     *
+     * @var list<string>
+     */
+    public const ENABLED_SNAP_PAYMENTS = [
+        'credit_card',
+        'bca_va',
+        'bni_va',
+        'bri_va',
+        'permata_va',
+        'cimb_va',
+        'danamon_va',
+        'bsi_va',
+        'seabank_va',
+        'echannel',
+        'other_va',
+        'gopay',
+        'shopeepay',
+        'ovo',
+        'other_qris',
+        'indomaret',
+        'alfamart',
+        'kredivo',
+        'akulaku',
+    ];
+
     public function __construct(
         private readonly CustomerContext $customerContext
     ) {}
+
+    public static function isMidtransSuccessStatus(string $transactionStatus, string $fraudStatus = ''): bool
+    {
+        $status = strtolower(trim($transactionStatus));
+        $fraud = strtolower(trim($fraudStatus));
+
+        return $status === 'settlement'
+            || ($status === 'capture' && $fraud === 'accept');
+    }
+
+    public static function isBlockedPaymentMethod(?string $paymentType, ?string $acquirer = null, ?string $channel = null): bool
+    {
+        foreach ([$paymentType, $acquirer, $channel] as $candidate) {
+            if (! is_string($candidate) || trim($candidate) === '') {
+                continue;
+            }
+            $normalized = strtolower(trim($candidate));
+            foreach (self::BLOCKED_PAYMENT_METHODS as $blocked) {
+                if ($normalized === $blocked || str_contains($normalized, $blocked)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     public function isSimulatorMode(): bool
     {
@@ -106,6 +166,7 @@ class MidtransPaymentService
                     'order_id' => $pembayaran->kode_order,
                     'gross_amount' => (int) $pembayaran->jumlah_dibayar,
                 ],
+                'enabled_payments' => self::ENABLED_SNAP_PAYMENTS,
                 'customer_details' => [
                     'first_name' => $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Pelanggan',
                     'email' => $transaksi->email_tamu ?? $transaksi->pelanggan?->email,
@@ -114,6 +175,9 @@ class MidtransPaymentService
                 'expiry' => [
                     'unit' => 'minutes',
                     'duration' => max(1, (int) now()->diffInMinutes($pembayaran->batas_waktu_bayar ?? now()->addMinutes(15), false)),
+                ],
+                'callbacks' => [
+                    'finish' => route('customer.bookings.pay', $transaksi),
                 ],
             ]);
 
@@ -196,6 +260,16 @@ class MidtransPaymentService
                 'ok' => false,
                 'code' => 'NOT_PAID_YET',
                 'message' => 'Belum ada transaksi tercatat di Midtrans. Silakan klik Bayar via Midtrans Snap terlebih dahulu.',
+                'status_transaksi' => $transaksi->status_transaksi,
+            ];
+        }
+
+        if ($txStatus === 'pending') {
+            return [
+                'ok' => false,
+                'code' => 'PENDING',
+                'message' => 'Pembayaran masih berstatus pending di Midtrans. Silakan selesaikan pembayaran Anda.',
+                'status_transaksi' => $transaksi->status_transaksi,
             ];
         }
 
@@ -207,6 +281,7 @@ class MidtransPaymentService
             'status_code' => $statusCode,
             'gross_amount' => $grossAmount,
             'payment_type' => (string) ($data['payment_type'] ?? 'midtrans'),
+            'acquirer' => (string) ($data['acquirer'] ?? ''),
             'currency' => (string) ($data['currency'] ?? 'IDR'),
             'settlement_time' => $data['settlement_time'] ?? null,
             'signature_key' => $this->generateSignature($orderId, $statusCode, $grossAmount),
@@ -230,6 +305,7 @@ class MidtransPaymentService
         $statusCode = (string) ($payload['status_code'] ?? '');
         $grossAmountRaw = (string) ($payload['gross_amount'] ?? '0');
         $paymentType = (string) ($payload['payment_type'] ?? 'midtrans');
+        $acquirer = (string) ($payload['acquirer'] ?? '');
         $currency = strtoupper((string) ($payload['currency'] ?? 'IDR'));
 
         $sanitizedPayload = [
@@ -240,6 +316,7 @@ class MidtransPaymentService
             'status_code' => $statusCode,
             'gross_amount' => $grossAmountRaw,
             'payment_type' => $paymentType,
+            'acquirer' => $acquirer !== '' ? $acquirer : null,
             'currency' => $currency,
             'settlement_time' => $payload['settlement_time'] ?? null,
         ];
@@ -298,6 +375,7 @@ class MidtransPaymentService
             $fraudStatus,
             $grossAmountRaw,
             $paymentType,
+            $acquirer,
             $currency,
             $sanitizedPayload,
             $eventKey,
@@ -367,8 +445,22 @@ class MidtransPaymentService
                 ];
             }
 
-            $isPaidSuccess = $transactionStatus === 'settlement'
-                || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
+            // Tolak metode pembayaran yang diblokir (mis. DANA) sebelum mengonfirmasi atau menambah poin
+            if (self::isBlockedPaymentMethod($paymentType, $acquirer)) {
+                $webhookLog->forceFill([
+                    'status_proses' => 'gagal',
+                    'pesan_error' => 'Metode pembayaran DANA diblokir oleh sistem.',
+                ])->save();
+
+                return [
+                    'http_status' => 422,
+                    'code' => 'PAYMENT_METHOD_BLOCKED',
+                    'message' => 'Pembayaran melalui DANA tidak diperbolehkan oleh sistem.',
+                    'status_transaksi' => $transaksi->status_transaksi,
+                ];
+            }
+
+            $isPaidSuccess = self::isMidtransSuccessStatus($transactionStatus, $fraudStatus);
 
             if ($isPaidSuccess) {
                 $grossAmount = (int) round((float) $grossAmountRaw);
@@ -445,10 +537,17 @@ class MidtransPaymentService
                     'referensi_penyedia' => $transactionId !== '' ? $transactionId : $pembayaran->referensi_penyedia,
                 ])->save();
 
+                $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
+                $snapshot['midtrans_status'] = $transactionStatus;
+                if ($fraudStatus !== '') {
+                    $snapshot['midtrans_fraud_status'] = $fraudStatus;
+                }
+
                 $transaksi->forceFill([
                     'status_transaksi' => 'terkonfirmasi',
                     'nomor_invoice' => $invoiceNumber,
                     'batas_waktu_bayar' => null,
+                    'snapshot_harga' => $snapshot,
                 ])->save();
 
                 // Jika pesanan menu F&B, ubah status penyajian dari menunggu -> diproses agar langsung masuk dapur/kasir
@@ -496,11 +595,22 @@ class MidtransPaymentService
                     }
                 }
 
-                // Tambahkan perolehan poin loyalitas setelah pembayaran booking lunas (idempoten)
+                // Tambahkan perolehan poin loyalitas HANYA jika status pembayaran Midtrans benar-benar berhasil (settlement / capture+accept)
                 $earnedPoints = 0;
                 $transaksi->loadMissing(['ruangan', 'pelanggan']);
-                if ($transaksi->pelanggan !== null && ! $transaksi->pelanggan->isWalkinSystemAccount()) {
-                    $earnedPoints = $this->customerContext->awardPointsForTransaction($transaksi, $transaksi->pelanggan);
+                if (
+                    $isPaidSuccess
+                    && strtolower((string) $pembayaran->penyedia_pembayaran) === 'midtrans'
+                    && $transaksi->pelanggan !== null
+                    && ! $transaksi->pelanggan->isWalkinSystemAccount()
+                ) {
+                    $earnedPoints = $this->customerContext->awardPointsForTransaction(
+                        $transaksi,
+                        $transaksi->pelanggan,
+                        null,
+                        $transactionStatus,
+                        $fraudStatus
+                    );
                 }
 
                 RiwayatStatusTransaksi::query()->create([

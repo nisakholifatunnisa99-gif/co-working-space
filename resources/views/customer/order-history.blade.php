@@ -1,4 +1,4 @@
-@extends('layouts.customer')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.customer'))
 
 @php
     $orders = $orders ?? collect();
@@ -119,7 +119,7 @@
                     Riwayat Pesanan (Ruangan &amp; Menu)
                 </h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk QR E-Ticket.
+                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk booking.
                 </p>
             </div>
 
@@ -317,12 +317,12 @@
 
                                 <template x-if="order.can_view_receipt && order.receipt_url">
                                     <a
-                                        :href="order.receipt_url"
+                                        :href="`${order.receipt_url}?auto_print=1`"
                                         target="_blank"
                                         class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
                                     >
-                                        <iconify-icon icon="lucide:qr-code" width="14" height="14"></iconify-icon>
-                                        <span>Struk &amp; QR E-Ticket</span>
+                                        <iconify-icon icon="lucide:printer" width="14" height="14"></iconify-icon>
+                                        <span>Cetak Struk</span>
                                     </a>
                                 </template>
                             </div>

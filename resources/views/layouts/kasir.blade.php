@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>@yield('title', 'Dashboard Kasir — Pangrango Space')</title>
 
     {{-- Google Fonts: Plus Jakarta Sans & Inter --}}
@@ -41,18 +42,31 @@
 >
 
     @php
-        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Barista Nadia');
-        $kasirMeta = $kasir->shift_label ?? 'Shift Pagi · Bogor';
+        $kasirTz = config('app.timezone', 'Asia/Jakarta');
+        $kasirLoginRaw = session('kasir_login_at');
+        $kasirLoginAt = $kasirLoginRaw
+            ? \Carbon\Carbon::parse($kasirLoginRaw)->timezone($kasirTz)
+            : \Carbon\Carbon::now($kasirTz);
+        $kasirMorning = (int) $kasirLoginAt->format('H') < 16;
+        $defaultShiftMeta = ($kasirMorning ? 'Shift Pagi' : 'Shift Sore') . ' · Login ' . $kasirLoginAt->format('H:i') . ' WIB';
+
+        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Kasir');
+        $kasirMeta = $kasir->shift_label ?? $defaultShiftMeta;
         $pendingStatusBadge = $pendingStatusBadge ?? 0;
 
-        $kasirMenus = [
-            ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),    'icon' => 'lucide:home'],
-            ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),        'icon' => 'lucide:utensils'],
-            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),       'icon' => 'lucide:door-open'],
-            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text'],
-            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status'],
-            ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),    'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_KASIR)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $kasirMenus = array_values(array_filter([
+            ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),                    'icon' => 'lucide:home',            'visible' => $canAccess('beranda_kasir', 'R')],
+            ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),                        'icon' => 'lucide:utensils',        'visible' => $canAccess('transaksi_menu_kasir', 'R')],
+            ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),                       'icon' => 'lucide:door-open',       'visible' => $canAccess('transaksi_ruangan_kasir', 'R')],
+            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text',    'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),                      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status', 'visible' => $canAccess('perubahan_status_transaksi', 'R')],
+            ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),                    'icon' => 'lucide:key-round',       'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}
@@ -111,6 +125,8 @@
                     </a>
                 @endforeach
             </nav>
+
+            @include('partials.extra-role-nav')
         </div>
 
         <div class="pt-4 border-t border-slate-200/80 px-2">

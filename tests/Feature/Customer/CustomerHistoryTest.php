@@ -165,6 +165,22 @@ class CustomerHistoryTest extends TestCase
             ->assertStatus(200)
             ->assertSee('MNU-TEST-1001')
             ->assertDontSee('Bonus Loyalti Member Baru');
+
+        // Filter rentang Tanggal Mulai & Tanggal Akhir (hanya hari ini -> tidak termasuk mutasi kemarin)
+        $todayYmd = $nowWib->toDateString();
+        $this->actingAs($pelanggan)
+            ->get(route('customer.points', ['date_start' => $todayYmd, 'date_end' => $todayYmd]))
+            ->assertStatus(200)
+            ->assertSee('Tanggal Mulai')
+            ->assertSee('Tanggal Akhir')
+            ->assertSee('MNU-TEST-1001')
+            ->assertDontSee('Bonus Loyalti Member Baru');
+
+        // Filter kombinasi yang menghasilkan kosong -> menampilkan empty state tanpa error
+        $this->actingAs($pelanggan)
+            ->get(route('customer.points', ['search' => 'booki', 'type' => 'tukar', 'date_start' => '', 'date_end' => '']))
+            ->assertStatus(200)
+            ->assertSee('Tidak ada mutasi poin yang cocok dengan filter periode atau pencarian Anda.');
     }
 
     public function test_order_history_displays_room_and_menu_orders_from_database_with_anti_idor_and_expired_hold_handling(): void

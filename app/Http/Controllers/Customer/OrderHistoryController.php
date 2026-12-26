@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Transaksi;
+use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ class OrderHistoryController extends Controller
 
     public function index(Request $request): View
     {
+        app(AutoCheckoutService::class)->syncIfDue();
+
         $tz = AvailabilityService::OPERATIONAL_TZ;
 
         $transactions = Transaksi::query()

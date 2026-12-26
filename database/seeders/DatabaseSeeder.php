@@ -167,24 +167,29 @@ class DatabaseSeeder extends Seeder
         }
 
         // 4. Master Fasilitas
-        $fasilitasNames = [
-            'Wifi berkecepatan tinggi',
-            'Stop kontak tiap meja',
-            'Sofa dan tempat duduk yang nyaman',
-            'Meja & kursi kerja ergonomis',
-            'Lampu meja pribadi',
-            'Layar Display / Smart TV & HDMI',
-            'Ruang tertutup & kedap suara',
-            'Whiteboard & spidol',
-            'Air conditioning',
-            'Akses menu cafe & gratis air mineral',
+        $fasilitasDefs = [
+            'Wifi berkecepatan tinggi' => 'lucide:wifi',
+            'Stop kontak tiap meja' => 'lucide:plug-zap',
+            'Sofa dan tempat duduk yang nyaman' => 'lucide:armchair',
+            'Meja & kursi kerja ergonomis' => 'lucide:armchair',
+            'Lampu meja pribadi' => 'lucide:sparkles',
+            'Layar Display / Smart TV & HDMI' => 'lucide:tv',
+            'Ruang tertutup & kedap suara' => 'lucide:sparkles',
+            'Whiteboard & spidol' => 'lucide:presentation',
+            'Air conditioning' => 'lucide:wind',
+            'Akses menu cafe & gratis air mineral' => 'lucide:coffee',
         ];
 
         $fasilitasMap = [];
-        foreach ($fasilitasNames as $namaFasilitas) {
-            $fasilitasMap[$namaFasilitas] = Fasilitas::query()->firstOrCreate(
-                ['nama_fasilitas' => $namaFasilitas]
+        foreach ($fasilitasDefs as $namaFasilitas => $defaultLogo) {
+            $fasilitas = Fasilitas::query()->firstOrCreate(
+                ['nama_fasilitas' => $namaFasilitas],
+                ['logo' => $defaultLogo]
             );
+            if (blank($fasilitas->logo)) {
+                $fasilitas->update(['logo' => $defaultLogo]);
+            }
+            $fasilitasMap[$namaFasilitas] = $fasilitas;
         }
 
         // 5. Master Ruangan, Kursi (A1..D4), Tarif 3 Tingkat & Jam Operasional

@@ -7,6 +7,7 @@ use App\Models\MutasiPoin;
 use App\Models\TahanPoin;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -88,7 +89,27 @@ class PointHistoryController extends Controller
             ];
         })->values();
 
-        // Filter & pencarian mutasi poin langsung ke database
+        // Filter rentang tanggal, tipe & pencarian mutasi poin langsung ke database
+        $parseDate = static function (mixed $raw) use ($tz): ?Carbon {
+            if (! is_string($raw) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($raw))) {
+                return null;
+            }
+            try {
+                return Carbon::createFromFormat('Y-m-d', trim($raw), $tz)->locale('id');
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        $startCarbon = $parseDate($request->query('date_start'));
+        $endCarbon = $parseDate($request->query('date_end'));
+        if ($startCarbon !== null && $endCarbon !== null && $startCarbon->gt($endCarbon)) {
+            [$startCarbon, $endCarbon] = [$endCarbon, $startCarbon];
+        }
+
+        $dateStart = $startCarbon?->format('Y-m-d') ?? '';
+        $dateEnd = $endCarbon?->format('Y-m-d') ?? '';
+
         $allowedTypes = ['all', 'dapat', 'tukar', 'kembalikan_refund', 'tarik_refund', 'penyesuaian'];
         $selectedType = (string) $request->query('type', 'all');
         if (! in_array($selectedType, $allowedTypes, true)) {
@@ -101,6 +122,21 @@ class PointHistoryController extends Controller
             ->with(['transaksi.ruangan', 'transaksi.detailMenu'])
             ->orderByDesc('waktu_kejadian')
             ->orderByDesc('id_mutasi');
+
+        $periodDisplayLabel = 'Semua Periode';
+        if ($startCarbon !== null && $endCarbon !== null) {
+            $mutasiQuery->whereBetween('waktu_kejadian', [
+                $startCarbon->copy()->startOfDay(),
+                $endCarbon->copy()->endOfDay(),
+            ]);
+            $periodDisplayLabel = $startCarbon->translatedFormat('d M Y').' – '.$endCarbon->translatedFormat('d M Y');
+        } elseif ($startCarbon !== null) {
+            $mutasiQuery->where('waktu_kejadian', '>=', $startCarbon->copy()->startOfDay());
+            $periodDisplayLabel = 'Mulai '.$startCarbon->translatedFormat('d M Y');
+        } elseif ($endCarbon !== null) {
+            $mutasiQuery->where('waktu_kejadian', '<=', $endCarbon->copy()->endOfDay());
+            $periodDisplayLabel = 'Hingga '.$endCarbon->translatedFormat('d M Y');
+        }
 
         if ($selectedType !== 'all') {
             $mutasiQuery->where('jenis_mutasi', $selectedType);
@@ -178,9 +214,12 @@ class PointHistoryController extends Controller
             'pointRule' => $pointRule,
             'activeHolds' => $activeHolds,
             'pointLogs' => $pointLogs,
+            'periodDisplayLabel' => $periodDisplayLabel,
             'filters' => [
                 'type' => $selectedType,
                 'search' => $search,
+                'date_start' => $dateStart,
+                'date_end' => $dateEnd,
             ],
         ]);
     }

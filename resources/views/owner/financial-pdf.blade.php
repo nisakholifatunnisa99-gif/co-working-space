@@ -5,11 +5,11 @@
     <title>Laporan Keuangan Owner — Pangrango Space</title>
     <style>
         @page {
-            margin: 22px 24px 28px 24px;
+            margin: 18px 22px 30px 22px;
         }
         body {
             font-family: "DejaVu Sans", sans-serif;
-            font-size: 9.5px;
+            font-size: 9px;
             color: #1f2937;
             line-height: 1.42;
             margin: 0;
@@ -137,7 +137,11 @@
         table.data-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
             margin-top: 4px;
+        }
+        table.data-table thead {
+            display: table-header-group;
         }
         table.data-table th {
             background-color: #1B3800;
@@ -145,14 +149,17 @@
             font-size: 8px;
             font-weight: bold;
             text-align: left;
-            padding: 6.5px 5px;
+            padding: 6.5px 6px;
             border: 1px solid #1B3800;
+            word-wrap: break-word;
         }
         table.data-table td {
             font-size: 8px;
-            padding: 5.5px 5px;
+            padding: 5.5px 6px;
             border: 1px solid #e5e7eb;
             vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         table.data-table tbody tr {
             page-break-inside: avoid;
@@ -259,24 +266,24 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th class="text-center" style="width: 5%;">No</th>
-                <th style="width: 17%;">Kode Transaksi</th>
-                <th style="width: 24%;">Nama Ruangan / Pesanan</th>
-                <th style="width: 14%;">Pembeli</th>
+                <th class="text-center" style="width: 4%;">No</th>
+                <th style="width: 15%;">Kode Transaksi</th>
+                <th style="width: 29%;">Nama Ruangan / Pesanan</th>
+                <th style="width: 15%;">Pembeli</th>
                 <th style="width: 12%;">Metode Bayar</th>
-                <th class="text-center" style="width: 15%;">Waktu Bayar</th>
-                <th class="text-right" style="width: 13%;">Nominal</th>
+                <th class="text-center" style="width: 14%;">Waktu Bayar</th>
+                <th class="text-right" style="width: 11%;">Nominal</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($transactions as $index => $row)
                 <tr>
                     <td class="text-center">{{ $index + 1 }}</td>
-                    <td class="nowrap"><strong>{{ $row['code'] }}</strong></td>
+                    <td><strong>{{ $row['code'] }}</strong></td>
                     <td>{{ $row['room'] }}</td>
                     <td>{{ $row['buyer'] }}</td>
                     <td>{{ $row['method'] }}</td>
-                    <td class="text-center nowrap">{{ $row['paid_at'] }}</td>
+                    <td class="text-center">{{ $row['paid_at'] }}</td>
                     <td class="text-right nowrap"><strong>Rp {{ number_format((int) $row['amount'], 0, ',', '.') }}</strong></td>
                 </tr>
             @empty
@@ -298,13 +305,13 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th class="text-center" style="width: 5%;">No</th>
-                <th style="width: 19%;">Kode Refund / Transaksi</th>
-                <th style="width: 23%;">Nama Ruangan / Pesanan</th>
+                <th class="text-center" style="width: 4%;">No</th>
+                <th style="width: 17%;">Kode Refund / Transaksi</th>
+                <th style="width: 28%;">Nama Ruangan / Pesanan</th>
                 <th style="width: 15%;">Nama Customer</th>
-                <th class="text-center" style="width: 12%;">Tanggal</th>
+                <th class="text-center" style="width: 11%;">Tanggal</th>
                 <th class="text-center" style="width: 12%;">Status</th>
-                <th class="text-right" style="width: 14%;">Nominal Refund</th>
+                <th class="text-right" style="width: 13%;">Nominal Refund</th>
             </tr>
         </thead>
         <tbody>
@@ -319,7 +326,7 @@
                 @endphp
                 <tr>
                     <td class="text-center">{{ $index + 1 }}</td>
-                    <td class="nowrap">
+                    <td>
                         <strong>{{ $row['refund_code'] ?: $row['code'] }}</strong>
                         @if (!empty($row['refund_code']) && !empty($row['code']) && $row['refund_code'] !== $row['code'])
                             <br><span style="color:#6b7280; font-size:7px;">{{ $row['code'] }}</span>
@@ -327,8 +334,8 @@
                     </td>
                     <td>{{ $row['room'] }}</td>
                     <td>{{ $row['customer'] }}</td>
-                    <td class="text-center nowrap">{{ $row['date_label'] }}</td>
-                    <td class="text-center nowrap">
+                    <td class="text-center">{{ $row['date_label'] }}</td>
+                    <td class="text-center">
                         <span class="status-pill {{ $pillClass }}">{{ $row['status'] }}</span>
                     </td>
                     <td class="text-right nowrap value-red">Rp {{ number_format((int) $row['amount'], 0, ',', '.') }}</td>

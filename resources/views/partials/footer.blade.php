@@ -28,6 +28,7 @@
                     <li><a href="{{ route('menu') }}" class="hover:text-[#94DD22] transition-colors">&bull; Menu</a></li>
                     <li><a href="{{ route('coworking') }}" class="hover:text-[#94DD22] transition-colors">&bull; Coworking</a></li>
                     <li><a href="{{ route('faq') }}" class="hover:text-[#94DD22] transition-colors">&bull; FAQ</a></li>
+                    <li><a href="{{ route('terms') }}" class="hover:text-[#94DD22] transition-colors">&bull; Syarat &amp; Ketentuan</a></li>
                 </ul>
             </div>
 

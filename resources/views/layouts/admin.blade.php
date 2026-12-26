@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
     <title>@yield('title', 'Dashboard Admin — Pangrango Space')</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,15 +52,21 @@
             })
             ->count();
 
-        $adminMenus = [
-            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),                          'icon' => 'lucide:home'],
-            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2'],
-            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee'],
-            ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'), 'icon' => 'lucide:sliders-horizontal'],
-            ['label' => 'Daftar Pesanan',         'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),     'icon' => 'lucide:clipboard-list', 'badge' => $pendingOrdersBadge],
-            ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),'icon' => 'lucide:history'],
-            ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),   'icon' => 'lucide:key-round'],
-        ];
+        $rolePerms = app(\App\Services\RolePermissionService::class)->permissionsForRole(
+            (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN)
+        );
+        $canAccess = static fn (string $mod, string $act = 'R'): bool => in_array($act, $rolePerms[$mod] ?? [], true);
+
+        $adminMenus = array_values(array_filter([
+            ['label' => 'Beranda',                'href' => route('admin.dashboard'),   'active' => request()->routeIs('admin.dashboard'),                          'icon' => 'lucide:home',               'visible' => $canAccess('beranda_admin', 'R')],
+            ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2',         'visible' => $canAccess('manajemen_ruangan', 'R')],
+            ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee',             'visible' => $canAccess('manajemen_menu_paket', 'R')],
+            ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'),                        'icon' => 'lucide:sliders-horizontal', 'visible' => $canAccess('manajemen_ruangan', 'R')],
+            ['label' => 'Riwayat Transaksi',      'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),                            'icon' => 'lucide:receipt',            'badge' => $pendingOrdersBadge, 'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'QR Code Meja',           'href' => route('admin.table-qr'),    'active' => request()->routeIs('admin.table-qr*'),                          'icon' => 'lucide:qr-code',            'visible' => $canAccess('qr_code_meja', 'R')],
+            ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),                       'icon' => 'lucide:history',            'visible' => $canAccess('riwayat_pengajuan', 'R')],
+            ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),                          'icon' => 'lucide:key-round',          'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
+        ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp
 
     {{-- Backdrop --}}
@@ -111,6 +118,8 @@
                     </a>
                 @endforeach
             </nav>
+
+            @include('partials.extra-role-nav')
         </div>
 
         {{-- Info Admin Bawah --}}

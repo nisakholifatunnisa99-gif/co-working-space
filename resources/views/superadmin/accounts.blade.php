@@ -1,4 +1,4 @@
-@extends('layouts.superadmin')
+@extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.superadmin'))
 
 @php
     $roles = $roles ?? ['Owner', 'Super Admin', 'Admin', 'Finance', 'Kasir', 'Customer'];

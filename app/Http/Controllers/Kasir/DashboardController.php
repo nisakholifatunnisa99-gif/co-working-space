@@ -19,13 +19,20 @@ class DashboardController extends Controller
         $startOfDay = $now->copy()->startOfDay();
         $endOfDay = $now->copy()->endOfDay();
 
-        $isMorningShift = (int) $now->format('H') < 16;
+        $loginAtRaw = session('kasir_login_at');
+        $loginAt = $loginAtRaw
+            ? Carbon::parse($loginAtRaw)->timezone($tz)
+            : $now;
+        if (! $loginAtRaw) {
+            session(['kasir_login_at' => $loginAt->toIso8601String()]);
+        }
+
+        $isMorningShift = (int) $loginAt->format('H') < 16;
         $shiftBanner = $isMorningShift
             ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
-            : 'SHIFT SORE · 16:00 – 22:00 WIB';
-        $shiftLabel = $isMorningShift
-            ? 'Shift Pagi · Bogor'
-            : 'Shift Sore · Bogor';
+            : 'SHIFT SORE · 16:00 – 21:00 WIB';
+        $shiftLabel = ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
+            . ' · Login ' . $loginAt->format('H:i') . ' WIB';
 
         $transactionsCount = (int) Transaksi::query()
             ->whereBetween('tanggal_dibuat', [$startOfDay, $endOfDay])

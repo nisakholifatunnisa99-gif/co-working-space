@@ -128,7 +128,11 @@ class OrderSpaceController extends Controller
             ->map(fn (MenuBonusRuangan $b): array => [
                 'id' => (int) $b->id_bonus,
                 'name' => $b->menu->nama_menu,
+                'description' => $b->menu->deskripsi ?: 'Menu komplimen gratis bawaan ruangan.',
+                'image' => $this->resolveImageUrl($b->menu->foto_menu, 'images/americano.jpg'),
+                'normal_price' => (int) ($b->menu->harga_promo ?? $b->menu->harga ?? 0),
                 'qty_unit' => (int) $b->jumlah_bonus,
+                'unit_label' => $ruangan->jenis_ruangan === 'shared' ? 'kursi' : 'ruangan',
                 'label' => $ruangan->jenis_ruangan === 'shared'
                     ? "{$b->menu->nama_menu} ({$b->jumlah_bonus}x/kursi · Gratis Rp0)"
                     : "{$b->menu->nama_menu} ({$b->jumlah_bonus}x/ruangan · Gratis Rp0)",
@@ -263,30 +267,70 @@ class OrderSpaceController extends Controller
         $perJam = $ruangan->tarif->firstWhere('nama_paket', 'per_jam') ?? $ruangan->tarif->first();
         $hourlyPrice = $perJam ? (int) $perJam->harga_tarif : (int) ($ruangan->harga_ruangan ?? 0);
 
-        $categories = KategoriMenu::query()
-            ->where('status_aktif', true)
-            ->where('slug', '!=', 'paket')
-            ->orderBy('urutan')
-            ->orderBy('id_kategori')
-            ->pluck('nama_kategori')
-            ->prepend('Semua')
-            ->values()
-            ->all();
+        $paketItems = PaketMenu::query()
+            ->with('kategori')
+            ->where('status_persetujuan', 'disetujui')
+            ->where('status_tersedia', true)
+            ->orderBy('id_paket_menu')
+            ->get()
+            ->map(function (PaketMenu $paket): array {
+                $price = (int) ($paket->harga_promo ?? $paket->harga);
+                $originalPrice = (int) ($paket->harga ?? $price);
 
-        $addonMenus = Menu::query()
+                return [
+                    'key' => 'paket-'.$paket->id_paket_menu,
+                    'type' => 'paket',
+                    'id' => (int) $paket->id_paket_menu,
+                    'name' => $paket->nama_paket,
+                    'description' => $paket->deskripsi ?: 'Paket bundling hemat Pangrango Space.',
+                    'category' => $paket->kategori?->nama_kategori ?? 'Paket',
+                    'price' => $price,
+                    'original_price' => $originalPrice,
+                    'image' => $this->resolveImageUrl($paket->foto_paket, 'images/sandwich.jpg'),
+                    'default_qty' => 0,
+                ];
+            });
+
+        $menuItems = Menu::query()
             ->with('kategori')
             ->where('status_persetujuan', 'disetujui')
             ->where('status_tersedia', true)
             ->orderBy('id_menu')
             ->get()
-            ->map(fn (Menu $menu): array => [
-                'id' => (int) $menu->id_menu,
-                'name' => $menu->nama_menu,
-                'category' => $menu->kategori?->nama_kategori ?? 'Lainnya',
-                'price' => (int) ($menu->harga_promo ?? $menu->harga),
-                'image' => $this->resolveImageUrl($menu->foto_menu, 'images/latte.jpg'),
-                'default_qty' => 0,
-            ])
+            ->map(function (Menu $menu): array {
+                $price = (int) ($menu->harga_promo ?? $menu->harga);
+                $originalPrice = (int) ($menu->harga ?? $price);
+
+                return [
+                    'key' => 'menu-'.$menu->id_menu,
+                    'type' => 'menu',
+                    'id' => (int) $menu->id_menu,
+                    'name' => $menu->nama_menu,
+                    'description' => $menu->deskripsi ?: 'Sajian pilihan Pangrango Space.',
+                    'category' => $menu->kategori?->nama_kategori ?? 'Lainnya',
+                    'price' => $price,
+                    'original_price' => $originalPrice,
+                    'image' => $this->resolveImageUrl($menu->foto_menu, 'images/latte.jpg'),
+                    'default_qty' => 0,
+                ];
+            });
+
+        $addonMenus = $paketItems->concat($menuItems)->values()->all();
+
+        $activeCategoryNames = KategoriMenu::query()
+            ->where('status_aktif', true)
+            ->orderBy('urutan')
+            ->orderBy('id_kategori')
+            ->pluck('nama_kategori')
+            ->values();
+
+        if ($paketItems->isNotEmpty() && ! $activeCategoryNames->contains('Paket')) {
+            $activeCategoryNames->prepend('Paket');
+        }
+
+        $categories = $activeCategoryNames
+            ->prepend('Semua')
+            ->unique()
             ->values()
             ->all();
 
@@ -346,11 +390,26 @@ class OrderSpaceController extends Controller
             return back()->withInput()->withErrors(['booking' => $e->getMessage()]);
         }
 
+        $transaksi->loadMissing(['detailKursi.kursi', 'detailMenu']);
+
         $seatCodes = $transaksi->detailKursi
             ->map(fn ($dk) => $dk->kursi?->kode_kursi)
             ->filter()
             ->values()
             ->all();
+
+        $paidAddons = $transaksi->detailMenu
+            ->filter(fn ($dm): bool => (int) $dm->subtotal > 0)
+            ->map(fn ($dm): array => [
+                'name' => (string) $dm->nama_item_saat_pesan,
+                'qty' => (int) $dm->jumlah,
+                'subtotal' => (int) $dm->subtotal,
+            ])
+            ->values()
+            ->all();
+
+        $isConfirmed = $transaksi->status_transaksi === 'terkonfirmasi';
+        $receiptUrl = route('customer.bookings.receipt', $transaksi);
 
         $payload = [
             'id_transaksi' => $transaksi->id_transaksi,
@@ -361,6 +420,7 @@ class OrderSpaceController extends Controller
             'waktu_mulai_wib' => $transaksi->waktu_mulai->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('d M Y, H:i'),
             'waktu_selesai_wib' => $transaksi->waktu_selesai->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i'),
             'kursi' => $seatCodes,
+            'addons' => $paidAddons,
             'subtotal_ruangan' => (int) $transaksi->subtotal_ruangan,
             'subtotal_menu' => (int) $transaksi->subtotal_menu,
             'poin_digunakan' => (int) $transaksi->poin_digunakan,
@@ -369,13 +429,20 @@ class OrderSpaceController extends Controller
             'total_bayar' => (int) $transaksi->total_bayar,
             'batas_waktu_bayar_wib' => $transaksi->batas_waktu_bayar?->copy()->timezone(AvailabilityService::OPERATIONAL_TZ)->format('H:i:s').' WIB',
             'pay_url' => route('customer.bookings.pay', $transaksi),
-            'receipt_url' => route('customer.bookings.receipt', $transaksi),
+            'receipt_url' => $receiptUrl,
+            'auto_print' => false,
             'cancel_url' => route('customer.spaces.cancel-hold', $transaksi),
             'orders_url' => route('customer.orders'),
         ];
 
         if ($request->expectsJson()) {
             return ApiResponse::success($payload, ['hold_minutes' => 15], 201);
+        }
+
+        if ($isConfirmed) {
+            return redirect()
+                ->route('customer.bookings.receipt', $transaksi)
+                ->with('success', "Pesanan {$transaksi->kode_transaksi} terkonfirmasi!");
         }
 
         return redirect()

@@ -174,6 +174,7 @@ class SpaceController extends Controller
                     'harga_sesi_4_jam' => $validated['harga_sesi_4_jam'] ?? null,
                     'harga_seharian_8_jam' => $validated['harga_seharian_8_jam'] ?? null,
                     'fasilitas_ids' => $facilityIds,
+                    'status_aktif' => array_key_exists('status_aktif', $validated) ? (bool) $validated['status_aktif'] : true,
                 ],
                 'versi_data' => 1,
                 'status_persetujuan' => 'menunggu',

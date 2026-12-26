@@ -14,8 +14,15 @@ class EnsureRoleHasPermission
         private readonly RolePermissionService $rolePermissionService,
     ) {}
 
-    public function handle(Request $request, Closure $next, string $moduleCode, string $action): Response
-    {
+    public function handle(
+        Request $request,
+        Closure $next,
+        string $moduleCode,
+        string $action,
+        ?string $primaryRoles = null,
+        ?string $crossRoleActions = null,
+        ?string $mode = null,
+    ): Response {
         $user = $request->user();
 
         if (! $user instanceof Pengguna) {
@@ -29,7 +36,17 @@ class EnsureRoleHasPermission
             return redirect()->route('login');
         }
 
-        if (! $this->rolePermissionService->hasPermission((string) $user->peran, $moduleCode, $action)) {
+        $modules = array_values(array_filter(array_map('trim', explode('|', $moduleCode))));
+        $actions = array_values(array_filter(array_map('trim', explode('|', $action))));
+        $primaries = $primaryRoles !== null && trim($primaryRoles) !== ''
+            ? array_values(array_filter(array_map('trim', explode('|', $primaryRoles))))
+            : [];
+        $crossActions = $crossRoleActions !== null && trim($crossRoleActions) !== ''
+            ? array_values(array_filter(array_map('trim', explode('|', $crossRoleActions))))
+            : null;
+        $strictDefaultDiff = strtolower(trim((string) $mode)) === 'strict';
+
+        if (! $this->rolePermissionService->hasRoutePermission((string) $user->peran, $modules, $actions, $primaries, $crossActions, $strictDefaultDiff)) {
             $message = 'Akses ditolak: peran Anda tidak memiliki hak akses pada modul ini.';
 
             if ($request->expectsJson() || $request->is('api/*')) {

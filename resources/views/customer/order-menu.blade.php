@@ -32,6 +32,7 @@
     ];
 
     $menus = $menus ?? [];
+    $lockedTable = $lockedTable ?? null;
 @endphp
 
 @push('styles')
@@ -57,6 +58,7 @@
             'serviceData' => $serviceData,
             'pointConfig' => $pointConfig,
             'persenPajak' => $persenPajakMenu,
+            'lockedTable' => $lockedTable,
             'storeUrl' => route('customer.menu.store'),
             'historyUrl' => route('customer.orders'),
         ];
@@ -68,6 +70,7 @@
             serviceData: { cafe: { locations: ['Area Cafe Indoor'], tables: [] }, cowork: { enabled: false, rooms: [] } },
             pointConfig: { available: 0, rupiah_per_point: 100, max_discount_pct: 100, nominal_per_point: 10000, points_per_step: 1 },
             persenPajak: 0,
+            lockedTable: null,
             storeUrl: '',
             historyUrl: '',
             serviceType: 'cafe',
@@ -78,25 +81,12 @@
             pointsInput: '',
             category: 'semua',
             search: '',
-            paymentMethod: 'e_wallet',
-            paymentChannel: 'GoPay',
-            paymentOptions: {
-                kartu_bank: {
-                    label: 'Kartu Bank',
-                    desc: 'Debit, Kredit & Virtual Account via Midtrans',
-                    channels: ['BCA', 'Mandiri', 'BNI', 'BRI', 'Visa / Mastercard']
-                },
-                e_wallet: {
-                    label: 'E-Wallet',
-                    desc: 'Dompet digital & QRIS via Midtrans',
-                    channels: ['GoPay', 'QRIS', 'DANA', 'OVO', 'ShopeePay']
-                }
-            },
             checkoutOpen: false,
             submitting: false,
             errorMsg: '',
             toast: '',
             lastOrderCode: '',
+            previewItem: null,
             cart: [],
             init() {
                 const el = document.getElementById('order-menu-config');
@@ -105,23 +95,37 @@
                     if (cfg.serviceData) this.serviceData = cfg.serviceData;
                     if (cfg.pointConfig) this.pointConfig = cfg.pointConfig;
                     this.persenPajak = Number(cfg.persenPajak) || 0;
+                    this.lockedTable = cfg.lockedTable || null;
                     this.storeUrl = cfg.storeUrl || '';
                     this.historyUrl = cfg.historyUrl || '';
                 }
-                this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
-                this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
                 const firstRoom = (this.serviceData.cowork?.rooms || [])[0];
                 if (firstRoom) {
                     this.selectedRoomId = String(firstRoom.id);
                 }
+                if (this.lockedTable && this.lockedTable.locked) {
+                    this.serviceType = this.lockedTable.service_type === 'cowork' ? 'cowork' : 'cafe';
+                    if (this.serviceType === 'cafe') {
+                        this.cafeLocation = this.lockedTable.area || 'Area Cafe Indoor';
+                    } else if (this.lockedTable.room_id) {
+                        this.selectedRoomId = String(this.lockedTable.room_id);
+                    }
+                    this.seat = this.lockedTable.seat_code || this.lockedTable.code || '';
+                } else {
+                    this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
+                    this.seat = (this.activeSeats || [])[0]?.code || '';
+                }
             },
+            get isTableLocked() { return Boolean(this.lockedTable && this.lockedTable.locked); },
             get coworkRooms() { return this.serviceData.cowork?.rooms || []; },
             get selectedCoworkRoom() {
                 return this.coworkRooms.find((r) => String(r.id) === String(this.selectedRoomId)) || this.coworkRooms[0] || null;
             },
             get activeSeats() {
                 if (this.serviceType === 'cafe') {
-                    return this.serviceData.cafe?.tables || [];
+                    const tables = this.serviceData.cafe?.tables || [];
+                    const filtered = tables.filter((t) => !t.area || t.area === this.cafeLocation);
+                    return filtered.length > 0 ? filtered : tables;
                 }
                 const room = this.selectedCoworkRoom;
                 return room && room.jenis_ruangan === 'shared' ? (room.seats || []) : [];
@@ -131,12 +135,18 @@
                 return this.selectedCoworkRoom?.jenis_ruangan === 'shared';
             },
             get deliveryLocation() {
+                if (this.isTableLocked) {
+                    return this.lockedTable.area || 'Area Cafe Indoor';
+                }
                 if (this.serviceType === 'cowork') {
                     return this.selectedCoworkRoom?.name || 'Coworking Space';
                 }
                 return this.cafeLocation;
             },
             get seatLabel() {
+                if (this.isTableLocked) {
+                    return this.lockedTable.label || this.lockedTable.code || 'Meja Terkunci';
+                }
                 if (this.serviceType === 'cafe') {
                     return this.seat ? `Meja ${this.seat}` : 'Area Cafe';
                 }
@@ -203,7 +213,6 @@
                 if (this.cartTotal < this.pointConfig.nominal_per_point) return 0;
                 return Math.floor(this.cartTotal / this.pointConfig.nominal_per_point) * this.pointConfig.points_per_step;
             },
-            get currentPaymentMeta() { return this.paymentOptions[this.paymentMethod] || this.paymentOptions.e_wallet; },
             get visibleMenusCount() {
                 const q = this.search.trim().toLowerCase();
                 return Array.from(this.$refs.menuGrid?.querySelectorAll('[data-category]') || [])
@@ -212,16 +221,23 @@
             },
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
             setServiceType(type) {
+                if (this.isTableLocked) return;
                 if (type === 'cowork' && !this.serviceData.cowork?.enabled) return;
                 this.serviceType = type;
                 this.syncDefaultSeat();
             },
+            onCafeLocationChange() {
+                if (this.isTableLocked) return;
+                this.syncDefaultSeat();
+            },
             onCoworkRoomChange() {
+                if (this.isTableLocked) return;
                 this.syncDefaultSeat();
             },
             syncDefaultSeat() {
+                if (this.isTableLocked) return;
                 if (this.serviceType === 'cafe') {
-                    const tables = this.serviceData.cafe?.tables || [];
+                    const tables = this.activeSeats;
                     if (!tables.some((t) => t.code === this.seat)) {
                         this.seat = tables[0]?.code || '';
                     }
@@ -247,12 +263,6 @@
                 this.usePoints = true;
                 this.pointsInput = this.maxRedeemablePoints > 0 ? String(this.maxRedeemablePoints) : '';
             },
-            selectPaymentMethod(method) {
-                if (!this.paymentOptions[method]) return;
-                this.paymentMethod = method;
-                this.paymentChannel = this.paymentOptions[method].channels[0];
-                this.errorMsg = '';
-            },
             matches(cat, searchText) {
                 const q = this.search.trim().toLowerCase();
                 return (this.category === 'semua' || cat === this.category) && (!q || searchText.includes(q));
@@ -262,6 +272,10 @@
                 if (found) found.qty++;
                 else this.cart.push({ ...item, qty: 1 });
                 this.errorMsg = '';
+            },
+            itemQty(id) {
+                const found = this.cart.find((i) => i.id === id);
+                return found ? found.qty : 0;
             },
             updateQty(idx, delta) {
                 this.cart[idx].qty += delta;
@@ -314,8 +328,6 @@
                             location: this.deliveryLocation,
                             seat: this.seat || null,
                             poin_digunakan: this.appliedPoints,
-                            payment_method: this.isFreeOrder ? 'internal_zero' : this.paymentMethod,
-                            payment_channel: this.isFreeOrder ? 'Gratis (Poin)' : this.paymentChannel,
                             items: this.cart.map((i) => ({ id: String(i.id), qty: Number(i.qty) }))
                         })
                     });
@@ -333,7 +345,11 @@
                     this.pointsInput = '';
                     this.checkoutOpen = false;
                     if (data.requires_payment && data.pay_url) {
-                        window.location.href = data.pay_url;
+                        window.location.href = data.pay_url + (data.pay_url.includes('?') ? '&' : '?') + 'auto_pay=1';
+                        return;
+                    }
+                    if (data.receipt_url) {
+                        window.location.replace(data.receipt_url);
                         return;
                     }
                     this.lastOrderCode = data.kode_transaksi || '';
@@ -346,7 +362,7 @@
                 }
             }
         }"
-        @keydown.escape.window="checkoutOpen = false"
+        @keydown.escape.window="checkoutOpen = false; previewItem = null"
         class="pg-calm-catalog"
     >
     {{-- ================= HEADER & SEARCH BAR ================= --}}
@@ -361,19 +377,44 @@
             </p>
         </div>
 
-        {{-- Search Input --}}
-        <div class="relative w-full md:w-72 shrink-0">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
-            </span>
-            <input
-                x-model="search"
-                type="text"
-                placeholder="Cari menu makanan atau minuman"
-                class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
-            >
+        {{-- Scan QR + Search Input --}}
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            @if (empty($lockedTable))
+                <a
+                    href="{{ route('table.qr.scanner') }}"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shadow-xs transition-all active:scale-95"
+                >
+                    <iconify-icon icon="lucide:qr-code" width="15" height="15" class="text-[#94DD22]"></iconify-icon>
+                    <span>Scan Barcode Meja</span>
+                </a>
+            @endif
+            <div class="relative w-full md:w-72 shrink-0">
+                <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                    <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
+                </span>
+                <input
+                    x-model="search"
+                    type="text"
+                    placeholder="Cari menu makanan atau minuman"
+                    class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
+                >
+            </div>
         </div>
     </div>
+
+    @if (session('success'))
+        <div class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F4F6EE] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
+            <iconify-icon icon="lucide:check-circle-2" width="16" height="16" class="text-[#5b8e09] shrink-0"></iconify-icon>
+            <span>{{ session('success') }}</span>
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div class="mt-4 p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-xs font-body text-amber-900 flex items-center gap-2.5">
+            <iconify-icon icon="lucide:alert-circle" width="16" height="16" class="text-amber-600 shrink-0"></iconify-icon>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
 
     {{-- ================= LAYOUT 2 KOLOM: KONTEN MENU (KIRI) & KERANJANG (KANAN) ================= --}}
     <div class="mt-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -382,6 +423,42 @@
         <div class="xl:col-span-8 space-y-6">
 
             {{-- Box Detail Layanan & Lokasi Ruangan --}}
+            @if (!empty($lockedTable))
+                <div class="rounded-2xl border-2 border-[#1B3800] bg-[#F4F6EE] p-5 sm:p-6 animate-fade-up">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="w-10 h-10 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0">
+                                <iconify-icon icon="lucide:lock" width="18" height="18"></iconify-icon>
+                            </span>
+                            <div>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold uppercase tracking-wide">
+                                    <iconify-icon icon="lucide:qr-code" width="11" height="11"></iconify-icon>
+                                    <span>Terkunci via Scan Barcode Meja</span>
+                                </span>
+                                <h2 class="mt-1.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                                    {{ $lockedTable['label'] ?? $lockedTable['code'] }} &middot; {{ $lockedTable['area'] ?? 'Area Cafe' }}
+                                </h2>
+                                <p class="mt-0.5 font-body text-xs text-slate-600">
+                                    Nomor meja otomatis dikunci dari hasil scan QR dan tidak dapat diubah manual.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="sm:w-52 shrink-0">
+                            <label for="customer-locked-table-display" class="block font-sans text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Nomor Meja (Terkunci)
+                            </label>
+                            <input
+                                id="customer-locked-table-display"
+                                type="text"
+                                value="{{ $lockedTable['code'] }} — {{ $lockedTable['label'] ?? $lockedTable['code'] }}"
+                                readonly
+                                disabled
+                                class="w-full px-3.5 py-2 rounded-xl border border-[#1B3800]/30 bg-white/80 font-mono text-xs font-extrabold text-[#1B3800] cursor-not-allowed select-none"
+                            >
+                        </div>
+                    </div>
+                </div>
+            @else
             <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-5 sm:p-6 animate-fade-up">
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div>
@@ -426,7 +503,7 @@
                         <button
                             type="button"
                             @click="setServiceType('cowork')"
-                            :disabled="!serviceData.cowork?.enabled"
+                            :disabled="Boolean(!serviceData.cowork?.enabled)"
                             :class="!serviceData.cowork?.enabled
                                 ? 'bg-slate-50 border border-dashed border-slate-300 opacity-65 cursor-not-allowed'
                                 : (serviceType === 'cowork' ? 'border-2 border-[#1B3800] bg-white cursor-pointer' : 'border border-slate-200 bg-white hover:border-[#94DD22] cursor-pointer')"
@@ -454,6 +531,7 @@
                     <select
                         id="cafe-location-select"
                         x-model="cafeLocation"
+                        @change="onCafeLocationChange()"
                         class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22] cursor-pointer"
                     >
                         <template x-for="loc in (serviceData.cafe?.locations || [])" :key="loc">
@@ -497,7 +575,7 @@
                         <template x-for="s in activeSeats" :key="s.code">
                             <button
                                 type="button"
-                                :disabled="s.booked"
+                                :disabled="Boolean(s.booked)"
                                 @click="if (!s.booked) seat = s.code"
                                 :class="s.booked
                                     ? 'bg-slate-200/70 border-slate-200 text-slate-400 cursor-not-allowed'
@@ -505,12 +583,13 @@
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all"
                             >
                                 <iconify-icon icon="lucide:armchair" width="14" height="14" class="shrink-0"></iconify-icon>
-                                <span x-text="s.code"></span>
+                                <span x-text="s.label || s.code"></span>
                             </button>
                         </template>
                     </div>
                 </div>
             </div>
+            @endif
 
             {{-- Tab Kategori Menu --}}
             <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Kategori Menu">
@@ -529,54 +608,97 @@
                 @endforeach
             </div>
 
-            {{-- Grid Kartu Menu (2 Kolom) --}}
-            <div x-ref="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {{-- Daftar Menu & Paket (Baris Ringkas Horizontal + Preview Foto) --}}
+            <div x-ref="menuGrid" class="space-y-2.5">
                 @foreach ($menus as $item)
                     @php
                         $catSlug = $item->category_slug ?? \Illuminate\Support\Str::slug($item->category);
                         $searchStr = \Illuminate\Support\Str::lower($item->name . ' ' . $item->description . ' ' . $item->category);
+                        $isPaket = \Illuminate\Support\Str::startsWith((string) $item->id, 'paket-');
+                        $itemData = [
+                            'id' => $item->id,
+                            'name' => $item->name,
+                            'desc' => $item->description,
+                            'price' => (int) $item->price,
+                            'image' => $item->image,
+                            'is_paket' => $isPaket,
+                        ];
                     @endphp
-                    <article
+                    <div
                         x-show="matches(@js($catSlug), @js($searchStr))"
-                        x-transition.opacity.duration.200ms
-                        class="order-menu-card bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group"
+                        x-transition.opacity.duration.150ms
+                        :class="itemQty(@js($item->id)) > 0 ? 'border-[#94DD22] bg-[#F8FAF4]/70' : 'border-slate-200 bg-white hover:border-[#94DD22]'"
+                        class="rounded-2xl border px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 sm:gap-4 transition-all hover:shadow-xs"
                         data-category="{{ $catSlug }}"
                         data-search="{{ $searchStr }}"
                     >
-                        <div>
-                            <div class="h-48 overflow-hidden bg-slate-100">
+                        {{-- Kiri: Thumbnail Klik untuk Preview + Info Menu --}}
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <button
+                                type="button"
+                                @click.stop="previewItem = @js($itemData)"
+                                title="Lihat preview foto"
+                                class="relative w-12 h-12 rounded-xl overflow-hidden bg-[#F4F6EE] border border-slate-200/80 shrink-0 group/thumb cursor-pointer"
+                            >
                                 <img
                                     src="{{ $item->image }}"
                                     alt="{{ $item->name }}"
                                     loading="lazy"
-                                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                    class="w-full h-full object-cover"
                                 >
-                            </div>
+                                <span class="absolute inset-0 bg-[#1B3800]/45 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                    <iconify-icon icon="lucide:eye" width="15" height="15"></iconify-icon>
+                                </span>
+                            </button>
 
-                            <div class="p-4 sm:p-5 pb-2">
-                                <h3 class="font-sans text-base sm:text-lg font-bold text-[#1B3800]">
-                                    {{ $item->name }}
-                                </h3>
-                                <p class="mt-1 font-body text-xs text-[#333333] leading-[1.5]">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-sans text-sm font-bold text-[#1B3800] truncate">
+                                        {{ $item->name }}
+                                    </h3>
+                                    @if ($isPaket)
+                                        <span class="px-2 py-0.5 rounded-full bg-[#1B3800] text-[#94DD22] font-sans text-[10px] font-bold shrink-0">
+                                            Paket
+                                        </span>
+                                    @endif
+                                    <span
+                                        x-cloak
+                                        x-show="itemQty(@js($item->id)) > 0"
+                                        class="px-2 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold shrink-0"
+                                        x-text="`${itemQty(@js($item->id))}x`"
+                                    ></span>
+                                </div>
+                                <p class="mt-0.5 font-body text-xs text-slate-500 truncate">
                                     {{ $item->description }}
                                 </p>
                             </div>
                         </div>
 
-                        <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 flex items-center justify-between gap-2">
-                            <p class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
-                                Rp {{ number_format((int) $item->price, 0, ',', '.') }}
-                            </p>
+                        {{-- Kanan: Harga + Preview + Tombol Tambah --}}
+                        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                            <span class="font-sans text-xs sm:text-sm font-extrabold text-[#1B3800] whitespace-nowrap">
+                                Rp{{ number_format((int) $item->price, 0, ',', '.') }}
+                            </span>
+
+                            <button
+                                type="button"
+                                @click.stop="previewItem = @js($itemData)"
+                                title="Lihat foto menu"
+                                class="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] hover:border-[#94DD22] text-slate-500 hover:text-[#1B3800] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                                <iconify-icon icon="lucide:eye" width="14" height="14" class="block"></iconify-icon>
+                            </button>
 
                             <button
                                 type="button"
                                 @click="addToCart({ id: @js($item->id), name: @js($item->name), price: {{ (int) $item->price }} })"
-                                class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-xs shadow-2xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                                class="px-3 sm:px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                             >
-                                + Tambah
+                                <iconify-icon icon="lucide:plus" width="13" height="13" class="block"></iconify-icon>
+                                <span class="hidden sm:inline">Tambah</span>
                             </button>
                         </div>
-                    </article>
+                    </div>
                 @endforeach
             </div>
 
@@ -694,63 +816,18 @@
                     </div>
                 </div>
 
-                {{-- Metode Pembayaran (Midtrans Ready) — disembunyikan bila Total Rp0 / Gratis --}}
-                <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]">Metode Pembayaran</span>
-                        <span class="px-2 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-body text-[10px] font-semibold text-[#1B3800]">
-                            Midtrans Ready
+                {{-- Info Pembayaran Online — disembunyikan bila Total Rp0 / Gratis --}}
+                <div x-show="!isFreeOrder" class="mt-4 pt-3 border-t border-slate-200">
+                    <div class="rounded-xl border border-[#C3E69A] bg-[#F7FAF1] p-3 flex items-start gap-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 mt-0.5">
+                            <iconify-icon icon="lucide:shield-check" width="15" height="15"></iconify-icon>
                         </span>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('kartu_bank')"
-                            :class="paymentMethod === 'kartu_bank' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2"
-                        >
-                            <span
-                                :class="paymentMethod === 'kartu_bank' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-                            >
-                                <iconify-icon icon="lucide:credit-card" width="14" height="14"></iconify-icon>
-                            </span>
-                            <div class="min-w-0">
-                                <span class="block font-sans text-[11px] font-bold text-[#1B3800] truncate">Kartu Bank</span>
-                                <span class="block font-body text-[10px] text-slate-500 truncate">Debit / VA</span>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('e_wallet')"
-                            :class="paymentMethod === 'e_wallet' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2"
-                        >
-                            <span
-                                :class="paymentMethod === 'e_wallet' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-                            >
-                                <iconify-icon icon="lucide:wallet" width="14" height="14"></iconify-icon>
-                            </span>
-                            <div class="min-w-0">
-                                <span class="block font-sans text-[11px] font-bold text-[#1B3800] truncate">E-Wallet</span>
-                                <span class="block font-body text-[10px] text-slate-500 truncate">GoPay / QRIS</span>
-                            </div>
-                        </button>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        <template x-for="ch in currentPaymentMeta.channels" :key="ch">
-                            <button
-                                type="button"
-                                @click="paymentChannel = ch"
-                                :class="paymentChannel === ch ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-slate-600 border-slate-200 hover:border-[#94DD22]'"
-                                class="px-2.5 py-1 rounded-lg border font-body text-[10px] font-semibold transition-all cursor-pointer"
-                                x-text="ch"
-                            ></button>
-                        </template>
+                        <div class="min-w-0">
+                            <span class="block font-sans text-xs font-bold text-[#1B3800]">Pembayaran Online</span>
+                            <p class="mt-0.5 font-body text-[11px] text-slate-600 leading-snug">
+                                Metode pembayaran (QRIS, GoPay, Virtual Account, Kartu Bank — tidak mendukung DANA) dipilih langsung di pop-up pembayaran setelah konfirmasi.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -778,7 +855,7 @@
 
                     <div x-cloak x-show="isFreeOrder" class="mt-3 p-3 rounded-xl border border-[#94DD22] bg-[#F7FAF1] text-[11px] font-body font-semibold text-[#1B3800] flex items-center gap-2">
                         <iconify-icon icon="lucide:sparkles" width="15" height="15" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                        <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran Midtrans.</span>
+                        <span>Pesanan <strong>GRATIS (Rp0)</strong> — lunas penuh dengan poin tanpa pembayaran tambahan.</span>
                     </div>
 
                     {{-- Tombol Bayar & Pesan Sekarang --}}
@@ -860,67 +937,15 @@
                     </div>
                 </div>
 
-                {{-- Pilih Metode Pembayaran di Modal (disembunyikan bila Gratis Rp0) --}}
-                <div x-show="!isFreeOrder" class="mt-4 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]">Pilih Metode Pembayaran</span>
-                        <span class="font-body text-[10px] font-semibold text-[#5b8e09]">Gateway Midtrans</span>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('kartu_bank')"
-                            :class="paymentMethod === 'kartu_bank' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-3 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5"
-                        >
-                            <span
-                                :class="paymentMethod === 'kartu_bank' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                            >
-                                <iconify-icon icon="lucide:credit-card" width="16" height="16"></iconify-icon>
-                            </span>
-                            <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">Kartu Bank</span>
-                                <span class="block font-body text-[10px] text-slate-500">Debit / Kredit / VA</span>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="selectPaymentMethod('e_wallet')"
-                            :class="paymentMethod === 'e_wallet' ? 'border-2 border-[#1B3800] bg-[#F7FAF1]' : 'border border-slate-200 bg-white hover:border-[#94DD22]'"
-                            class="p-3 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5"
-                        >
-                            <span
-                                :class="paymentMethod === 'e_wallet' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-slate-100 text-[#1B3800]'"
-                                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                            >
-                                <iconify-icon icon="lucide:wallet" width="16" height="16"></iconify-icon>
-                            </span>
-                            <div>
-                                <span class="block font-sans text-xs font-bold text-[#1B3800]">E-Wallet</span>
-                                <span class="block font-body text-[10px] text-slate-500">GoPay / QRIS / DANA</span>
-                            </div>
-                        </button>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        <template x-for="ch in currentPaymentMeta.channels" :key="ch">
-                            <button
-                                type="button"
-                                @click="paymentChannel = ch"
-                                :class="paymentChannel === ch ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#94DD22]'"
-                                class="px-3 py-1 rounded-full border font-body text-[11px] font-semibold transition-all cursor-pointer"
-                                x-text="ch"
-                            ></button>
-                        </template>
-                    </div>
+                {{-- Info Pop-up Pembayaran di Modal (disembunyikan bila Gratis Rp0) --}}
+                <div x-show="!isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-start gap-2.5">
+                    <iconify-icon icon="lucide:shield-check" width="16" height="16" class="text-[#5b8e09] shrink-0 mt-0.5"></iconify-icon>
+                    <span>Setelah konfirmasi, pop-up <strong>pembayaran</strong> akan terbuka agar Anda dapat memilih metode pembayaran (QRIS, GoPay, Virtual Account, atau Kartu Bank — tidak mendukung DANA).</span>
                 </div>
 
                 <div x-cloak x-show="isFreeOrder" class="mt-4 p-3.5 rounded-2xl border border-[#94DD22] bg-[#F7FAF1] text-xs font-body text-[#1B3800] flex items-center gap-2.5">
                     <iconify-icon icon="lucide:sparkles" width="16" height="16" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                    <span>Total pesanan <strong>Rp0 (Gratis)</strong> menggunakan potongan poin. Tidak perlu pembayaran via Midtrans.</span>
+                    <span>Total pesanan <strong>Rp0 (Gratis)</strong> menggunakan potongan poin. Tidak perlu pembayaran tambahan.</span>
                 </div>
 
                 <div x-cloak x-show="errorMsg" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-body text-xs" x-text="errorMsg"></div>
@@ -928,7 +953,7 @@
                 <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
                     <div>
                         <span class="block font-body text-xs font-semibold text-slate-600">Total Pembayaran</span>
-                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Tanpa Midtrans' : `${currentPaymentMeta.label} · ${paymentChannel}`"></span>
+                        <span class="block font-body text-[10px] text-slate-500" x-text="isFreeOrder ? 'Lunas Penuh dengan Poin · Gratis' : 'Pilih metode di pop-up pembayaran'"></span>
                     </div>
                     <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                 </div>
@@ -939,8 +964,72 @@
                     type="button"
                     class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
                 >
-                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran Midtrans')">Lanjut ke Pembayaran Midtrans</span>
+                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran')">Lanjut ke Pembayaran</span>
                 </button>
+            </div>
+        </div>
+    </template>
+
+    {{-- ================= MODAL PREVIEW FOTO MENU ================= --}}
+    <template x-teleport="body">
+        <div
+            x-cloak
+            x-show="previewItem !== null"
+            x-transition.opacity.duration.200ms
+            @click.self="previewItem = null"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+        >
+            <div
+                x-show="previewItem !== null"
+                x-transition.scale.95.duration.200ms
+                class="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl border border-slate-200"
+            >
+                <div class="relative aspect-[16/10] bg-[#F4F6EE] overflow-hidden">
+                    <img
+                        :src="previewItem?.image"
+                        :alt="previewItem?.name"
+                        class="w-full h-full object-cover"
+                    >
+                    <button
+                        type="button"
+                        @click="previewItem = null"
+                        class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1B3800] inline-flex items-center justify-center shadow-sm cursor-pointer"
+                    >
+                        <iconify-icon icon="lucide:x" width="16" height="16" class="block"></iconify-icon>
+                    </button>
+                    <span
+                        x-show="previewItem?.is_paket"
+                        class="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#1B3800]/90 text-[#94DD22] font-sans text-[11px] font-bold"
+                    >
+                        Paket Bundling
+                    </span>
+                </div>
+
+                <div class="p-5 space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="previewItem?.name"></h3>
+                        <span class="font-sans text-base font-extrabold text-[#1B3800] shrink-0" x-text="formatRupiah(previewItem?.price)"></span>
+                    </div>
+                    <p class="font-body text-xs text-slate-600 leading-relaxed" x-text="previewItem?.desc || 'Menu pilihan Pangrango Space.'"></p>
+
+                    <div class="pt-2 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            @click="previewItem = null"
+                            class="px-4 py-2 rounded-full border border-slate-200 hover:bg-slate-50 font-sans text-xs font-bold text-slate-600 cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                        <button
+                            type="button"
+                            @click="if (previewItem) { addToCart({ id: previewItem.id, name: previewItem.name, price: previewItem.price }); previewItem = null; }"
+                            class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] font-sans text-xs font-extrabold text-[#1B3800] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:plus" width="14" height="14" class="block"></iconify-icon>
+                            <span>Tambah ke Pesanan</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </template>

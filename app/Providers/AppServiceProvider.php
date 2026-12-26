@@ -114,5 +114,10 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(15)->by('report-export|'.$actorKey);
         });
+
+        // Form kontak FAQ: maks 5 pesan per jam per IP untuk mencegah spam email
+        RateLimiter::for('faq-contact', function (Request $request) {
+            return Limit::perHour(5)->by('faq-contact|'.$request->ip());
+        });
     }
 }

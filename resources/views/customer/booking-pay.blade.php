@@ -13,21 +13,28 @@
     $expiresAtIso = $transaksi->batas_waktu_bayar?->copy()->utc()->toIso8601String();
 @endphp
 
-@section('title', 'Pembayaran · ' . $transaksi->kode_transaksi . ' — Pangrango Space')
+@section('title', ($isConfirmed ? 'Pembayaran Berhasil! · ' : 'Pembayaran · ') . $transaksi->kode_transaksi . ' — Pangrango Space')
 
 @section('content')
     <div
         x-data="paymentCountdown(@js($expiresAtIso), @js($isWaiting))"
-        class="max-w-4xl mx-auto space-y-6 animate-fade-up"
+        class="w-full space-y-6 animate-fade-up"
     >
         {{-- Header & Navigasi Kembali --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-                <a href="{{ route('customer.orders') }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3800] hover:underline">
-                    <span>&larr; Kembali ke Riwayat Pesanan</span>
+                <a
+                    href="{{ route('customer.orders') }}"
+                    wire:navigate
+                    class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all duration-200 active:scale-95"
+                >
+                    <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                        <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                    </span>
+                    <span>Kembali ke Riwayat Pesanan</span>
                 </a>
                 <h1 class="mt-2 font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
-                    Pembayaran Pesanan
+                    {{ $isConfirmed ? 'Pembayaran Berhasil!' : 'Pembayaran Pesanan' }}
                 </h1>
                 <p class="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[#5b8e09]">
                     {{ $transaksi->kode_transaksi }}
@@ -53,6 +60,41 @@
                 </span>
             @endif
         </div>
+
+        @if ($isConfirmed)
+            <div class="rounded-3xl border-2 border-[#94DD22] bg-gradient-to-br from-[#F7FAF1] via-white to-[#E9F9CE]/70 p-6 sm:p-7 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                <div class="flex items-start gap-4">
+                    <div class="w-14 h-14 rounded-2xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0 shadow-sm">
+                        <iconify-icon icon="lucide:check-circle-2" width="30" height="30"></iconify-icon>
+                    </div>
+                    <div class="space-y-1">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[10px] font-extrabold uppercase tracking-wider">
+                            Lunas &amp; Terkonfirmasi
+                        </span>
+                        <h2 class="font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
+                            Pembayaran Berhasil!
+                        </h2>
+                        <p class="font-body text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            @if ($isMenuOrder)
+                                Terima kasih! Pembayaran pesanan menu Anda telah kami terima dan pesanan langsung diteruskan ke dapur untuk diproses.
+                            @else
+                                Terima kasih! Pembayaran booking ruangan Anda telah lunas. Slot ruangan &amp; jadwal Anda kini resmi terkonfirmasi.
+                            @endif
+                        </p>
+                    </div>
+                </div>
+
+                @if ((int) $transaksi->poin_didapatkan > 0)
+                    <div class="px-4 py-3 rounded-2xl bg-white border border-[#C3E69A] text-center shrink-0 shadow-2xs">
+                        <span class="block font-body text-[10px] font-semibold uppercase tracking-wider text-slate-500">Reward Poin</span>
+                        <span class="inline-flex items-center gap-1 font-sans text-base font-extrabold text-[#5b8e09] mt-0.5">
+                            <iconify-icon icon="lucide:award" width="16" height="16"></iconify-icon>
+                            +{{ number_format((int) $transaksi->poin_didapatkan) }} Poin
+                        </span>
+                    </div>
+                @endif
+            </div>
+        @endif
 
         @if (session('success'))
             <div class="p-3.5 rounded-2xl border border-[#C3E69A] bg-lime-50 text-xs sm:text-sm font-body text-[#1B3800] flex items-center gap-2.5">
@@ -190,7 +232,7 @@
                             </div>
                             <p class="font-body text-[11px] text-slate-600">
                                 1 Poin = Rp{{ number_format((int) $aturanPoin->nilai_rupiah_per_poin, 0, ',', '.') }}
-                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0 tanpa Midtrans' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
+                                &middot; Maks. {{ number_format((int) ($maxRedeemablePoints ?? 0)) }} poin ({{ (int) $aturanPoin->maksimal_persen_potong >= 100 ? 'bisa sampai Gratis Rp0' : ((int) $aturanPoin->maksimal_persen_potong . '%') }})
                             </p>
 
                             @error('poin_digunakan')
@@ -249,14 +291,14 @@
 
                     @if (!$isSimulatorMode && !empty($snap['token_snap']))
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Klik tombol di bawah untuk membuka pop-up pembayaran aman Midtrans Snap (QRIS, GoPay, Virtual Account, atau Kartu Kredit).
+                            Klik tombol di bawah untuk membuka pop-up pembayaran aman (QRIS, GoPay, Virtual Account, atau Kartu Kredit — tidak mendukung DANA).
                         </p>
                         <button
                             id="midtrans-pay-btn"
                             type="button"
                             class="w-full py-3 px-6 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans font-bold text-sm shadow-xs transition-all cursor-pointer"
                         >
-                            Bayar Sekarang via Midtrans Snap
+                            Bayar Sekarang
                         </button>
                         <form action="{{ route('customer.bookings.sync-status', $transaksi) }}" method="POST">
                             @csrf
@@ -264,7 +306,7 @@
                                 type="submit"
                                 class="w-full py-2.5 px-5 rounded-full border border-[#1B3800]/25 bg-[#F4F6EE] hover:bg-[#E2F4C7] text-[#1B3800] font-sans font-bold text-xs transition-all cursor-pointer"
                             >
-                                Sudah Bayar? Cek Status Midtrans
+                                Sudah Bayar? Cek Status Pembayaran
                             </button>
                         </form>
                     @elseif (!$isSimulatorMode && !empty($snap['error']))
@@ -356,18 +398,10 @@
                             </span>
                         @endif
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
-                            Booking Anda sudah berstatus <strong>Terkonfirmasi</strong>. Silakan cetak struk atau tunjukkan QR E-Ticket ke kasir saat check-in.
+                            Struk sedang dibuka...
                         </p>
 
                         <div class="pt-2 space-y-2.5">
-                            <a
-                                href="{{ route('customer.bookings.receipt', $transaksi) }}"
-                                target="_blank"
-                                class="w-full py-3 px-5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all"
-                            >
-                                <iconify-icon icon="lucide:qr-code" width="16" height="16"></iconify-icon>
-                                <span>Lihat Struk &amp; QR E-Ticket</span>
-                            </a>
                             <a
                                 href="{{ route('customer.orders') }}"
                                 wire:navigate
@@ -377,6 +411,9 @@
                             </a>
                         </div>
                     </div>
+                    <script>
+                        window.location.replace(@json(route('customer.bookings.receipt', $transaksi)));
+                    </script>
                 @else
                     <div class="text-center space-y-3 py-2">
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
@@ -408,30 +445,122 @@
     <script>
         (function () {
             const syncUrl = @json(route('customer.bookings.sync-status', $transaksi));
+            const payPageUrl = @json(route('customer.bookings.pay', $transaksi));
+            const receiptUrl = @json(route('customer.bookings.receipt', $transaksi));
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const snapToken = @json($snap['token_snap']);
+            const autoPay = @json(request()->boolean('auto_pay'));
 
-            async function syncThenReload() {
+            let isSyncing = false;
+            let hasRedirected = false;
+            let pollTimer = null;
+
+            function redirectNow(targetUrl) {
+                if (hasRedirected) return;
+                hasRedirected = true;
+                if (pollTimer) clearInterval(pollTimer);
                 try {
-                    await fetch(syncUrl, {
+                    if (window.snap && typeof window.snap.hide === 'function') {
+                        window.snap.hide();
+                    }
+                } catch (e) {}
+                window.location.replace(targetUrl || payPageUrl);
+            }
+
+            async function checkMidtransStatus(forceReloadOnEnd = false) {
+                if (isSyncing || hasRedirected) return false;
+                isSyncing = true;
+                try {
+                    const res = await fetch(syncUrl, {
                         method: 'POST',
                         headers: {
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': csrfToken
                         }
                     });
-                } catch (e) {}
-                window.location.reload();
+                    const data = await res.json().catch(() => ({}));
+                    const confirmedCodes = ['CONFIRMED', 'ALREADY_FINAL'];
+                    const confirmedStatuses = ['terkonfirmasi', 'checkin', 'selesai'];
+                    const failedCodes = ['KEDALUWARSA', 'DIBATALKAN'];
+                    const failedStatuses = ['kedaluwarsa', 'dibatalkan'];
+
+                    if (
+                        confirmedCodes.includes(data?.code)
+                        || confirmedStatuses.includes(data?.status_transaksi)
+                    ) {
+                        redirectNow(data?.receipt_url || receiptUrl);
+                        return true;
+                    }
+
+                    if (
+                        failedCodes.includes(data?.code)
+                        || failedStatuses.includes(data?.status_transaksi)
+                    ) {
+                        redirectNow(payPageUrl);
+                        return true;
+                    }
+                } catch (e) {
+                } finally {
+                    isSyncing = false;
+                }
+
+                if (forceReloadOnEnd && !hasRedirected) {
+                    redirectNow(payPageUrl);
+                }
+                return false;
             }
 
-            document.getElementById('midtrans-pay-btn')?.addEventListener('click', () => {
-                if (typeof window.snap !== 'undefined') {
-                    window.snap.pay(@json($snap['token_snap']), {
-                        onSuccess: () => syncThenReload(),
-                        onPending: () => syncThenReload(),
-                        onError: () => window.location.reload(),
+            async function handleSnapSuccess() {
+                const done = await checkMidtransStatus(false);
+                if (!done && !hasRedirected) {
+                    // Beri jeda singkat 1.2 detik jika Midtrans Status API butuh propagasi, lalu cek lagi & muat ulang
+                    setTimeout(() => checkMidtransStatus(true), 1200);
+                }
+            }
+
+            function openMidtransSnap() {
+                if (typeof window.snap !== 'undefined' && snapToken) {
+                    window.snap.pay(snapToken, {
+                        onSuccess: () => handleSnapSuccess(),
+                        onPending: () => checkMidtransStatus(false),
+                        onClose: () => checkMidtransStatus(false),
+                        onError: () => checkMidtransStatus(true),
                     });
                 }
+            }
+
+            document.getElementById('midtrans-pay-btn')?.addEventListener('click', openMidtransSnap);
+
+            // Auto-polling ringan setiap 3 detik & langsung cek saat user kembali dari tab Simulator / aplikasi pembayaran
+            pollTimer = setInterval(() => {
+                if (!document.hidden) {
+                    checkMidtransStatus(false);
+                }
+            }, 3000);
+
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    checkMidtransStatus(false);
+                }
             });
+
+            window.addEventListener('focus', () => {
+                checkMidtransStatus(false);
+            });
+
+            if (autoPay) {
+                try {
+                    const cleanUrl = new URL(window.location.href);
+                    cleanUrl.searchParams.delete('auto_pay');
+                    window.history.replaceState({}, '', cleanUrl.toString());
+                } catch (e) {}
+
+                if (typeof window.snap !== 'undefined') {
+                    openMidtransSnap();
+                } else {
+                    window.addEventListener('load', openMidtransSnap, { once: true });
+                }
+            }
         })();
     </script>
 @endif

@@ -316,11 +316,11 @@ class ApprovalController extends Controller
             $ruangan->update([
                 'status_persetujuan' => 'disetujui',
                 'alasan_penolakan' => null,
-                'status_aktif' => true,
+                'status_aktif' => array_key_exists('status_aktif', $usulan) ? (bool) $usulan['status_aktif'] : true,
                 'versi' => (int) $ruangan->versi + 1,
             ]);
 
-            return ['ok' => true, 'applied' => ['tabel' => 'ruangan', 'id' => $ruangan->id_ruangan, 'status_aktif' => true]];
+            return ['ok' => true, 'applied' => ['tabel' => 'ruangan', 'id' => $ruangan->id_ruangan, 'status_aktif' => (bool) $ruangan->status_aktif]];
         }
 
         if ($aksi === 'menu_baru') {
@@ -335,11 +335,11 @@ class ApprovalController extends Controller
             $menu->update([
                 'status_persetujuan' => 'disetujui',
                 'alasan_penolakan' => null,
-                'status_tersedia' => true,
+                'status_tersedia' => array_key_exists('status_tersedia', $usulan) ? (bool) $usulan['status_tersedia'] : true,
                 'versi' => (int) $menu->versi + 1,
             ]);
 
-            return ['ok' => true, 'applied' => ['tabel' => 'menu', 'id' => $menu->id_menu, 'status_tersedia' => true]];
+            return ['ok' => true, 'applied' => ['tabel' => 'menu', 'id' => $menu->id_menu, 'status_tersedia' => (bool) $menu->status_tersedia]];
         }
 
         if ($aksi === 'paket_menu_baru') {
@@ -354,11 +354,11 @@ class ApprovalController extends Controller
             $paket->update([
                 'status_persetujuan' => 'disetujui',
                 'alasan_penolakan' => null,
-                'status_tersedia' => true,
+                'status_tersedia' => array_key_exists('status_tersedia', $usulan) ? (bool) $usulan['status_tersedia'] : true,
                 'versi' => (int) $paket->versi + 1,
             ]);
 
-            return ['ok' => true, 'applied' => ['tabel' => 'paket_menu', 'id' => $paket->id_paket_menu, 'status_tersedia' => true]];
+            return ['ok' => true, 'applied' => ['tabel' => 'paket_menu', 'id' => $paket->id_paket_menu, 'status_tersedia' => (bool) $paket->status_tersedia]];
         }
 
         if ($aksi === 'akun_baru') {

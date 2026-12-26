@@ -27,12 +27,12 @@
                     Halo <strong>{{ $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama }}</strong>,
                 </p>
                 <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
-                    Pembayaran Anda telah kami terima. Tunjukkan kode booking / QR E-Ticket berikut kepada kasir saat tiba di lokasi untuk proses check-in.
+                    Pembayaran Anda telah kami terima. Tunjukkan kode booking berikut kepada kasir saat tiba di lokasi untuk proses check-in.
                 </p>
 
                 <div style="margin:20px 0;padding:18px;background-color:#F4F6EE;border:2px dashed #94DD22;border-radius:12px;text-align:center;">
                     <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:#5b8e09;text-transform:uppercase;letter-spacing:0.08em;">
-                        Kode E-Ticket / QR Check-in
+                        Kode Booking Check-in
                     </p>
                     <p style="margin:0;font-size:24px;font-weight:800;letter-spacing:0.12em;color:#1B3800;font-family:monospace;">
                         {{ $transaksi->kode_transaksi }}
