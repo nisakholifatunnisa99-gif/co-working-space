@@ -15,8 +15,10 @@ use App\Models\RiwayatStatusTransaksi;
 use App\Models\Ruangan;
 use App\Models\TahanPoin;
 use App\Models\Transaksi;
+use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\MidtransPaymentService;
+use App\Services\OrderNumberService;
 use App\Services\PricingService;
 use App\Services\TableQrService;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +35,7 @@ class OrderMenuController extends Controller
         private readonly PricingService $pricingService,
         private readonly MidtransPaymentService $midtransService,
         private readonly TableQrService $tableQrService,
+        private readonly OrderNumberService $orderNumberService,
     ) {}
 
     public function index(Request $request): View
@@ -320,7 +323,7 @@ class OrderMenuController extends Controller
                 $pelanggan = $this->context->currentPelanggan();
                 $aturan = $this->context->activeAturanPoin();
                 $poinRecord = $this->context->currentPoin($pelanggan);
-                $now = now();
+                $now = now(AvailabilityService::OPERATIONAL_TZ);
 
                 // Lock record poin agar anti double-spend
                 $lockedPoin = Poin::query()
@@ -364,7 +367,7 @@ class OrderMenuController extends Controller
                 $totalBayar = max(0, $subtotalMenu - $nilaiDiskonPoin);
                 $isZeroTotal = $totalBayar === 0;
                 $kode = $this->context->generateUniqueCode('MNU');
-                $invoice = $isZeroTotal ? ('INV-'.$now->format('Ymd').'-'.random_int(1000, 9999)) : null;
+                $invoice = $isZeroTotal ? $this->orderNumberService->generateInvoiceNumber() : null;
 
                 $holdMinutesCfg = PengaturanSistem::nilai('durasi_hold_menit', ['nilai' => 15]);
                 $holdMinutes = max(1, (int) ($holdMinutesCfg['nilai'] ?? 15));

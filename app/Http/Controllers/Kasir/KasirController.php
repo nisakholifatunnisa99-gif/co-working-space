@@ -13,10 +13,12 @@ use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
+use App\Services\AuditLogService;
 use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\KasirPosService;
+use App\Services\OrderNumberService;
 use App\Services\PricingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -31,12 +33,16 @@ class KasirController extends Controller
 {
     public const MENU_CART_SESSION_KEY = 'kasir_menu_cart';
 
+    public const PENDING_PRINT_SESSION_KEY = 'kasir_pending_print_ids';
+
     public function __construct(
         private readonly KasirPosService $posService,
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
         private readonly AutoCheckoutService $autoCheckout,
+        private readonly OrderNumberService $orderNumbers,
+        private readonly AuditLogService $auditLog,
     ) {}
 
     public function menu(Request $request): View|RedirectResponse
@@ -56,8 +62,7 @@ class KasirController extends Controller
         $initialCategory = isset($seenSlugs[$requestedCategory]) ? $requestedCategory : 'semua';
 
         $draftCart = $this->readMenuCartDraft($request);
-        $nextTrxNumber = ((int) (Transaksi::query()->max('id_transaksi') ?? 0)) + 1;
-        $nextOrderCode = '#KSR-'.str_pad((string) $nextTrxNumber, 4, '0', STR_PAD_LEFT);
+        $nextOrderCode = $this->orderNumbers->previewNextCode('KSR');
 
         return view('kasir.menu', [
             'kasir' => $this->kasirMeta($now),
@@ -255,6 +260,7 @@ class KasirController extends Controller
         }
 
         $request->session()->forget(self::MENU_CART_SESSION_KEY);
+        $this->markReceiptPendingPrint($request, $transaksi);
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
@@ -272,12 +278,12 @@ class KasirController extends Controller
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
                 'receipt_url' => $autoPrintReceiptUrl,
                 'auto_print' => true,
+                'must_print' => true,
             ], 201);
         }
 
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
-            ->with('auto_print_receipt', true)
             ->with('success', "Transaksi menu {$transaksi->kode_transaksi} berhasil dicatat dan lunas!");
     }
 
@@ -414,6 +420,7 @@ class KasirController extends Controller
             'initialMembers' => [],
             'persenPajak' => $this->persenPajak(),
             'todayYmd' => $todayYmd,
+            'nextOrderCode' => $this->orderNumbers->previewNextCode('KSR-R'),
             'pointConfig' => [
                 'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
                 'min_redeem' => (int) $aturanPoin->minimal_tukar_poin,
@@ -595,6 +602,8 @@ class KasirController extends Controller
             return back()->withErrors($e->errors())->withInput();
         }
 
+        $this->markReceiptPendingPrint($request, $transaksi);
+
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
 
         $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
@@ -612,20 +621,23 @@ class KasirController extends Controller
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
                 'receipt_url' => $autoPrintReceiptUrl,
                 'auto_print' => true,
+                'must_print' => true,
             ], 201);
         }
 
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
-            ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
     public function receipt(Request $request, Transaksi $transaksi): View
     {
-        $tz = config('app.timezone', 'Asia/Jakarta');
+        $tz = AvailabilityService::OPERATIONAL_TZ;
         $now = Carbon::now($tz)->locale('id');
-        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
+        $pendingIds = array_map('intval', (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, []));
+        $mustPrint = in_array((int) $transaksi->id_transaksi, $pendingIds, true);
+        $flashAutoPrint = (bool) $request->session()->pull('auto_print_receipt', false);
+        $autoPrint = $mustPrint || $request->boolean('autoprint') || $flashAutoPrint;
 
         $transaksi->load([
             'pelanggan',
@@ -665,7 +677,48 @@ class KasirController extends Controller
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
             'autoPrint' => $autoPrint,
+            'mustPrint' => $mustPrint,
+            'confirmPrintUrl' => route('kasir.receipt.confirm-print', $transaksi),
         ]);
+    }
+
+    public function confirmReceiptPrint(Request $request, Transaksi $transaksi): JsonResponse
+    {
+        $pendingIds = array_values(array_filter(
+            array_map('intval', (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, [])),
+            fn (int $id): bool => $id !== (int) $transaksi->id_transaksi
+        ));
+        $request->session()->put(self::PENDING_PRINT_SESSION_KEY, $pendingIds);
+
+        $this->auditLog->record(
+            aksi: 'kasir_confirm_receipt_print',
+            modul: 'kasir_pos',
+            pelaku: $request->user(),
+            tabelTarget: 'transaksi',
+            idTarget: (int) $transaksi->id_transaksi,
+            nilaiBaru: [
+                'kode_transaksi' => (string) $transaksi->kode_transaksi,
+            ]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'pending_count' => count($pendingIds),
+        ]);
+    }
+
+    private function markReceiptPendingPrint(Request $request, Transaksi $transaksi): void
+    {
+        $pendingIds = array_values(array_unique(array_map(
+            'intval',
+            (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, [])
+        )));
+        $trxId = (int) $transaksi->id_transaksi;
+        if (! in_array($trxId, $pendingIds, true)) {
+            $pendingIds[] = $trxId;
+        }
+        $request->session()->put(self::PENDING_PRINT_SESSION_KEY, $pendingIds);
+        $request->session()->flash('auto_print_receipt', true);
     }
 
     public function searchMembers(Request $request): JsonResponse
@@ -694,14 +747,56 @@ class KasirController extends Controller
         return null;
     }
 
-    public function transactions(): View
+    public function transactions(Request $request): View
     {
         $this->autoCheckout->syncIfDue();
 
-        $tz = config('app.timezone', 'Asia/Jakarta');
+        $tz = AvailabilityService::OPERATIONAL_TZ;
         $now = Carbon::now($tz)->locale('id');
 
-        $trxModels = Transaksi::query()
+        $rawDate = $request->query('tanggal');
+        $selectedDate = is_string($rawDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($rawDate)) === 1
+            ? trim($rawDate)
+            : $now->toDateString();
+
+        try {
+            $shiftDay = Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->locale('id');
+        } catch (\Throwable) {
+            $shiftDay = $now->copy();
+            $selectedDate = $shiftDay->toDateString();
+        }
+
+        $loginRaw = $request->session()->get('kasir_login_at');
+        $loginAt = $loginRaw
+            ? Carbon::parse((string) $loginRaw)->timezone($tz)
+            : $now;
+        $activeShift = ((int) $loginAt->format('H')) < 16 ? 'pagi' : 'sore';
+
+        $rawShift = is_string($request->query('shift')) ? strtolower(trim((string) $request->query('shift'))) : '';
+        $selectedShift = in_array($rawShift, ['pagi', 'sore', 'semua'], true) ? $rawShift : $activeShift;
+
+        [$rangeStart, $rangeEnd, $shiftLabel] = match ($selectedShift) {
+            'pagi' => [
+                $shiftDay->copy()->startOfDay(),
+                $shiftDay->copy()->setTime(15, 59, 59),
+                'Shift Pagi (00:00–15:59 WIB)',
+            ],
+            'sore' => [
+                $shiftDay->copy()->setTime(16, 0, 0),
+                $shiftDay->copy()->endOfDay(),
+                'Shift Sore (16:00–23:59 WIB)',
+            ],
+            default => [
+                $shiftDay->copy()->startOfDay(),
+                $shiftDay->copy()->endOfDay(),
+                'Semua Shift',
+            ],
+        };
+
+        $baseShiftQuery = Transaksi::query()
+            ->whereBetween('tanggal_dibuat', [$rangeStart, $rangeEnd]);
+
+        $trxModels = (clone $baseShiftQuery)
             ->with([
                 'pelanggan',
                 'ruangan',
@@ -715,8 +810,8 @@ class KasirController extends Controller
             ->limit(200)
             ->get();
 
-        $totalShiftTransactions = (int) Transaksi::query()->count();
-        $revenueAgg = Transaksi::query()
+        $totalShiftTransactions = (int) (clone $baseShiftQuery)->count();
+        $revenueAgg = (clone $baseShiftQuery)
             ->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'menunggu_pembayaran'])
             ->selectRaw('COALESCE(SUM(subtotal_menu), 0) as fnb_revenue, COALESCE(SUM(subtotal_ruangan), 0) as room_revenue')
             ->first();
@@ -725,9 +820,13 @@ class KasirController extends Controller
         $roomRevenue = (int) ($revenueAgg?->room_revenue ?? 0);
         $combinedRevenue = $fnbRevenue + $roomRevenue;
 
-        $paidPayments = Pembayaran::query()
-            ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
-            ->get(['metode_pembayaran']);
+        $shiftTrxIds = (clone $baseShiftQuery)->pluck('id_transaksi');
+        $paidPayments = $shiftTrxIds->isEmpty()
+            ? collect()
+            : Pembayaran::query()
+                ->whereIn('id_transaksi', $shiftTrxIds)
+                ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
+                ->get(['metode_pembayaran']);
 
         $qrisCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'qris')->count();
         $tunaiCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'tunai')->count();
@@ -755,6 +854,10 @@ class KasirController extends Controller
         return view('kasir.transactions', [
             'kasir' => $this->kasirMeta($now),
             'pendingStatusBadge' => $this->pendingStatusBadge(),
+            'selectedDate' => $selectedDate,
+            'selectedDateLabel' => $shiftDay->translatedFormat('d M Y'),
+            'selectedShift' => $selectedShift,
+            'shiftLabel' => $shiftLabel,
             'summary' => [
                 'total_shift_transactions' => $totalShiftTransactions,
                 'fnb_revenue' => $fnbRevenue,
@@ -1143,7 +1246,7 @@ class KasirController extends Controller
         return (object) [
             'name' => auth()->user()?->nama ?? 'Kasir',
             'shift_label' => ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
-                . ' · Login ' . $loginAt->format('H:i') . ' WIB',
+                .' · Login '.$loginAt->format('H:i').' WIB',
         ];
     }
 

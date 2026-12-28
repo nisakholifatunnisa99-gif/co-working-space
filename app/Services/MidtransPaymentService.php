@@ -56,7 +56,8 @@ class MidtransPaymentService
     ];
 
     public function __construct(
-        private readonly CustomerContext $customerContext
+        private readonly CustomerContext $customerContext,
+        private readonly OrderNumberService $orderNumberService,
     ) {}
 
     public static function isMidtransSuccessStatus(string $transactionStatus, string $fraudStatus = ''): bool
@@ -198,7 +199,7 @@ class MidtransPaymentService
                 ],
                 'expiry' => [
                     'unit' => 'minutes',
-                    'duration' => max(1, (int) now()->diffInMinutes($pembayaran->batas_waktu_bayar ?? now()->addMinutes(15), false)),
+                    'duration' => max(1, (int) now(AvailabilityService::OPERATIONAL_TZ)->diffInMinutes($pembayaran->batas_waktu_bayar ?? now(AvailabilityService::OPERATIONAL_TZ)->addMinutes(15), false)),
                 ],
                 'callbacks' => [
                     'finish' => route('customer.bookings.pay', $transaksi),
@@ -376,7 +377,7 @@ class MidtransPaymentService
                 'tanda_tangan_valid' => false,
                 'status_proses' => 'gagal',
                 'pesan_error' => 'Invalid SHA-512 signature.',
-                'waktu_diterima' => now(),
+                'waktu_diterima' => now(AvailabilityService::OPERATIONAL_TZ),
             ]);
 
             return [
@@ -425,7 +426,7 @@ class MidtransPaymentService
                 'isi_payload_tersaring' => $sanitizedPayload,
                 'tanda_tangan_valid' => true,
                 'status_proses' => 'diterima',
-                'waktu_diterima' => now(),
+                'waktu_diterima' => now(AvailabilityService::OPERATIONAL_TZ),
             ]);
 
             if ($pembayaran === null) {
@@ -521,7 +522,7 @@ class MidtransPaymentService
                 }
 
                 // Deteksi Late Payment (transaksi sudah tidak menunggu_pembayaran atau hold 15 mnt sudah lewat)
-                $isHoldExpired = $transaksi->batas_waktu_bayar !== null && $transaksi->batas_waktu_bayar->lte(now());
+                $isHoldExpired = $transaksi->batas_waktu_bayar !== null && $transaksi->batas_waktu_bayar->lte(now(AvailabilityService::OPERATIONAL_TZ));
                 if ($transaksi->status_transaksi !== 'menunggu_pembayaran' || $isHoldExpired) {
                     if ($transaksi->status_transaksi === 'menunggu_pembayaran' && $isHoldExpired) {
                         $transaksi->forceFill(['status_transaksi' => 'kedaluwarsa'])->save();
@@ -533,7 +534,7 @@ class MidtransPaymentService
 
                     $pembayaran->forceFill([
                         'status_pembayaran' => 'lunas',
-                        'waktu_bayar' => now(),
+                        'waktu_bayar' => now(AvailabilityService::OPERATIONAL_TZ),
                         'metode_pembayaran' => $paymentType,
                         'referensi_penyedia' => $transactionId !== '' ? $transactionId : $pembayaran->referensi_penyedia,
                     ])->save();
@@ -564,7 +565,7 @@ class MidtransPaymentService
 
                 $pembayaran->forceFill([
                     'status_pembayaran' => 'lunas',
-                    'waktu_bayar' => now(),
+                    'waktu_bayar' => now(AvailabilityService::OPERATIONAL_TZ),
                     'metode_pembayaran' => $paymentType,
                     'referensi_penyedia' => $transactionId !== '' ? $transactionId : $pembayaran->referensi_penyedia,
                 ])->save();
@@ -621,7 +622,7 @@ class MidtransPaymentService
                                 'versi_aturan' => (int) ($transaksi->snapshot_harga['poin']['versi_aturan'] ?? 1),
                                 'keterangan' => "Penukaran poin untuk transaksi {$transaksi->kode_transaksi}",
                                 'id_pelaku' => $transaksi->id_pelanggan,
-                                'waktu_kejadian' => now(),
+                                'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
                             ]
                         );
                     }
@@ -651,7 +652,7 @@ class MidtransPaymentService
                     'status_sesudahnya' => 'terkonfirmasi',
                     'id_pelaku' => $transaksi->id_pelanggan,
                     'alasan' => "Pembayaran lunas via {$paymentType} ({$orderId})",
-                    'waktu_kejadian' => now(),
+                    'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
                 ]);
 
                 $webhookLog->forceFill(['status_proses' => 'diproses'])->save();
@@ -702,7 +703,7 @@ class MidtransPaymentService
                         'status_sesudahnya' => $targetTxStatus,
                         'id_pelaku' => $transaksi->id_pelanggan,
                         'alasan' => "Pembayaran {$targetPayStatus} dari gateway ({$transactionStatus})",
-                        'waktu_kejadian' => now(),
+                        'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
                     ]);
                 }
 
@@ -751,12 +752,6 @@ class MidtransPaymentService
 
     private function generateUniqueInvoiceNumber(): string
     {
-        $prefix = 'INV-'.now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd').'-';
-
-        do {
-            $invoice = $prefix.strtoupper(Str::random(5));
-        } while (Transaksi::query()->where('nomor_invoice', $invoice)->exists());
-
-        return $invoice;
+        return $this->orderNumberService->generateInvoiceNumber();
     }
 }

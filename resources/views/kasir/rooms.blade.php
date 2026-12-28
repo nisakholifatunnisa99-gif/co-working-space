@@ -536,9 +536,16 @@
             <div x-show="viewMode === 'list'" class="space-y-6">
                 <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                     <div class="max-w-xl">
-                        <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
-                            Daftar Ruangan Coworking Space
-                        </h1>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                                Daftar Ruangan Coworking Space
+                            </h1>
+                            @if (!empty($nextOrderCode))
+                                <span class="px-3 py-1 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-mono text-[11px] font-bold text-[#1B3800]">
+                                    No. Berikutnya: {{ $nextOrderCode }}
+                                </span>
+                            @endif
+                        </div>
                         <p class="mt-1 font-body text-xs sm:text-sm text-slate-600 leading-relaxed">
                             Transaksi Ruangan &middot; Pilih salah satu ruangan di bawah ini lalu tekan tombol Pesan untuk membuka form pemesanan khusus ruangan tersebut.
                         </p>
@@ -1097,9 +1104,16 @@
 
                     {{-- ================= KOLOM KANAN: RINGKASAN PEMBELIAN (STICKY) ================= --}}
                     <aside class="lg:col-span-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
-                        <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
-                            Ringkasan Pembelian
-                        </h2>
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                                Ringkasan Pembelian
+                            </h2>
+                            @if (!empty($nextOrderCode))
+                                <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-mono text-[10px] font-bold text-[#1B3800]">
+                                    {{ $nextOrderCode }}
+                                </span>
+                            @endif
+                        </div>
 
                         <div class="space-y-2.5 font-body text-xs">
                             <div class="flex items-center justify-between gap-2">

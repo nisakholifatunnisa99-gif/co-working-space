@@ -13,6 +13,10 @@ use Illuminate\Support\Str;
 
 class CustomerContext
 {
+    public function __construct(
+        private readonly ?OrderNumberService $orderNumberService = null,
+    ) {}
+
     public function currentPelanggan(): Pengguna
     {
         $user = auth()->user();
@@ -165,7 +169,7 @@ class CustomerContext
             'versi_aturan' => (int) $aturan->versi,
             'keterangan' => $label,
             'id_pelaku' => $pelanggan->id_pengguna,
-            'waktu_kejadian' => now(),
+            'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
         ]);
 
         $poinRecord->increment('total_poin', $earned);
@@ -244,10 +248,6 @@ class CustomerContext
 
     public function generateUniqueCode(string $prefix): string
     {
-        do {
-            $code = strtoupper($prefix).'-'.now()->format('ymd').'-'.random_int(1000, 9999);
-        } while (Transaksi::where('kode_transaksi', $code)->exists());
-
-        return $code;
+        return ($this->orderNumberService ?? app(OrderNumberService::class))->generateOrderCode($prefix);
     }
 }

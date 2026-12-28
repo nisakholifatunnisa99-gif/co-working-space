@@ -31,6 +31,7 @@ class KasirPosService
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
         private readonly AuditLogService $auditLogService,
+        private readonly OrderNumberService $orderNumberService,
     ) {}
 
     /**
@@ -1271,23 +1272,11 @@ class KasirPosService
 
     private function generateUniqueKodeTransaksi(string $prefix): string
     {
-        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('ymd');
-
-        do {
-            $kode = strtoupper($prefix).'-'.$datePart.'-'.strtoupper(Str::random(4));
-        } while (Transaksi::query()->where('kode_transaksi', $kode)->exists());
-
-        return $kode;
+        return $this->orderNumberService->generateOrderCode($prefix);
     }
 
     private function generateUniqueInvoiceNumber(): string
     {
-        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd');
-
-        do {
-            $invoice = 'INV-'.$datePart.'-'.strtoupper(Str::random(5));
-        } while (Transaksi::query()->where('nomor_invoice', $invoice)->exists());
-
-        return $invoice;
+        return $this->orderNumberService->generateInvoiceNumber();
     }
 }

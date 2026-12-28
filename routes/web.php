@@ -22,6 +22,7 @@ use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
 use App\Http\Controllers\Kasir\KasirController;
+use App\Http\Controllers\MemberPointController;
 use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
 use App\Http\Controllers\Owner\FinancialReportController as OwnerFinancialReportController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
@@ -111,6 +112,16 @@ Route::middleware(['auth', 'active.account'])->group(function () {
     Route::post('/staff/{pengguna}/reset-password', [StaffPasswordResetController::class, 'update'])
         ->middleware('role:owner,superadmin')
         ->name('staff.password.reset');
+
+    Route::get('/poin-member', [MemberPointController::class, 'index'])
+        ->middleware('permission:poin_member,R,kasir|admin|superadmin|owner,R|C|U|D|A')
+        ->name('member-points.index');
+    Route::get('/poin-member/{pengguna}/mutasi', [MemberPointController::class, 'history'])
+        ->middleware('permission:poin_member,R,kasir|admin|superadmin|owner,R|C|U|D|A')
+        ->name('member-points.history');
+    Route::post('/poin-member/{pengguna}/adjust', [MemberPointController::class, 'adjust'])
+        ->middleware('permission:poin_member,U,kasir|admin|superadmin|owner,U|C|A')
+        ->name('member-points.adjust');
 });
 
 // ================= ROUTE DASHBOARD CUSTOMER (PELANGGAN) =================
@@ -199,8 +210,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account'])->
     Route::put('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'update'])->middleware('permission:manajemen_ruangan,U,admin')->name('facilities.update');
     Route::delete('/fasilitas/{fasilitas}', [AdminFacilityController::class, 'destroy'])->middleware('permission:manajemen_ruangan,D,admin')->name('facilities.destroy');
 
-    Route::get('/pesanan', [AdminOrderController::class, 'index'])->middleware('permission:riwayat_transaksi,R,admin,R|C|U|D|A')->name('orders');
-    Route::get('/pesanan/{transaksi}/struk', [AdminOrderController::class, 'receipt'])->middleware('permission:riwayat_transaksi,R,admin,R|C|U|D|A')->name('orders.receipt');
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->middleware('permission:riwayat_transaksi,R,admin|finance|owner,R|C|U|D|A')->name('orders');
+    Route::get('/pesanan/{transaksi}/struk', [AdminOrderController::class, 'receipt'])->middleware('permission:riwayat_transaksi,R,admin|finance|owner,R|C|U|D|A')->name('orders.receipt');
     Route::get('/qr-meja', [TableQrController::class, 'adminIndex'])->middleware('permission:qr_code_meja,R,admin,R|C|U|D|A')->name('table-qr');
     Route::get('/riwayat-pengajuan', [AdminSubmissionController::class, 'index'])
         ->middleware('permission:riwayat_pengajuan,R,admin,R|C|U|D|A')
@@ -215,7 +226,7 @@ Route::prefix('finance')->name('finance.')->middleware(['auth', 'active.account'
     Route::get('/refund', [FinanceController::class, 'refunds'])->middleware('permission:daftar_refund,R,finance,R|C|U|D|A')->name('refunds');
     Route::patch('/refund/{refund}/approve', [FinanceController::class, 'approveRefund'])->middleware('permission:daftar_refund,A,finance')->name('refunds.approve');
     Route::patch('/refund/{refund}/reject', [FinanceController::class, 'rejectRefund'])->middleware('permission:daftar_refund,A,finance')->name('refunds.reject');
-    Route::get('/transaksi', [FinanceController::class, 'transactions'])->middleware('permission:riwayat_transaksi,R,finance,R|C|U|D|A')->name('transactions');
+    Route::get('/transaksi', [FinanceController::class, 'transactions'])->middleware('permission:riwayat_transaksi,R,admin|finance|owner,R|C|U|D|A')->name('transactions');
     Route::get('/transaksi/export/pdf', [FinanceController::class, 'exportTransactionsPdf'])
         ->middleware(['permission:ekspor_riwayat_transaksi_pdf,R,finance,R|C|U|D|A', 'throttle:report-export'])
         ->name('transactions.export.pdf');
@@ -256,9 +267,12 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account'])->
     Route::get('/pelanggan/search', [KasirController::class, 'searchMembers'])
         ->middleware(['permission:transaksi_menu_kasir|transaksi_ruangan_kasir,R,kasir,R|C|U|D|A', 'throttle:kasir-search'])
         ->name('members.search');
-    Route::get('/struk/{transaksi}', [KasirController::class, 'receipt'])->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi,R,kasir,R|C|U|D|A')->name('receipt');
+    Route::get('/struk/{transaksi}', [KasirController::class, 'receipt'])->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi_kasir|riwayat_transaksi,R,kasir,R|C|U|D|A')->name('receipt');
+    Route::post('/struk/{transaksi}/konfirmasi-cetak', [KasirController::class, 'confirmReceiptPrint'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi_kasir|riwayat_transaksi,R,kasir,R|C|U|D|A')
+        ->name('receipt.confirm-print');
 
-    Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->middleware('permission:riwayat_transaksi,R,kasir,R|C|U|D|A')->name('transactions');
+    Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->middleware('permission:riwayat_transaksi_kasir,R,kasir,R|C|U|D|A')->name('transactions');
 
     Route::get('/perubahan-status', [KasirController::class, 'status'])->middleware('permission:perubahan_status_transaksi,R,kasir,R|C|U|D|A')->name('status');
     Route::patch('/perubahan-status/menu/{transaksi}', [KasirController::class, 'updateMenuStatus'])

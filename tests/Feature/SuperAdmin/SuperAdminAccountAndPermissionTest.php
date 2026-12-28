@@ -256,9 +256,9 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
         $service = app(RolePermissionService::class);
 
-        // Pastikan 28 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
+        // Pastikan 30 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
         $matrix = $service->getMatrix();
-        $this->assertCount(28, $matrix);
+        $this->assertCount(30, $matrix);
         $this->assertDatabaseHas('pengaturan_sistem', [
             'kunci_pengaturan' => RolePermissionService::SETTING_KEY,
         ]);
@@ -665,5 +665,90 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         ]);
         $this->assertFalse($superadmin->fresh()->can('view', $otherTx));
         $this->assertFalse($superadmin->fresh()->can('cancelHold', $otherTx));
+    }
+
+    public function test_member_points_rbac_split_kasir_history_and_unified_sidebar(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $owner = Pengguna::factory()->peran(Pengguna::PERAN_OWNER)->create();
+        $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
+        $finance = Pengguna::factory()->peran(Pengguna::PERAN_FINANCE)->create();
+        $kasir = Pengguna::factory()->peran(Pengguna::PERAN_KASIR)->create();
+        $member = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create(['nama' => 'Member Test Poin']);
+
+        // 1. Unified sidebar Riwayat Transaksi (single entry pointing to finance.transactions)
+        foreach ([$admin, $finance, $owner, $superadmin] as $user) {
+            $homeRoute = match ($user->peran) {
+                Pengguna::PERAN_ADMIN => route('admin.dashboard'),
+                Pengguna::PERAN_FINANCE => route('finance.dashboard'),
+                Pengguna::PERAN_OWNER => route('owner.dashboard'),
+                default => route('superadmin.dashboard'),
+            };
+
+            $this->flushSession()->actingAs($user)->get($homeRoute)
+                ->assertOk()
+                ->assertSee(route('finance.transactions'), false)
+                ->assertDontSee('Riwayat Transaksi (Admin)')
+                ->assertDontSee('Riwayat Transaksi (Finance)');
+        }
+
+        // 2. Riwayat transaksi kasir terpisah dari finance/admin/owner
+        $this->flushSession()->actingAs($kasir)->get(route('kasir.transactions'))->assertOk();
+        $this->flushSession()->actingAs($kasir)->get(route('finance.transactions'))->assertStatus(403);
+
+        foreach ([$admin, $finance, $owner] as $user) {
+            $this->flushSession()->actingAs($user)->get(route('finance.transactions'))->assertOk();
+            $this->flushSession()->actingAs($user)->get(route('kasir.transactions'))->assertStatus(403);
+        }
+
+        // 3. Poin Member default access
+        foreach ([$kasir, $admin, $superadmin, $owner] as $user) {
+            $this->flushSession()->actingAs($user)->get(route('member-points.index'))
+                ->assertOk()
+                ->assertSee('Member Test Poin');
+        }
+        $this->flushSession()->actingAs($finance)->get(route('member-points.index'))->assertStatus(403);
+        $this->flushSession()->actingAs($member)->get(route('member-points.index'))->assertStatus(403);
+
+        // 4. Penyesuaian poin (tambah, tolak negatif, kurangi) & riwayat mutasi
+        $this->flushSession()->actingAs($kasir)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'add',
+                'amount' => 50,
+                'reason' => 'Bonus loyalitas uji coba',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('total_poin', 50);
+
+        $this->flushSession()->actingAs($kasir)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'subtract',
+                'amount' => 100,
+                'reason' => 'Melebihi saldo',
+            ])
+            ->assertStatus(422);
+
+        $this->flushSession()->actingAs($admin)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'subtract',
+                'amount' => 20,
+                'reason' => 'Koreksi poin uji coba',
+            ])
+            ->assertOk()
+            ->assertJsonPath('total_poin', 30);
+
+        $this->flushSession()->actingAs($owner)
+            ->getJson(route('member-points.history', $member))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('member.total_poin', 30)
+            ->assertJsonCount(2, 'mutations');
+
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'penyesuaian_poin_member',
+            'modul' => 'poin_member',
+            'tabel_target' => 'poin',
+        ]);
     }
 }

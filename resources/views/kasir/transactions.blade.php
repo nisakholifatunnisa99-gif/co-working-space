@@ -66,10 +66,10 @@
                 <div class="flex items-center gap-2.5 flex-wrap">
                     <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Transaksi Kasir</h1>
                     <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
-                        Shift Aktif
+                        {{ $shiftLabel ?? 'Shift Aktif' }} &middot; {{ $selectedDateLabel ?? now('Asia/Jakarta')->translatedFormat('d M Y') }}
                     </span>
                 </div>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Daftar seluruh transaksi menu F&amp;B, ruangan, dan pembayaran yang tercatat di database</p>
+                <p class="mt-0.5 font-body text-xs text-slate-500">Daftar transaksi kasir terpisah per shift (WIB) untuk memantau pemasukan Shift Pagi, Shift Sore, atau seluruh hari</p>
             </div>
 
             <div class="relative w-full md:w-72">
@@ -85,6 +85,34 @@
                 >
             </div>
         </div>
+
+        {{-- Filter Tanggal & Shift --}}
+        <form method="GET" action="{{ route('kasir.transactions') }}" class="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <input type="hidden" id="kasir-shift-hidden" name="shift" value="{{ $selectedShift ?? 'semua' }}">
+            <div class="flex flex-wrap items-center gap-2">
+                @foreach (['pagi' => 'Shift Pagi', 'sore' => 'Shift Sore', 'semua' => 'Semua Shift'] as $shiftKey => $label)
+                    <button
+                        type="submit"
+                        onclick="document.getElementById('kasir-shift-hidden').value = '{{ $shiftKey }}'"
+                        class="px-4 py-2 rounded-full text-xs font-sans font-bold border transition-colors cursor-pointer {{ ($selectedShift ?? 'semua') === $shiftKey ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#94DD22]' }}"
+                    >
+                        {{ $label }}
+                    </button>
+                @endforeach
+            </div>
+
+            <div class="flex items-center gap-2">
+                <label for="kasir-shift-date" class="font-sans text-[11px] font-bold text-[#1B3800] whitespace-nowrap">Tanggal:</label>
+                <input
+                    id="kasir-shift-date"
+                    type="date"
+                    name="tanggal"
+                    value="{{ $selectedDate ?? now('Asia/Jakarta')->toDateString() }}"
+                    onchange="this.form.submit()"
+                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                >
+            </div>
+        </form>
 
         {{-- 5 Kartu Ringkasan --}}
         <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
