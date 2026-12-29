@@ -178,13 +178,10 @@
             </div>
 
             <div class="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 print:hidden">
-                <button
-                    onclick="window.print()"
-                    type="button"
-                    class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-bold text-xs cursor-pointer transition-colors"
-                >
-                    Cetak Struk
-                </button>
+                <div class="min-h-[44px] px-6 py-2.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs inline-flex items-center justify-center gap-1.5">
+                    <span>✓</span>
+                    <span>Struk Tercetak</span>
+                </div>
                 <button
                     id="btn-download-receipt-image"
                     type="button"

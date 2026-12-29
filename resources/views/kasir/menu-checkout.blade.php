@@ -25,9 +25,11 @@
 
 @section('content')
     <script type="application/json" id="kasir-menu-checkout-data">@json($checkoutPayload)</script>
+    @include('kasir.partials.qris-scripts')
 
     <div
         x-data="{
+            ...window.pangrangoQrisModalMixin(),
             items: [],
             persenPajak: 0,
             cafeTables: [],
@@ -56,7 +58,7 @@
             seatCode: '',
             catatan: '',
 
-            paymentMethod: 'qris',
+            paymentMethod: 'midtrans',
             uangDiterimaText: '',
             idempotencyKey: '',
 
@@ -252,6 +254,93 @@
                 this.usePoints = true;
                 this.redeemPointsText = String(this.maxUsablePoints);
             },
+            async loadSnapJs(url, clientKey) {
+                if (window.snap) return true;
+                if (this._snapPromise) return this._snapPromise;
+                this._snapPromise = new Promise((resolve) => {
+                    const existing = document.querySelector('script[data-midtrans-snap]');
+                    if (existing) {
+                        existing.addEventListener('load', () => resolve(!!window.snap), { once: true });
+                        existing.addEventListener('error', () => resolve(false), { once: true });
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = url;
+                    script.setAttribute('data-client-key', clientKey || '');
+                    script.setAttribute('data-midtrans-snap', '1');
+                    script.onload = () => resolve(!!window.snap);
+                    script.onerror = () => resolve(false);
+                    document.head.appendChild(script);
+                });
+                return this._snapPromise;
+            },
+            async syncMidtransStatus(statusUrl) {
+                if (!statusUrl) return null;
+                try {
+                    const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+                    return await res.json().catch(() => null);
+                } catch (_) { return null; }
+            },
+            async openMidtransPayment(payload) {
+                const snap = payload.snap || {};
+                const token = snap.token_snap;
+                const statusUrl = payload.status_url;
+                const receiptUrl = payload.receipt_url;
+                const simulateUrl = payload.simulate_url;
+                const redirectToReceipt = () => { if (receiptUrl) window.location.href = receiptUrl; };
+
+                // Simulator mode (no real midtrans key): auto-simulate settlement then open receipt
+                if (snap.mode === 'simulator' && simulateUrl) {
+                    try {
+                        const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                        const simRes = await fetch(simulateUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
+                        const simPayload = await simRes.json().catch(() => ({}));
+                        if (simRes.ok && simPayload.ok) {
+                            window.location.href = simPayload.receipt_url || receiptUrl;
+                            return;
+                        }
+                    } catch (_) {}
+                    // fallback: poll status briefly then redirect
+                }
+
+                if (!token) {
+                    this.errorMessage = payload.message || 'Token pembayaran Midtrans tidak tersedia. Coba lagi.';
+                    return;
+                }
+
+                const loaded = await this.loadSnapJs(snap.snap_js_url, snap.client_key);
+                if (!loaded || !window.snap) {
+                    // Fallback: buka halaman transaksi agar bisa ditindaklanjuti
+                    this.errorMessage = 'Gagal memuat Midtrans Snap. Silakan coba lagi.';
+                    if (statusUrl) await this.syncMidtransStatus(statusUrl);
+                    return;
+                }
+
+                window.snap.pay(token, {
+                    onSuccess: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        window.location.href = (st && st.receipt_url) ? st.receipt_url : receiptUrl;
+                    },
+                    onPending: async () => {
+                        await this.syncMidtransStatus(statusUrl);
+                        window.location.href = receiptUrl;
+                    },
+                    onClose: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        if (st && st.paid) {
+                            window.location.href = st.receipt_url || receiptUrl;
+                            return;
+                        }
+                        // tetap arahkan ke struk/status transaksi menunggu
+                        window.location.href = receiptUrl;
+                    },
+                    onError: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        this.errorMessage = (st && st.message) ? st.message : 'Pembayaran Midtrans gagal atau dibatalkan.';
+                        if (st && st.paid) window.location.href = st.receipt_url || receiptUrl;
+                    }
+                });
+            },
             async submitCheckout() {
                 if (this.submitting || this.items.length === 0) return;
                 this.errorMessage = '';
@@ -307,6 +396,23 @@
                     if (!response.ok || !payload.ok) {
                         this.errorMessage = payload.message || 'Gagal memproses checkout pesanan menu.';
                         this.submitting = false;
+                        return;
+                    }
+
+                    if (payload.requires_midtrans_payment && payload.pay_url) {
+                        window.location.href = payload.pay_url;
+                        return;
+                    }
+
+                    if (payload.requires_midtrans_payment) {
+                        this.submitting = false;
+                        await this.openMidtransPayment(payload);
+                        return;
+                    }
+
+                    if (payload.requires_qris_display) {
+                        this.submitting = false;
+                        this.openQrisModal(payload);
                         return;
                     }
 
@@ -802,23 +908,32 @@
                 <div>
                     <p class="font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</p>
                     <div class="grid grid-cols-2 gap-2">
-                        <template x-for="opt in [
-                            { value: 'qris', label: 'QRIS' },
-                            { value: 'tunai', label: 'Tunai (Cash)' },
-                            { value: 'kartu_bank', label: 'Kartu Bank' },
-                            { value: 'e_wallet', label: 'E-Wallet' }
-                        ]" :key="opt.value">
-                            <button
-                                @click="paymentMethod = opt.value"
-                                :class="paymentMethod === opt.value
-                                    ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
-                                type="button"
-                                class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
-                                x-text="opt.label"
-                            ></button>
-                        </template>
+                        <button
+                            @click="paymentMethod = 'tunai'"
+                            :class="paymentMethod === 'tunai'
+                                ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                            type="button"
+                            class="py-3 px-3.5 rounded-xl border font-sans text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:banknote" width="16" height="16"></iconify-icon>
+                            <span>Cash</span>
+                        </button>
+                        <button
+                            @click="paymentMethod = 'midtrans'"
+                            :class="paymentMethod === 'midtrans'
+                                ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                            type="button"
+                            class="py-3 px-3.5 rounded-xl border font-sans text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:credit-card" width="16" height="16"></iconify-icon>
+                            <span>Non Cash</span>
+                        </button>
                     </div>
+                    <p x-cloak x-show="paymentMethod === 'midtrans'" class="mt-2 font-body text-[11px] text-slate-500">
+                        Non Cash membuka Payment Gateway Midtrans Snap (seperti di halaman pelanggan).
+                    </p>
                 </div>
 
                 {{-- Kalkulator Tunai --}}
@@ -888,9 +1003,11 @@
                     class="w-full py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 text-[#1B3800] font-sans text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
                 >
                     <iconify-icon icon="lucide:check-circle-2" width="18" height="18" class="block"></iconify-icon>
-                    <span x-text="submitting ? 'Memproses Transaksi...' : 'Konfirmasi & Bayar Lunas'"></span>
+                    <span x-text="submitting ? 'Memproses Transaksi...' : (paymentMethod !== 'tunai' && totalPay > 0 ? 'Bayar via Midtrans' : 'Konfirmasi & Bayar Tunai')"></span>
                 </button>
             </aside>
         </div>
+
+        @include('kasir.partials.qris-modal')
     </div>
 @endsection

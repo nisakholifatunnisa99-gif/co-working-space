@@ -11,19 +11,22 @@ use App\Models\PaketMenu;
 use App\Models\Pembayaran;
 use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
+use App\Models\RiwayatStatusTransaksi;
 use App\Models\Ruangan;
+use App\Models\TahanPoin;
 use App\Models\Transaksi;
-use App\Services\AuditLogService;
 use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\KasirPosService;
-use App\Services\OrderNumberService;
+use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -33,16 +36,13 @@ class KasirController extends Controller
 {
     public const MENU_CART_SESSION_KEY = 'kasir_menu_cart';
 
-    public const PENDING_PRINT_SESSION_KEY = 'kasir_pending_print_ids';
-
     public function __construct(
         private readonly KasirPosService $posService,
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
         private readonly AutoCheckoutService $autoCheckout,
-        private readonly OrderNumberService $orderNumbers,
-        private readonly AuditLogService $auditLog,
+        private readonly MidtransPaymentService $midtransPayment,
     ) {}
 
     public function menu(Request $request): View|RedirectResponse
@@ -62,7 +62,8 @@ class KasirController extends Controller
         $initialCategory = isset($seenSlugs[$requestedCategory]) ? $requestedCategory : 'semua';
 
         $draftCart = $this->readMenuCartDraft($request);
-        $nextOrderCode = $this->orderNumbers->previewNextCode('KSR');
+        $nextTrxNumber = ((int) (Transaksi::query()->max('id_transaksi') ?? 0)) + 1;
+        $nextOrderCode = '#KSR-'.str_pad((string) $nextTrxNumber, 4, '0', STR_PAD_LEFT);
 
         return view('kasir.menu', [
             'kasir' => $this->kasirMeta($now),
@@ -260,15 +261,57 @@ class KasirController extends Controller
         }
 
         $request->session()->forget(self::MENU_CART_SESSION_KEY);
-        $this->markReceiptPendingPrint($request, $transaksi);
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
-
         $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+
+        $isPendingMidtrans = $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && in_array((string) ($latestPayment?->metode_pembayaran ?? ''), ['midtrans', 'non_tunai', 'qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'], true);
+
+        if ($isPendingMidtrans) {
+            $isProduction = (bool) config('services.midtrans.is_production', false);
+            $snapJsUrl = $isProduction
+                ? 'https://app.midtrans.com/snap/snap.js'
+                : 'https://app.sandbox.midtrans.com/snap/snap.js';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => true,
+                    'requires_midtrans_payment' => true,
+                    'message' => "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran via Midtrans.",
+                    'id_transaksi' => (int) $transaksi->id_transaksi,
+                    'kode_transaksi' => (string) $transaksi->kode_transaksi,
+                    'status_transaksi' => (string) $transaksi->status_transaksi,
+                    'total_bayar' => (int) $transaksi->total_bayar,
+                    'snap' => [
+                        'mode' => $this->midtransPayment->isSimulatorMode() ? 'simulator' : 'midtrans',
+                        'token_snap' => $latestPayment?->token_snap,
+                        'client_key' => config('services.midtrans.client_key'),
+                        'snap_js_url' => $snapJsUrl,
+                    ],
+                    'status_url' => route('kasir.pay.sync', ['transaksi' => $transaksi]),
+                    'simulate_url' => ! $isProduction
+                        ? route('kasir.pay.simulate', ['transaksi' => $transaksi])
+                        : null,
+                    'cancel_url' => route('kasir.pay.cancel', ['transaksi' => $transaksi]),
+                    'pay_url' => route('kasir.pay', ['transaksi' => $transaksi, 'auto_pay' => 1]),
+                    'receipt_url' => $autoPrintReceiptUrl,
+                    'auto_print' => false,
+                ], 201);
+            }
+
+            return redirect()
+                ->route('kasir.pay', ['transaksi' => $transaksi, 'auto_pay' => 1])
+                ->with('success', "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran Non Cash melalui Midtrans.");
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
+                'requires_qris_display' => false,
                 'message' => "Transaksi menu {$transaksi->kode_transaksi} berhasil disimpan dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
@@ -278,12 +321,12 @@ class KasirController extends Controller
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
                 'receipt_url' => $autoPrintReceiptUrl,
                 'auto_print' => true,
-                'must_print' => true,
             ], 201);
         }
 
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Transaksi menu {$transaksi->kode_transaksi} berhasil dicatat dan lunas!");
     }
 
@@ -420,7 +463,6 @@ class KasirController extends Controller
             'initialMembers' => [],
             'persenPajak' => $this->persenPajak(),
             'todayYmd' => $todayYmd,
-            'nextOrderCode' => $this->orderNumbers->previewNextCode('KSR-R'),
             'pointConfig' => [
                 'rupiah_per_point' => max(1, (int) $aturanPoin->nilai_rupiah_per_poin),
                 'min_redeem' => (int) $aturanPoin->minimal_tukar_poin,
@@ -602,15 +644,56 @@ class KasirController extends Controller
             return back()->withErrors($e->errors())->withInput();
         }
 
-        $this->markReceiptPendingPrint($request, $transaksi);
-
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
-
         $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+
+        $isPendingMidtrans = $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && in_array((string) ($latestPayment?->metode_pembayaran ?? ''), ['midtrans', 'non_tunai', 'qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'], true);
+
+        if ($isPendingMidtrans) {
+            $isProduction = (bool) config('services.midtrans.is_production', false);
+            $snapJsUrl = $isProduction
+                ? 'https://app.midtrans.com/snap/snap.js'
+                : 'https://app.sandbox.midtrans.com/snap/snap.js';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => true,
+                    'requires_midtrans_payment' => true,
+                    'message' => "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran via Midtrans.",
+                    'id_transaksi' => (int) $transaksi->id_transaksi,
+                    'kode_transaksi' => (string) $transaksi->kode_transaksi,
+                    'status_transaksi' => (string) $transaksi->status_transaksi,
+                    'total_bayar' => (int) $transaksi->total_bayar,
+                    'snap' => [
+                        'mode' => $this->midtransPayment->isSimulatorMode() ? 'simulator' : 'midtrans',
+                        'token_snap' => $latestPayment?->token_snap,
+                        'client_key' => config('services.midtrans.client_key'),
+                        'snap_js_url' => $snapJsUrl,
+                    ],
+                    'status_url' => route('kasir.pay.sync', ['transaksi' => $transaksi]),
+                    'simulate_url' => ! $isProduction
+                        ? route('kasir.pay.simulate', ['transaksi' => $transaksi])
+                        : null,
+                    'cancel_url' => route('kasir.pay.cancel', ['transaksi' => $transaksi]),
+                    'pay_url' => route('kasir.pay', ['transaksi' => $transaksi, 'auto_pay' => 1]),
+                    'receipt_url' => $autoPrintReceiptUrl,
+                    'auto_print' => false,
+                ], 201);
+            }
+
+            return redirect()
+                ->route('kasir.pay', ['transaksi' => $transaksi, 'auto_pay' => 1])
+                ->with('success', "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran Non Cash melalui Midtrans.");
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
+                'requires_qris_display' => false,
                 'message' => "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
@@ -621,23 +704,20 @@ class KasirController extends Controller
                 'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
                 'receipt_url' => $autoPrintReceiptUrl,
                 'auto_print' => true,
-                'must_print' => true,
             ], 201);
         }
 
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+            ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
     public function receipt(Request $request, Transaksi $transaksi): View
     {
-        $tz = AvailabilityService::OPERATIONAL_TZ;
+        $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
-        $pendingIds = array_map('intval', (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, []));
-        $mustPrint = in_array((int) $transaksi->id_transaksi, $pendingIds, true);
-        $flashAutoPrint = (bool) $request->session()->pull('auto_print_receipt', false);
-        $autoPrint = $mustPrint || $request->boolean('autoprint') || $flashAutoPrint;
+        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
 
         $transaksi->load([
             'pelanggan',
@@ -677,48 +757,7 @@ class KasirController extends Controller
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
             'autoPrint' => $autoPrint,
-            'mustPrint' => $mustPrint,
-            'confirmPrintUrl' => route('kasir.receipt.confirm-print', $transaksi),
         ]);
-    }
-
-    public function confirmReceiptPrint(Request $request, Transaksi $transaksi): JsonResponse
-    {
-        $pendingIds = array_values(array_filter(
-            array_map('intval', (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, [])),
-            fn (int $id): bool => $id !== (int) $transaksi->id_transaksi
-        ));
-        $request->session()->put(self::PENDING_PRINT_SESSION_KEY, $pendingIds);
-
-        $this->auditLog->record(
-            aksi: 'kasir_confirm_receipt_print',
-            modul: 'kasir_pos',
-            pelaku: $request->user(),
-            tabelTarget: 'transaksi',
-            idTarget: (int) $transaksi->id_transaksi,
-            nilaiBaru: [
-                'kode_transaksi' => (string) $transaksi->kode_transaksi,
-            ]
-        );
-
-        return response()->json([
-            'ok' => true,
-            'pending_count' => count($pendingIds),
-        ]);
-    }
-
-    private function markReceiptPendingPrint(Request $request, Transaksi $transaksi): void
-    {
-        $pendingIds = array_values(array_unique(array_map(
-            'intval',
-            (array) $request->session()->get(self::PENDING_PRINT_SESSION_KEY, [])
-        )));
-        $trxId = (int) $transaksi->id_transaksi;
-        if (! in_array($trxId, $pendingIds, true)) {
-            $pendingIds[] = $trxId;
-        }
-        $request->session()->put(self::PENDING_PRINT_SESSION_KEY, $pendingIds);
-        $request->session()->flash('auto_print_receipt', true);
     }
 
     public function searchMembers(Request $request): JsonResponse
@@ -747,56 +786,14 @@ class KasirController extends Controller
         return null;
     }
 
-    public function transactions(Request $request): View
+    public function transactions(): View
     {
         $this->autoCheckout->syncIfDue();
 
-        $tz = AvailabilityService::OPERATIONAL_TZ;
+        $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
 
-        $rawDate = $request->query('tanggal');
-        $selectedDate = is_string($rawDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($rawDate)) === 1
-            ? trim($rawDate)
-            : $now->toDateString();
-
-        try {
-            $shiftDay = Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->locale('id');
-        } catch (\Throwable) {
-            $shiftDay = $now->copy();
-            $selectedDate = $shiftDay->toDateString();
-        }
-
-        $loginRaw = $request->session()->get('kasir_login_at');
-        $loginAt = $loginRaw
-            ? Carbon::parse((string) $loginRaw)->timezone($tz)
-            : $now;
-        $activeShift = ((int) $loginAt->format('H')) < 16 ? 'pagi' : 'sore';
-
-        $rawShift = is_string($request->query('shift')) ? strtolower(trim((string) $request->query('shift'))) : '';
-        $selectedShift = in_array($rawShift, ['pagi', 'sore', 'semua'], true) ? $rawShift : $activeShift;
-
-        [$rangeStart, $rangeEnd, $shiftLabel] = match ($selectedShift) {
-            'pagi' => [
-                $shiftDay->copy()->startOfDay(),
-                $shiftDay->copy()->setTime(15, 59, 59),
-                'Shift Pagi (00:00–15:59 WIB)',
-            ],
-            'sore' => [
-                $shiftDay->copy()->setTime(16, 0, 0),
-                $shiftDay->copy()->endOfDay(),
-                'Shift Sore (16:00–23:59 WIB)',
-            ],
-            default => [
-                $shiftDay->copy()->startOfDay(),
-                $shiftDay->copy()->endOfDay(),
-                'Semua Shift',
-            ],
-        };
-
-        $baseShiftQuery = Transaksi::query()
-            ->whereBetween('tanggal_dibuat', [$rangeStart, $rangeEnd]);
-
-        $trxModels = (clone $baseShiftQuery)
+        $trxModels = Transaksi::query()
             ->with([
                 'pelanggan',
                 'ruangan',
@@ -810,8 +807,8 @@ class KasirController extends Controller
             ->limit(200)
             ->get();
 
-        $totalShiftTransactions = (int) (clone $baseShiftQuery)->count();
-        $revenueAgg = (clone $baseShiftQuery)
+        $totalShiftTransactions = (int) Transaksi::query()->count();
+        $revenueAgg = Transaksi::query()
             ->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'menunggu_pembayaran'])
             ->selectRaw('COALESCE(SUM(subtotal_menu), 0) as fnb_revenue, COALESCE(SUM(subtotal_ruangan), 0) as room_revenue')
             ->first();
@@ -820,13 +817,9 @@ class KasirController extends Controller
         $roomRevenue = (int) ($revenueAgg?->room_revenue ?? 0);
         $combinedRevenue = $fnbRevenue + $roomRevenue;
 
-        $shiftTrxIds = (clone $baseShiftQuery)->pluck('id_transaksi');
-        $paidPayments = $shiftTrxIds->isEmpty()
-            ? collect()
-            : Pembayaran::query()
-                ->whereIn('id_transaksi', $shiftTrxIds)
-                ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
-                ->get(['metode_pembayaran']);
+        $paidPayments = Pembayaran::query()
+            ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
+            ->get(['metode_pembayaran']);
 
         $qrisCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'qris')->count();
         $tunaiCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'tunai')->count();
@@ -847,6 +840,8 @@ class KasirController extends Controller
                 'method' => $this->formatPaymentMethod($payment, $trx),
                 'total' => (int) $trx->total_bayar,
                 'status' => $this->resolveTransactionStatus($trx),
+                'status_raw' => (string) $trx->status_transaksi,
+                'pay_url' => $trx->status_transaksi === 'menunggu_pembayaran' ? route('kasir.pay', $trx) : null,
                 'receipt_url' => route('kasir.receipt', $trx),
             ];
         })->values()->all();
@@ -854,10 +849,6 @@ class KasirController extends Controller
         return view('kasir.transactions', [
             'kasir' => $this->kasirMeta($now),
             'pendingStatusBadge' => $this->pendingStatusBadge(),
-            'selectedDate' => $selectedDate,
-            'selectedDateLabel' => $shiftDay->translatedFormat('d M Y'),
-            'selectedShift' => $selectedShift,
-            'shiftLabel' => $shiftLabel,
             'summary' => [
                 'total_shift_transactions' => $totalShiftTransactions,
                 'fnb_revenue' => $fnbRevenue,
@@ -1241,12 +1232,14 @@ class KasirController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
+        $user = auth()->user();
+        $assignedShiftLabel = $user?->shiftLabel();
         $isMorningShift = (int) $loginAt->format('H') < 16;
+        $shiftTitle = $assignedShiftLabel ?? ($isMorningShift ? 'Shift Pagi' : 'Shift Sore');
 
         return (object) [
-            'name' => auth()->user()?->nama ?? 'Kasir',
-            'shift_label' => ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
-                .' · Login '.$loginAt->format('H:i').' WIB',
+            'name' => $user?->nama ?? 'Kasir',
+            'shift_label' => $shiftTitle . ' · Login ' . $loginAt->format('H:i') . ' WIB',
         ];
     }
 
@@ -1354,8 +1347,14 @@ class KasirController extends Controller
         $methodLabel = 'Belum Dibayar';
         if ($pay !== null) {
             $raw = Str::lower((string) ($pay->metode_pembayaran ?? ''));
+            $snapshot = is_array($trx->snapshot_harga) ? $trx->snapshot_harga : [];
+            if ($raw === 'qris' && (($snapshot['metode_pembayaran'] ?? '') === 'qris_dinamis' || isset($snapshot['qris_dinamis']))) {
+                $raw = 'qris_dinamis';
+            }
+
             $methodLabel = match ($raw) {
                 'qris' => 'QRIS',
+                'qris_dinamis' => 'QRIS Dinamis',
                 'tunai' => 'Tunai',
                 'e_wallet' => 'E-Wallet',
                 'kartu_bank' => 'Kartu Bank',
@@ -1365,7 +1364,6 @@ class KasirController extends Controller
                 default => strtoupper(str_replace('_', ' ', $raw)),
             };
 
-            $snapshot = is_array($trx->snapshot_harga) ? $trx->snapshot_harga : [];
             if (! empty($snapshot['channel_pembayaran']) && in_array($raw, ['e_wallet', 'kartu_bank'], true)) {
                 $methodLabel .= ' ('.$snapshot['channel_pembayaran'].')';
             }
@@ -1438,5 +1436,584 @@ class KasirController extends Controller
         }
 
         return asset('storage/'.ltrim($target, '/'));
+    }
+
+    public function qrDisplay(Request $request): View
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
+        $token = $this->ensureQrDisplayToken();
+        $publicUrl = route('qr-display.public', ['token' => $token]);
+
+        return view('kasir.qr-display', [
+            'isPublicDevice' => false,
+            'kasir' => $this->kasirMeta($now),
+            'pendingStatusBadge' => $this->pendingStatusBadge(),
+            'pollUrl' => route('kasir.qr-display.active'),
+            'publicDeviceUrl' => $publicUrl,
+            'resetTokenUrl' => route('kasir.qr-display.reset-token'),
+            'initialState' => $this->activeQrDisplayPayload(),
+        ]);
+    }
+
+    public function qrDisplayActive(): JsonResponse
+    {
+        return response()->json($this->activeQrDisplayPayload());
+    }
+
+    public function resetQrDisplayToken(Request $request): JsonResponse|RedirectResponse
+    {
+        $token = $this->ensureQrDisplayToken(true);
+        $publicUrl = route('qr-display.public', ['token' => $token]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Token perangkat QR Display berhasil diperbarui. Tautan lama tidak lagi berlaku.',
+                'public_device_url' => $publicUrl,
+            ]);
+        }
+
+        return redirect()
+            ->route('kasir.qr-display')
+            ->with('success', 'Token perangkat QR Display berhasil diperbarui.');
+    }
+
+    public function publicQrDisplay(Request $request): View
+    {
+        abort_unless($this->hasValidQrDisplayToken($request), 403, 'Token perangkat QR Display tidak valid atau telah dicabut.');
+
+        $token = trim((string) $request->query('token', ''));
+
+        return view('kasir.qr-display', [
+            'isPublicDevice' => true,
+            'pollUrl' => route('qr-display.public.active', ['token' => $token]),
+            'publicDeviceUrl' => null,
+            'resetTokenUrl' => null,
+            'initialState' => $this->activeQrDisplayPayload(),
+        ]);
+    }
+
+    public function publicQrDisplayActive(Request $request): JsonResponse
+    {
+        if (! $this->hasValidQrDisplayToken($request)) {
+            return response()->json([
+                'ok' => false,
+                'state' => 'unauthorized',
+                'message' => 'Token perangkat QR Display tidak valid.',
+            ], 403);
+        }
+
+        return response()->json($this->activeQrDisplayPayload());
+    }
+
+    public function pay(Request $request, Transaksi $transaksi): View|RedirectResponse
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz)->locale('id');
+
+        $transaksi->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
+
+        if (
+            $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && $transaksi->batas_waktu_bayar !== null
+            && $transaksi->batas_waktu_bayar->lte(now())
+        ) {
+            DB::transaction(function () use ($transaksi, $request): void {
+                $locked = Transaksi::query()
+                    ->where('id_transaksi', $transaksi->id_transaksi)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($locked !== null && $locked->status_transaksi === 'menunggu_pembayaran') {
+                    $locked->forceFill(['status_transaksi' => 'kedaluwarsa'])->save();
+
+                    TahanPoin::query()
+                        ->where('id_transaksi', $locked->id_transaksi)
+                        ->where('status_tahan', 'ditahan')
+                        ->update(['status_tahan' => 'dilepas']);
+
+                    Pembayaran::query()
+                        ->where('id_transaksi', $locked->id_transaksi)
+                        ->where('status_pembayaran', 'menunggu')
+                        ->update(['status_pembayaran' => 'kedaluwarsa']);
+
+                    RiwayatStatusTransaksi::query()->create([
+                        'id_transaksi' => $locked->id_transaksi,
+                        'status_sebelumnya' => 'menunggu_pembayaran',
+                        'status_sesudahnya' => 'kedaluwarsa',
+                        'id_pelaku' => $request->user()?->id_pengguna ?? $locked->id_pelanggan,
+                        'alasan' => 'Batas waktu pembayaran 15 menit telah berakhir',
+                        'waktu_kejadian' => now(),
+                    ]);
+                }
+            });
+
+            $transaksi->refresh()->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
+        }
+
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
+            : $transaksi->pembayaran;
+
+        if (
+            $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && $pembayaran !== null
+            && filled($pembayaran->token_snap)
+            && ! $this->midtransPayment->isSimulatorMode()
+        ) {
+            $syncRes = $this->midtransPayment->syncStatusFromMidtrans($pembayaran, $transaksi);
+            if (in_array($syncRes['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL', 'KEDALUWARSA', 'DIBATALKAN'], true)) {
+                $transaksi->refresh()->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
+                $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+                    ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
+                    : $transaksi->pembayaran;
+            }
+        }
+
+        if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            return redirect()
+                ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
+                ->with('auto_print_receipt', true)
+                ->with('success', "Pembayaran transaksi {$transaksi->kode_transaksi} berhasil & lunas!");
+        }
+
+        $snap = null;
+        if ($transaksi->status_transaksi === 'menunggu_pembayaran' && $pembayaran !== null && (int) $transaksi->total_bayar > 0) {
+            $snap = $this->midtransPayment->ensureSnapToken($pembayaran, $transaksi);
+        }
+
+        $isMenuOrder = $this->customerContext->isMenuOnly($transaksi);
+
+        return view('kasir.pay', [
+            'kasir' => $this->kasirMeta($now),
+            'pendingStatusBadge' => $this->pendingStatusBadge(),
+            'transaksi' => $transaksi,
+            'pembayaran' => $pembayaran,
+            'snap' => $snap,
+            'isSimulatorMode' => $this->midtransPayment->isSimulatorMode(),
+            'isMenuOrder' => $isMenuOrder,
+            'seatCodes' => $this->extractSeatCodes($transaksi),
+            'locationLabel' => $this->formatLocation($transaksi),
+        ]);
+    }
+
+    public function syncMidtransPayment(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
+    {
+        $transaksi->loadMissing('pembayaran');
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
+            : $transaksi->pembayaran;
+
+        if ($pembayaran === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => 'Data pembayaran tidak ditemukan.'], 404);
+            }
+
+            return redirect()->route('kasir.pay', $transaksi)->with('warning', 'Data pembayaran tidak ditemukan.');
+        }
+
+        $result = $this->midtransPayment->syncStatusFromMidtrans($pembayaran, $transaksi);
+        $transaksi->refresh()->loadMissing('pembayaran');
+        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
+            : $transaksi->pembayaran;
+
+        $isConfirmed = in_array($result['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL'], true)
+            || in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
+            || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
+
+        $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        $result['status_transaksi'] = (string) $transaksi->status_transaksi;
+        $result['status_pembayaran'] = (string) ($latestPayment?->status_pembayaran ?? 'menunggu');
+        $result['paid'] = $isConfirmed;
+
+        if ($isConfirmed) {
+            $result['receipt_url'] = $receiptUrl;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json($result, ($result['ok'] ?? false) ? 200 : 200);
+        }
+
+        if ($isConfirmed) {
+            return redirect()
+                ->to($receiptUrl)
+                ->with('auto_print_receipt', true)
+                ->with('success', $result['message'] ?? 'Pembayaran Midtrans berhasil & lunas!');
+        }
+
+        return redirect()
+            ->route('kasir.pay', $transaksi)
+            ->with('warning', $result['message'] ?? 'Pembayaran belum lunas di Midtrans.');
+    }
+
+    public function simulateMidtransPayment(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
+    {
+        if (! $this->midtransPayment->isSimulatorMode() && ! app()->environment(['local', 'testing'])) {
+            abort(403, 'Mode Sandbox Simulator tidak aktif pada lingkungan produksi.');
+        }
+
+        $validated = $request->validate([
+            'scenario' => ['nullable', 'in:settlement,capture_challenge,deny,expire'],
+            'payment_type' => ['nullable', 'in:qris,gopay,bank_transfer,credit_card'],
+        ], [
+            'payment_type.in' => 'Metode pembayaran yang dipilih (termasuk DANA) tidak didukung.',
+        ]);
+
+        $pembayaran = $transaksi->pembayaran()->orderByDesc('id_pembayaran')->firstOrFail();
+
+        $scenario = (string) ($validated['scenario'] ?? 'settlement');
+        $paymentType = (string) ($validated['payment_type'] ?? ($scenario === 'capture_challenge' ? 'credit_card' : 'qris'));
+
+        $grossAmount = number_format((float) $pembayaran->jumlah_dibayar, 2, '.', '');
+        $statusCode = in_array($scenario, ['settlement', 'capture_challenge'], true) ? '200' : '202';
+        $transactionStatus = match ($scenario) {
+            'settlement' => 'settlement',
+            'capture_challenge' => 'capture',
+            'deny' => 'deny',
+            'expire' => 'expire',
+        };
+        $fraudStatus = match ($scenario) {
+            'capture_challenge' => 'challenge',
+            'settlement' => 'accept',
+            default => 'deny',
+        };
+
+        $signature = $this->midtransPayment->generateSignature(
+            (string) $pembayaran->kode_order,
+            $statusCode,
+            $grossAmount
+        );
+
+        $result = $this->midtransPayment->handleWebhook([
+            'order_id' => $pembayaran->kode_order,
+            'transaction_id' => 'SIM-KSR-'.strtoupper(Str::random(10)),
+            'transaction_status' => $transactionStatus,
+            'fraud_status' => $fraudStatus,
+            'status_code' => $statusCode,
+            'gross_amount' => $grossAmount,
+            'payment_type' => $paymentType,
+            'currency' => 'IDR',
+            'settlement_time' => now('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'signature_key' => $signature,
+        ]);
+
+        $transaksi->refresh();
+        $isConfirmed = ($result['code'] ?? '') === 'CONFIRMED'
+            || in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true);
+
+        $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => $isConfirmed,
+                'paid' => $isConfirmed,
+                'code' => $result['code'] ?? 'OK',
+                'message' => $result['message'] ?? 'Simulasi pembayaran diproses.',
+                'status_transaksi' => (string) $transaksi->status_transaksi,
+                'receipt_url' => $isConfirmed ? $receiptUrl : null,
+            ], ($result['http_status'] ?? 200) >= 400 ? 422 : 200);
+        }
+
+        if ($isConfirmed) {
+            return redirect()
+                ->to($receiptUrl)
+                ->with('auto_print_receipt', true)
+                ->with('success', $result['message'] ?? 'Pembayaran Midtrans berhasil.');
+        }
+
+        return redirect()
+            ->route('kasir.pay', $transaksi)
+            ->with('warning', $result['message'] ?? 'Simulasi pembayaran diproses.');
+    }
+
+    public function cancelMidtransPayment(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
+    {
+        $transaksi->loadMissing('pembayaran');
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
+            : $transaksi->pembayaran;
+
+        if ($pembayaran === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => 'Data pembayaran tidak ditemukan.'], 404);
+            }
+
+            return back()->with('warning', 'Data pembayaran tidak ditemukan.');
+        }
+
+        $res = $this->midtransPayment->cancelDynamicQris(
+            $pembayaran,
+            $transaksi,
+            (int) ($request->user()?->id_pengguna ?? 0) ?: null,
+            'Dibatalkan oleh kasir sebelum pembayaran Midtrans selesai'
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json($res, ($res['ok'] ?? false) ? 200 : 422);
+        }
+
+        $targetRoute = $this->customerContext->isMenuOnly($transaksi) ? 'kasir.menu' : 'kasir.rooms';
+
+        return redirect()
+            ->route($targetRoute)
+            ->with(($res['ok'] ?? false) ? 'success' : 'warning', $res['message'] ?? 'Transaksi dibatalkan.');
+    }
+
+    public function dynamicQrisStatus(Request $request, Transaksi $transaksi): JsonResponse
+    {
+        $transaksi->loadMissing(['pembayaran', 'ruangan', 'detailMenu', 'pelanggan']);
+        $transaksi = $this->syncPendingDynamicQrisIfNeeded($transaksi, $request->boolean('force'));
+
+        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+        $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
+            || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
+
+        return response()->json([
+            'ok' => true,
+            'id_transaksi' => (int) $transaksi->id_transaksi,
+            'kode_transaksi' => (string) $transaksi->kode_transaksi,
+            'nomor_invoice' => $transaksi->nomor_invoice,
+            'status_transaksi' => (string) $transaksi->status_transaksi,
+            'status_pembayaran' => (string) ($latestPayment?->status_pembayaran ?? 'menunggu'),
+            'paid' => $paid,
+            'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
+            'receipt_url' => $paid ? route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]) : null,
+            'qris' => $this->formatDynamicQrisResponse($transaksi),
+        ]);
+    }
+
+    public function simulateDynamicQris(Request $request, Transaksi $transaksi): JsonResponse
+    {
+        if (config('services.midtrans.is_production', false)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Simulasi pembayaran tidak diizinkan pada mode produksi.',
+            ], 403);
+        }
+
+        $transaksi->loadMissing('pembayaran');
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+        $allowedMethods = ['midtrans', 'non_tunai', 'qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'];
+        if ($pembayaran === null || ! in_array((string) $pembayaran->metode_pembayaran, $allowedMethods, true)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Transaksi ini bukan transaksi non-tunai Midtrans.',
+            ], 422);
+        }
+
+        $result = $this->midtransPayment->simulateDynamicQrisSettlement($pembayaran, $transaksi);
+        $transaksi->refresh()->loadMissing(['pembayaran', 'ruangan', 'detailMenu']);
+
+        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+        $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
+            || $latestPayment?->status_pembayaran === 'lunas';
+
+        return response()->json([
+            'ok' => $paid,
+            'code' => $result['code'] ?? 'OK',
+            'message' => $result['message'] ?? 'Status pembayaran Midtrans diperbarui.',
+            'status_transaksi' => (string) $transaksi->status_transaksi,
+            'paid' => $paid,
+            'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
+            'receipt_url' => $paid ? route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]) : null,
+        ], ($result['http_status'] ?? 200) >= 400 ? 422 : 200);
+    }
+
+    public function cancelDynamicQris(Request $request, Transaksi $transaksi): JsonResponse
+    {
+        $transaksi->loadMissing('pembayaran');
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+        if ($pembayaran === null) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Data pembayaran tidak ditemukan.',
+            ], 404);
+        }
+
+        $res = $this->midtransPayment->cancelDynamicQris(
+            $pembayaran,
+            $transaksi,
+            (int) ($request->user()?->id_pengguna ?? 0) ?: null,
+            'Dibatalkan oleh kasir dari layar QRIS Dinamis'
+        );
+
+        return response()->json($res, ($res['ok'] ?? false) ? 200 : 422);
+    }
+
+    private function ensureQrDisplayToken(bool $regenerate = false): string
+    {
+        $row = PengaturanSistem::query()->where('kunci_pengaturan', 'qr_display_device_token')->first();
+        $existing = is_array($row?->nilai_pengaturan) ? ($row->nilai_pengaturan['token'] ?? null) : null;
+
+        if (! $regenerate && is_string($existing) && trim($existing) !== '') {
+            return trim($existing);
+        }
+
+        $token = Str::random(40);
+        PengaturanSistem::query()->updateOrCreate(
+            ['kunci_pengaturan' => 'qr_display_device_token'],
+            [
+                'nilai_pengaturan' => ['token' => $token],
+                'versi' => ((int) ($row?->versi ?? 0)) + 1,
+            ]
+        );
+
+        return $token;
+    }
+
+    private function hasValidQrDisplayToken(Request $request): bool
+    {
+        $provided = $request->query('token') ?? $request->header('X-QR-Display-Token');
+        if (! is_string($provided) || trim($provided) === '') {
+            return false;
+        }
+
+        $expected = $this->ensureQrDisplayToken();
+
+        return hash_equals($expected, trim($provided));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function activeQrDisplayPayload(): array
+    {
+        $pending = Transaksi::query()
+            ->where('sumber_transaksi', 'walkin')
+            ->where('status_transaksi', 'menunggu_pembayaran')
+            ->where(function ($q): void {
+                $q->whereNull('batas_waktu_bayar')
+                    ->orWhere('batas_waktu_bayar', '>', now());
+            })
+            ->whereHas('pembayaran', function ($q): void {
+                $q->whereIn('metode_pembayaran', ['qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'])
+                    ->where('status_pembayaran', 'menunggu');
+            })
+            ->with(['pembayaran', 'ruangan', 'detailMenu', 'pelanggan'])
+            ->orderByDesc('id_transaksi')
+            ->first();
+
+        if ($pending !== null) {
+            $pending = $this->syncPendingDynamicQrisIfNeeded($pending);
+
+            if ($pending->status_transaksi === 'menunggu_pembayaran') {
+                return [
+                    'ok' => true,
+                    'state' => 'active',
+                    'transaction' => $this->formatDynamicQrisResponse($pending),
+                ];
+            }
+        }
+
+        // Tampilkan konfirmasi sukses selama 12 detik setelah pembayaran QRIS Dinamis lunas
+        $recentPaid = Transaksi::query()
+            ->where('sumber_transaksi', 'walkin')
+            ->whereIn('status_transaksi', ['terkonfirmasi', 'checkin', 'selesai'])
+            ->whereHas('pembayaran', function ($q): void {
+                $q->where('status_pembayaran', 'lunas')
+                    ->where('waktu_bayar', '>=', now()->subSeconds(12));
+            })
+            ->with(['pembayaran', 'ruangan', 'detailMenu', 'pelanggan'])
+            ->orderByDesc('id_transaksi')
+            ->first();
+
+        $recentPaidPayment = $recentPaid?->pembayaran instanceof \Illuminate\Support\Collection
+            ? $recentPaid->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $recentPaid?->pembayaran;
+        $recentPaidMethod = (string) ($recentPaid?->snapshot_harga['metode_pembayaran'] ?? ($recentPaidPayment?->metode_pembayaran ?? ''));
+        if (
+            $recentPaid !== null
+            && (
+                in_array($recentPaidMethod, ['qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'], true)
+                || isset($recentPaid->snapshot_harga['qris_dinamis'])
+            )
+        ) {
+            return [
+                'ok' => true,
+                'state' => 'paid',
+                'transaction' => $this->formatDynamicQrisResponse($recentPaid),
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'state' => 'idle',
+            'transaction' => null,
+        ];
+    }
+
+    private function syncPendingDynamicQrisIfNeeded(Transaksi $transaksi, bool $force = false): Transaksi
+    {
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+
+        if (
+            $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && $pembayaran !== null
+            && ! $this->midtransPayment->isSimulatorMode()
+            && ($force || Cache::add("kasir_qris_sync_{$transaksi->id_transaksi}", true, 3))
+        ) {
+            $this->midtransPayment->syncStatusFromMidtrans($pembayaran, $transaksi);
+            $transaksi->refresh()->loadMissing(['pembayaran', 'ruangan', 'detailMenu', 'pelanggan']);
+        }
+
+        return $transaksi;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatDynamicQrisResponse(Transaksi $transaksi): array
+    {
+        $transaksi->loadMissing(['pembayaran', 'ruangan', 'detailMenu']);
+        $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
+        $qrisMeta = is_array($snapshot['qris_dinamis'] ?? null) ? $snapshot['qris_dinamis'] : [];
+        $expiresAt = $transaksi->batas_waktu_bayar;
+        $secondsRemaining = $expiresAt ? max(0, (int) now()->diffInSeconds($expiresAt, false)) : 0;
+
+        $items = $transaksi->detailMenu->map(fn (DetailTransaksiMenu $dm): array => [
+            'name' => (string) $dm->nama_item_saat_pesan,
+            'qty' => (int) $dm->jumlah,
+            'subtotal' => (int) $dm->subtotal,
+        ])->values()->all();
+
+        if ((int) $transaksi->subtotal_ruangan > 0 && $transaksi->ruangan !== null) {
+            array_unshift($items, [
+                'name' => 'Sewa '.$transaksi->ruangan->nama_ruangan,
+                'qty' => 1,
+                'subtotal' => (int) $transaksi->subtotal_ruangan,
+            ]);
+        }
+
+        return [
+            'id_transaksi' => (int) $transaksi->id_transaksi,
+            'kode_transaksi' => (string) $transaksi->kode_transaksi,
+            'order_id' => (string) ($qrisMeta['order_id'] ?? (($transaksi->pembayaran instanceof \Illuminate\Support\Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->kode_order ?? '')),
+            'customer_name' => (string) ($transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Tamu Walk-in'),
+            'summary' => $this->formatLocation($transaksi),
+            'total_bayar' => (int) $transaksi->total_bayar,
+            'pajak' => (int) $transaksi->pajak,
+            'nilai_diskon_poin' => (int) $transaksi->nilai_diskon_poin,
+            'items' => $items,
+            'mode' => (string) ($qrisMeta['mode'] ?? ($this->midtransPayment->isSimulatorMode() ? 'simulator' : 'midtrans')),
+            'qr_string' => $qrisMeta['qr_string'] ?? null,
+            'qr_image_url' => $qrisMeta['qr_image_url'] ?? null,
+            'expiry_time' => $qrisMeta['expiry_time'] ?? ($expiresAt?->toIso8601String()),
+            'expires_in_seconds' => $secondsRemaining,
+            'status_transaksi' => (string) $transaksi->status_transaksi,
+            'status_pembayaran' => (string) (($transaksi->pembayaran instanceof \Illuminate\Support\Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->status_pembayaran ?? 'menunggu'),
+            'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
+        ];
     }
 }
