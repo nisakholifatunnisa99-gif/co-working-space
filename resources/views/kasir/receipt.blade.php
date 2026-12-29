@@ -22,11 +22,11 @@
 @php
     $isMandatoryPrint = !empty($mustPrint) && ($showPosActions ?? true);
     $confirmPrintUrlValue = $confirmPrintUrl ?? route('kasir.receipt.confirm-print', $transaksi);
-    $receiptAlpineConfig = [
-        'mustPrint' => (bool) $isMandatoryPrint,
-        'autoPrint' => (bool) (!empty($autoPrint)),
-        'confirmPrintUrl' => $confirmPrintUrlValue,
-        'kodeTransaksi' => (string) $transaksi->kode_transaksi,
+    $receiptConfig = [
+        'kode' => (string) $transaksi->kode_transaksi,
+        'mustPrint' => false,
+        'autoPrint' => false,
+        'confirmPrintUrl' => (string) $confirmPrintUrlValue,
     ];
     $receiptPngData = [
         'kode' => $transaksi->kode_transaksi,
@@ -63,13 +63,13 @@
 
 @section('content')
     <script type="application/json" id="kasir-receipt-png-data">@json($receiptPngData)</script>
-    <script type="application/json" id="kasir-receipt-alpine-config">@json($receiptAlpineConfig)</script>
+    <script type="application/json" id="kasir-receipt-config">@json($receiptConfig)</script>
     <script>
         window.kasirReceiptPage = function () {
-            const cfgEl = document.getElementById('kasir-receipt-alpine-config');
             let cfg = {};
             try {
-                cfg = JSON.parse(cfgEl?.textContent || '{}');
+                const el = document.getElementById('kasir-receipt-config');
+                cfg = el ? JSON.parse(el.textContent || '{}') : {};
             } catch (_) {
                 cfg = {};
             }
@@ -84,64 +84,40 @@
                 printWarning: '',
                 printConfirmedMsg: '',
                 confirmPrintUrl: cfg.confirmPrintUrl || '',
-                kodeTransaksi: cfg.kodeTransaksi || 'TRANSAKSI',
+                receiptCode: cfg.kode || 'struk',
+                _lockAbort: null,
+                showLockWarning() {
+                    this.printWarning = 'Struk wajib dicetak terlebih dahulu sebelum keluar dari halaman ini.';
+                },
+                releaseLockListeners() {
+                    if (this._lockAbort) {
+                        this._lockAbort.abort();
+                        this._lockAbort = null;
+                    }
+                },
                 init() {
+                    if (this._lockAbort) this._lockAbort.abort();
+                    this._lockAbort = new AbortController();
+                    const { signal } = this._lockAbort;
+
                     window.addEventListener('afterprint', () => {
                         this.afterPrintSeen = true;
                         this.printRequested = true;
-                    });
-                    window.addEventListener('beforeunload', (e) => {
-                        if (!this.mustPrint) return;
-                        e.preventDefault();
-                        e.returnValue = '';
-                    });
-                    document.addEventListener('click', (e) => {
-                        if (!this.mustPrint) return;
-                        const link = e.target.closest('a[href]');
-                        if (!link) return;
-                        const href = link.getAttribute('href') || '';
-                        if (link.hasAttribute('download') || href.startsWith('#') || href.startsWith('blob:') || href.startsWith('data:')) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        this.printWarning = 'Struk wajib dicetak terlebih dahulu. Klik Cetak Struk Sekarang lalu konfirmasi Ya, Struk Sudah Tercetak sebelum berpindah halaman.';
-                    }, true);
+                    }, { signal });
+                },
+                destroy() {
+                    this.releaseLockListeners();
                 },
                 triggerManualPrint() {
                     this.printWarning = '';
                     this.printRequested = true;
                     window.print();
                 },
-                async confirmPrinted() {
-                    if (this.confirmingPrint) return;
-                    this.confirmingPrint = true;
-                    this.printWarning = '';
-                    try {
-                        const res = await fetch(this.confirmPrintUrl, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
-                            }
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (!res.ok || !data.ok) {
-                            this.printWarning = data.message || 'Gagal mengonfirmasi pencetakan struk. Silakan coba lagi.';
-                            return;
-                        }
-                        this.mustPrint = false;
-                        this.printConfirmedMsg = 'Pencetakan struk telah dikonfirmasi. Anda sekarang dapat melanjutkan transaksi berikutnya.';
-                    } catch (e) {
-                        this.printWarning = 'Terjadi gangguan koneksi saat mengonfirmasi cetak struk.';
-                    } finally {
-                        this.confirmingPrint = false;
-                    }
-                },
                 async saveAsPng() {
                     if (this.savingPng) return;
                     this.savingPng = true;
                     this.pngError = '';
-                    const filename = `struk-${this.kodeTransaksi}.png`;
+                    const filename = `struk-${this.receiptCode}.png`;
                     try {
                         const dataUrl = await window.captureKasirReceiptPng('kasir-receipt-card', 'kasir-receipt-png-data');
                         const link = document.createElement('a');
@@ -170,44 +146,7 @@
         @endif
 
         <div x-cloak x-show="pngError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="pngError"></div>
-
-        <div
-            x-cloak
-            x-show="mustPrint"
-            data-mandatory-print-banner="1"
-            class="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-3 print:hidden"
-        >
-            <div class="flex items-start gap-2.5">
-                <iconify-icon icon="lucide:printer" width="18" height="18" class="shrink-0 text-amber-700 mt-0.5"></iconify-icon>
-                <div class="text-xs text-amber-900 space-y-0.5">
-                    <p class="font-sans font-extrabold">Struk Wajib Dicetak Sebelum Meninggalkan Halaman Ini</p>
-                    <p class="font-body text-amber-800/90">Dialog cetak akan terbuka otomatis. Pastikan struk sudah keluar dari printer lalu klik tombol konfirmasi di bawah untuk membuka kembali navigasi.</p>
-                </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button
-                    @click="triggerManualPrint()"
-                    type="button"
-                    class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:printer" width="14" height="14" class="block"></iconify-icon>
-                    <span x-text="afterPrintSeen ? 'Cetak Ulang Struk' : 'Cetak Struk Sekarang'">Cetak Struk Sekarang</span>
-                </button>
-                <button
-                    x-show="printRequested || afterPrintSeen"
-                    @click="confirmPrinted()"
-                    :disabled="confirmingPrint"
-                    type="button"
-                    class="px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-60 text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    <iconify-icon icon="lucide:check-circle-2" width="14" height="14" class="block"></iconify-icon>
-                    <span x-text="confirmingPrint ? 'Menyimpan...' : 'Ya, Struk Sudah Tercetak'">Ya, Struk Sudah Tercetak</span>
-                </button>
-            </div>
-        </div>
-
         <div x-cloak x-show="printWarning !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="printWarning"></div>
-        <div x-cloak x-show="printConfirmedMsg !== ''" class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 print:hidden" x-text="printConfirmedMsg"></div>
 
         {{-- Toolbar Aksi Atas (Kembali di Kiri, Simpan PNG & Cetak Struk di Kanan) --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
@@ -233,7 +172,7 @@
                     <span x-text="savingPng ? 'Menyimpan...' : 'Simpan PNG'">Simpan PNG</span>
                 </button>
                 <button
-                    onclick="window.print()"
+                    @click="triggerManualPrint()"
                     type="button"
                     class="justify-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
@@ -467,7 +406,6 @@
             const cardEl = document.getElementById(cardId);
             if (!cardEl) throw new Error('Elemen struk tidak ditemukan');
 
-            // 1. Coba render DOM presisi dengan html-to-image (mendukung Tailwind v4 oklch)
             try {
                 if (!window.htmlToImage) {
                     await new Promise((resolve, reject) => {
@@ -491,7 +429,6 @@
                 // Lanjut ke fallback Canvas 2D bawaan browser
             }
 
-            // 2. Fallback Canvas 2D (bekerja 100% offline tanpa CDN)
             const raw = document.getElementById(dataId)?.textContent || '{}';
             const d = JSON.parse(raw);
             const rp = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
@@ -535,7 +472,6 @@
             ctx.fillText('Coworking Space & Coffee House · Jl. Pinus Tinggi No. 27, Bogor', W / 2, y);
             y += 28;
 
-            // Badge status
             ctx.fillStyle = '#D7F59E';
             const badgeW = 120;
             ctx.beginPath();
@@ -560,7 +496,6 @@
 
             drawDash();
 
-            // Metadata
             const meta = [
                 ['Kode Transaksi', d.kode],
                 ['Nomor Invoice', d.invoice],
@@ -585,7 +520,6 @@
             y += 8;
             drawDash();
 
-            // Items
             ctx.fillStyle = '#64748b';
             ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
             ctx.fillText('RINCIAN PEMBELIAN', pad, y);
@@ -652,36 +586,4 @@
             return canvas.toDataURL('image/png');
         };
     </script>
-
-    @if (!empty($autoPrint))
-        <script data-auto-print-receipt="1">
-            (() => {
-                try {
-                    const cleanUrl = new URL(window.location.href);
-                    if (cleanUrl.searchParams.has('autoprint')) {
-                        cleanUrl.searchParams.delete('autoprint');
-                        window.history.replaceState({}, '', cleanUrl.toString());
-                    }
-                } catch (_) {}
-
-                const triggerAutoPrint = () => {
-                    const fontsReady = document.fonts && document.fonts.ready
-                        ? Promise.race([
-                            document.fonts.ready.catch(() => {}),
-                            new Promise((resolve) => setTimeout(resolve, 700)),
-                        ])
-                        : Promise.resolve();
-                    fontsReady.then(() => {
-                        setTimeout(() => window.print(), 250);
-                    });
-                };
-
-                if (document.readyState === 'complete') {
-                    triggerAutoPrint();
-                } else {
-                    window.addEventListener('load', triggerAutoPrint, { once: true });
-                }
-            })();
-        </script>
-    @endif
 @endsection

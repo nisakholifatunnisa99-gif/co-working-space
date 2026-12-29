@@ -90,7 +90,7 @@
                 </button>
             </div>
 
-            <div class="mt-8 flex-1 min-h-0 overflow-y-auto pr-1 pb-4">
+            <div class="mt-8 flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2 pb-4">
                 <nav class="space-y-1.5">
                     @foreach ($superAdminMenus as $nav)
                         <a

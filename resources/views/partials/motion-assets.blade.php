@@ -571,6 +571,11 @@
     }
 
     /* Sidebar nav glide & icon bounce */
+    aside nav {
+        overflow-x: hidden;
+        padding-right: 0.35rem;
+    }
+
     aside nav a {
         transition: transform 0.2s var(--ease-out-expo),
                     background-color 0.18s ease,
@@ -578,7 +583,7 @@
     }
 
     aside nav a:hover {
-        transform: translateX(5px);
+        transform: translateX(3px);
     }
 
     aside nav a iconify-icon {

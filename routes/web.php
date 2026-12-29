@@ -272,6 +272,19 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account'])->
         ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi_kasir|riwayat_transaksi,R,kasir,R|C|U|D|A')
         ->name('receipt.confirm-print');
 
+    Route::get('/pembayaran/{transaksi}', [KasirController::class, 'pay'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi_kasir,R,kasir,R|C|U|D|A')
+        ->name('pay');
+    Route::post('/pembayaran/{transaksi}/sync', [KasirController::class, 'syncMidtransPayment'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,C,kasir')
+        ->name('pay.sync');
+    Route::post('/pembayaran/{transaksi}/simulate', [KasirController::class, 'simulateMidtransPayment'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,C,kasir')
+        ->name('pay.simulate');
+    Route::post('/pembayaran/{transaksi}/cancel', [KasirController::class, 'cancelMidtransPayment'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,C,kasir')
+        ->name('pay.cancel');
+
     Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->middleware('permission:riwayat_transaksi_kasir,R,kasir,R|C|U|D|A')->name('transactions');
 
     Route::get('/perubahan-status', [KasirController::class, 'status'])->middleware('permission:perubahan_status_transaksi,R,kasir,R|C|U|D|A')->name('status');

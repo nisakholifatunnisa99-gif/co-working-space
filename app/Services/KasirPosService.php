@@ -15,6 +15,7 @@ use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\RiwayatStatusTransaksi;
 use App\Models\Ruangan;
+use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,14 +25,14 @@ use Illuminate\Validation\ValidationException;
 
 class KasirPosService
 {
-    public const PAYMENT_METHODS = ['tunai', 'qris', 'kartu_bank', 'e_wallet'];
+    public const PAYMENT_METHODS = ['tunai', 'midtrans', 'qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'];
 
     public function __construct(
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly CustomerContext $customerContext,
         private readonly AuditLogService $auditLogService,
-        private readonly OrderNumberService $orderNumberService,
+        private readonly MidtransPaymentService $midtransPaymentService,
     ) {}
 
     /**
@@ -292,7 +293,7 @@ class KasirPosService
             : null;
         $notes = is_string($data['catatan'] ?? null) ? trim($data['catatan']) : '';
 
-        return DB::transaction(function () use (
+        $transaksi = DB::transaction(function () use (
             $kasir,
             $data,
             $cart,
@@ -375,8 +376,13 @@ class KasirPosService
                 },
             };
 
+            // Seluruh metode non-tunai diproses melalui Midtrans agar pembayaran tercatat & tervalidasi otomatis.
+            $usesMidtrans = $paymentMethod !== 'tunai' && $totalBayar > 0;
+            $holdExpiresAt = null; // Kasir: tanpa hold 15 menit.
+            $initialStatus = $usesMidtrans ? 'menunggu_pembayaran' : 'terkonfirmasi';
+
             $kodeTransaksi = $this->generateUniqueKodeTransaksi('KSR');
-            $nomorInvoice = $this->generateUniqueInvoiceNumber();
+            $nomorInvoice = $usesMidtrans ? null : $this->generateUniqueInvoiceNumber();
 
             $transaksi = Transaksi::query()->create([
                 'kode_transaksi' => $kodeTransaksi,
@@ -420,8 +426,8 @@ class KasirPosService
                     ],
                     'items' => $cart['items'],
                 ],
-                'status_transaksi' => 'terkonfirmasi',
-                'batas_waktu_bayar' => null,
+                'status_transaksi' => $initialStatus,
+                'batas_waktu_bayar' => $holdExpiresAt,
                 'jumlah_reschedule' => 0,
                 'waktu_setuju_snk' => $now,
             ]);
@@ -437,48 +443,58 @@ class KasirPosService
                     'jumlah_gratis' => 0,
                     'harga_satuan_saat_pesan' => $item['harga_satuan_saat_pesan'],
                     'subtotal' => $item['subtotal'],
-                    'status_penyajian' => 'diproses',
+                    'status_penyajian' => $usesMidtrans ? 'menunggu' : 'diproses',
                 ]);
             }
 
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
                 'kode_order' => 'PAY-'.$kodeTransaksi,
-                'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : 'offline',
+                'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : ($usesMidtrans ? 'midtrans' : 'offline'),
                 'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
                 'jumlah_dibayar' => $totalBayar,
                 'mata_uang' => 'IDR',
-                'status_pembayaran' => 'lunas',
-                'waktu_bayar' => $now,
-                'batas_waktu_bayar' => null,
+                'status_pembayaran' => $usesMidtrans ? 'menunggu' : 'lunas',
+                'waktu_bayar' => $usesMidtrans ? null : $now,
+                'batas_waktu_bayar' => $holdExpiresAt,
                 'kunci_idempoten' => $resolvedIdempotencyKey ?? ('ksr-menu-'.$kodeTransaksi.'-'.Str::random(8)),
                 'id_pencatat' => $kasir->id_pengguna,
             ]);
 
             if ($poinDigunakan > 0 && $lockedPoin !== null) {
-                $lockedPoin->decrement('total_poin', $poinDigunakan);
+                if ($usesMidtrans) {
+                    TahanPoin::query()->create([
+                        'id_poin' => $lockedPoin->id_poin,
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'jumlah_poin' => $poinDigunakan,
+                        'status_tahan' => 'ditahan',
+                        'waktu_kedaluwarsa' => $holdExpiresAt ?? $now->copy()->addDay(),
+                    ]);
+                } else {
+                    $lockedPoin->decrement('total_poin', $poinDigunakan);
 
-                MutasiPoin::query()->create([
-                    'id_poin' => $lockedPoin->id_poin,
-                    'id_transaksi' => $transaksi->id_transaksi,
-                    'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
-                    'perubahan_poin' => -1 * $poinDigunakan,
-                    'jenis_mutasi' => 'tukar',
-                    'versi_aturan' => (int) $aturan->versi,
-                    'keterangan' => "Penukaran poin transaksi menu kasir {$kodeTransaksi}",
-                    'id_pelaku' => $kasir->id_pengguna,
-                    'waktu_kejadian' => $now,
-                ]);
+                    MutasiPoin::query()->create([
+                        'id_poin' => $lockedPoin->id_poin,
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
+                        'perubahan_poin' => -1 * $poinDigunakan,
+                        'jenis_mutasi' => 'tukar',
+                        'versi_aturan' => (int) $aturan->versi,
+                        'keterangan' => "Penukaran poin transaksi menu kasir {$kodeTransaksi}",
+                        'id_pelaku' => $kasir->id_pengguna,
+                        'waktu_kejadian' => $now,
+                    ]);
+                }
             }
 
-            if ($isRegisteredMember) {
+            if ($isRegisteredMember && ! $usesMidtrans) {
                 $this->customerContext->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
             }
 
             RiwayatStatusTransaksi::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
                 'status_sebelumnya' => null,
-                'status_sesudahnya' => 'terkonfirmasi',
+                'status_sesudahnya' => $initialStatus,
                 'id_pelaku' => $kasir->id_pengguna,
                 'alasan' => 'Transaksi menu walk-in dicatat kasir ('.strtoupper(str_replace('_', ' ', $paymentMethod)).')',
                 'waktu_kejadian' => $now,
@@ -495,6 +511,7 @@ class KasirPosService
                     'subtotal_menu' => $subtotalMenu,
                     'poin_digunakan' => $poinDigunakan,
                     'total_bayar' => $totalBayar,
+                    'status_transaksi' => $initialStatus,
                     'metode_pembayaran' => $paymentMethod,
                     'lokasi_antar' => $lokasiAntar,
                 ]
@@ -502,6 +519,8 @@ class KasirPosService
 
             return $transaksi->load(['pelanggan', 'kasirPencatat', 'ruangan', 'detailMenu', 'pembayaran']);
         });
+
+        return $this->finalizeDynamicQrisCharge($transaksi, $kasir);
     }
 
     /**
@@ -565,7 +584,7 @@ class KasirPosService
 
         $waktuSelesaiWib = $waktuMulaiWib->copy()->addHours($durationHours);
 
-        return DB::transaction(function () use (
+        $transaksi = DB::transaction(function () use (
             $kasir,
             $data,
             $ruanganId,
@@ -691,16 +710,20 @@ class KasirPosService
 
             // Check-in langsung hanya relevan jika tanggal booking hari ini
             $canCheckinNow = $directCheckin && $waktuMulaiWib->isSameDay($now);
-            $initialStatus = $canCheckinNow ? 'checkin' : 'terkonfirmasi';
+            // Seluruh metode non-tunai diproses melalui Midtrans agar pembayaran tercatat & tervalidasi otomatis.
+            $usesMidtrans = $paymentMethod !== 'tunai' && $totalBayar > 0;
+            $holdExpiresAt = null; // Kasir: tanpa hold 15 menit.
+            $initialStatus = $usesMidtrans ? 'menunggu_pembayaran' : ($canCheckinNow ? 'checkin' : 'terkonfirmasi');
 
             $kodeTransaksi = $this->generateUniqueKodeTransaksi('KSR-R');
-            $nomorInvoice = $this->generateUniqueInvoiceNumber();
+            $nomorInvoice = $usesMidtrans ? null : $this->generateUniqueInvoiceNumber();
 
             $snapshotHarga = $quote['snapshot_harga'];
             $snapshotHarga['tipe_pesanan'] = 'ruangan';
             $snapshotHarga['metode_pembayaran'] = $totalBayar === 0 ? 'internal_zero' : $paymentMethod;
             $snapshotHarga['uang_diterima'] = $effectiveCash;
             $snapshotHarga['kembalian'] = $kembalian;
+            $snapshotHarga['direct_checkin_on_pay'] = $canCheckinNow;
             $snapshotHarga['catatan'] = $notes !== '' ? $notes : null;
 
             $transaksi = Transaksi::query()->create([
@@ -726,7 +749,7 @@ class KasirPosService
                 'total_bayar' => $totalBayar,
                 'snapshot_harga' => $snapshotHarga,
                 'status_transaksi' => $initialStatus,
-                'batas_waktu_bayar' => null,
+                'batas_waktu_bayar' => $holdExpiresAt,
                 'jumlah_reschedule' => 0,
                 'waktu_setuju_snk' => $now,
             ]);
@@ -752,25 +775,25 @@ class KasirPosService
                     'jumlah_gratis' => $menuRow['jumlah_gratis'],
                     'harga_satuan_saat_pesan' => $menuRow['harga_satuan_saat_pesan'],
                     'subtotal' => $menuRow['subtotal'],
-                    'status_penyajian' => 'diproses',
+                    'status_penyajian' => $usesMidtrans ? 'menunggu' : 'diproses',
                 ]);
             }
 
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
                 'kode_order' => 'PAY-'.$kodeTransaksi,
-                'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : 'offline',
+                'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : ($usesMidtrans ? 'midtrans' : 'offline'),
                 'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
                 'jumlah_dibayar' => $totalBayar,
                 'mata_uang' => 'IDR',
-                'status_pembayaran' => 'lunas',
-                'waktu_bayar' => $now,
-                'batas_waktu_bayar' => null,
+                'status_pembayaran' => $usesMidtrans ? 'menunggu' : 'lunas',
+                'waktu_bayar' => $usesMidtrans ? null : $now,
+                'batas_waktu_bayar' => $holdExpiresAt,
                 'kunci_idempoten' => $resolvedIdempotencyKey ?? ('ksr-room-'.$kodeTransaksi.'-'.Str::random(8)),
                 'id_pencatat' => $kasir->id_pengguna,
             ]);
 
-            if ($canCheckinNow) {
+            if ($canCheckinNow && ! $usesMidtrans) {
                 CheckInOut::query()->create([
                     'id_transaksi' => $transaksi->id_transaksi,
                     'waktu_check_in' => $now,
@@ -781,22 +804,32 @@ class KasirPosService
             }
 
             if ((int) $quote['poin_digunakan'] > 0 && $lockedPoin !== null) {
-                $lockedPoin->decrement('total_poin', (int) $quote['poin_digunakan']);
+                if ($usesMidtrans) {
+                    TahanPoin::query()->create([
+                        'id_poin' => $lockedPoin->id_poin,
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'jumlah_poin' => (int) $quote['poin_digunakan'],
+                        'status_tahan' => 'ditahan',
+                        'waktu_kedaluwarsa' => $holdExpiresAt ?? $now->copy()->addDay(),
+                    ]);
+                } else {
+                    $lockedPoin->decrement('total_poin', (int) $quote['poin_digunakan']);
 
-                MutasiPoin::query()->create([
-                    'id_poin' => $lockedPoin->id_poin,
-                    'id_transaksi' => $transaksi->id_transaksi,
-                    'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
-                    'perubahan_poin' => -1 * (int) $quote['poin_digunakan'],
-                    'jenis_mutasi' => 'tukar',
-                    'versi_aturan' => (int) ($quote['snapshot_harga']['poin']['versi_aturan'] ?? $aturan->versi),
-                    'keterangan' => "Penukaran poin booking ruangan kasir {$kodeTransaksi}",
-                    'id_pelaku' => $kasir->id_pengguna,
-                    'waktu_kejadian' => $now,
-                ]);
+                    MutasiPoin::query()->create([
+                        'id_poin' => $lockedPoin->id_poin,
+                        'id_transaksi' => $transaksi->id_transaksi,
+                        'kunci_kejadian' => "TUKAR-{$transaksi->id_transaksi}",
+                        'perubahan_poin' => -1 * (int) $quote['poin_digunakan'],
+                        'jenis_mutasi' => 'tukar',
+                        'versi_aturan' => (int) ($quote['snapshot_harga']['poin']['versi_aturan'] ?? $aturan->versi),
+                        'keterangan' => "Penukaran poin booking ruangan kasir {$kodeTransaksi}",
+                        'id_pelaku' => $kasir->id_pengguna,
+                        'waktu_kejadian' => $now,
+                    ]);
+                }
             }
 
-            if ($isRegisteredMember) {
+            if ($isRegisteredMember && ! $usesMidtrans) {
                 $this->customerContext->awardPointsForTransaction($transaksi, $pelanggan, $aturan);
             }
 
@@ -807,9 +840,11 @@ class KasirPosService
                 'jadwal_lama' => null,
                 'jadwal_baru' => $waktuMulaiWib->format('Y-m-d H:i').' - '.$waktuSelesaiWib->format('H:i').' WIB',
                 'id_pelaku' => $kasir->id_pengguna,
-                'alasan' => $canCheckinNow
-                    ? 'Pemesanan ruangan walk-in kasir + check-in langsung ('.strtoupper(str_replace('_', ' ', $paymentMethod)).')'
-                    : 'Pemesanan ruangan walk-in dicatat kasir ('.strtoupper(str_replace('_', ' ', $paymentMethod)).')',
+                'alasan' => $usesMidtrans
+                    ? 'Pemesanan ruangan walk-in kasir menunggu QRIS Dinamis'
+                    : ($canCheckinNow
+                        ? 'Pemesanan ruangan walk-in kasir + check-in langsung ('.strtoupper(str_replace('_', ' ', $paymentMethod)).')'
+                        : 'Pemesanan ruangan walk-in dicatat kasir ('.strtoupper(str_replace('_', ' ', $paymentMethod)).')'),
                 'waktu_kejadian' => $now,
             ]);
 
@@ -843,6 +878,8 @@ class KasirPosService
                 'checkInOut',
             ]);
         });
+
+        return $this->finalizeDynamicQrisCharge($transaksi, $kasir);
     }
 
     /**
@@ -1220,7 +1257,9 @@ class KasirPosService
 
         $mapped = match ($normalized) {
             'tunai', 'cash' => 'tunai',
+            'midtrans', 'non_tunai', 'non-cash', 'noncash', 'non_cash' => 'midtrans',
             'qris' => 'qris',
+            'qris_dinamis', 'qris-dinamis', 'qris dinamis' => 'qris_dinamis',
             'kartu', 'kartu_bank', 'debit', 'kredit' => 'kartu_bank',
             'e_wallet', 'ewallet', 'e-wallet' => 'e_wallet',
             default => '',
@@ -1228,11 +1267,44 @@ class KasirPosService
 
         if (! in_array($mapped, self::PAYMENT_METHODS, true)) {
             throw ValidationException::withMessages([
-                'payment_method' => 'Metode pembayaran harus Tunai, QRIS, Kartu Bank, atau E-Wallet.',
+                'payment_method' => 'Metode pembayaran harus Cash (Tunai) atau Non Cash (Midtrans).',
             ]);
         }
 
         return $mapped;
+    }
+
+    private function finalizeDynamicQrisCharge(Transaksi $transaksi, Pengguna $kasir): Transaksi
+    {
+        $transaksi->loadMissing('pembayaran');
+        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+            ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
+            : $transaksi->pembayaran;
+
+        $isMidtransPending = $transaksi->status_transaksi === 'menunggu_pembayaran'
+            && $pembayaran !== null
+            && in_array((string) $pembayaran->metode_pembayaran, ['qris', 'qris_dinamis', 'kartu_bank', 'e_wallet', 'midtrans', 'non_tunai'], true);
+
+        if ($isMidtransPending && blank($pembayaran->token_snap)) {
+            $snap = $this->midtransPaymentService->ensureSnapToken($pembayaran, $transaksi);
+
+            if (($snap['mode'] ?? '') === 'midtrans_error' || ! empty($snap['error'])) {
+                $this->midtransPaymentService->cancelDynamicQris(
+                    $pembayaran,
+                    $transaksi,
+                    (int) $kasir->id_pengguna,
+                    'Gagal membuat Snap Midtrans'
+                );
+
+                throw ValidationException::withMessages([
+                    'payment_method' => $snap['error'] ?? 'Gagal menghubungi Midtrans untuk membuat pembayaran.',
+                ]);
+            }
+
+            $transaksi->refresh();
+        }
+
+        return $transaksi;
     }
 
     private function resolveIdempotencyKey(string $prefix, Pengguna $kasir, ?string $rawKey): ?string
@@ -1274,11 +1346,23 @@ class KasirPosService
 
     private function generateUniqueKodeTransaksi(string $prefix): string
     {
-        return $this->orderNumberService->generateOrderCode($prefix);
+        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('ymd');
+
+        do {
+            $kode = strtoupper($prefix).'-'.$datePart.'-'.strtoupper(Str::random(4));
+        } while (Transaksi::query()->where('kode_transaksi', $kode)->exists());
+
+        return $kode;
     }
 
     private function generateUniqueInvoiceNumber(): string
     {
-        return $this->orderNumberService->generateInvoiceNumber();
+        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd');
+
+        do {
+            $invoice = 'INV-'.$datePart.'-'.strtoupper(Str::random(5));
+        } while (Transaksi::query()->where('nomor_invoice', $invoice)->exists());
+
+        return $invoice;
     }
 }

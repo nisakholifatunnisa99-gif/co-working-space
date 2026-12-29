@@ -87,7 +87,7 @@
     <script type="application/json" id="receipt-export-data">@json($receiptExportData)</script>
 
     <div class="max-w-lg mx-auto space-y-4">
-        {{-- Baris Tombol Kembali di Atas --}}
+        {{-- Baris Tombol Kembali di Atas & Badge Struk Tercetak --}}
         <div class="flex items-center justify-between gap-3 print:hidden">
             <a
                 href="{{ route('customer.orders') }}"
@@ -101,7 +101,10 @@
                 <span>Kembali</span>
             </a>
 
-            <span class="text-[11px] font-semibold text-slate-500">Bukti Transaksi Digital</span>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold whitespace-nowrap">
+                <span>&#10003;</span>
+                <span>Struk Tercetak</span>
+            </span>
         </div>
 
         {{-- Kartu Struk Utama --}}
