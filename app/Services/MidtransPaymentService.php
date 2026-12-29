@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\BookingConfirmedMail;
+use App\Models\CheckInOut;
 use App\Models\DetailTransaksiMenu;
 use App\Models\LogWebhookPembayaran;
 use App\Models\MutasiPoin;
@@ -183,28 +184,45 @@ class MidtransPaymentService
             ? 'https://app.midtrans.com/snap/v1/transactions'
             : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
-        $response = Http::withBasicAuth($this->activeServerKey(), '')
-            ->acceptJson()
-            ->timeout(15)
-            ->post($snapEndpoint, [
-                'transaction_details' => [
-                    'order_id' => $pembayaran->kode_order,
-                    'gross_amount' => (int) $pembayaran->jumlah_dibayar,
-                ],
-                'enabled_payments' => self::ENABLED_SNAP_PAYMENTS,
-                'customer_details' => [
-                    'first_name' => $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Pelanggan',
-                    'email' => $transaksi->email_tamu ?? $transaksi->pelanggan?->email,
-                    'phone' => $transaksi->no_hp_tamu ?? $transaksi->pelanggan?->no_hp,
-                ],
-                'expiry' => [
-                    'unit' => 'minutes',
-                    'duration' => max(1, (int) now(AvailabilityService::OPERATIONAL_TZ)->diffInMinutes($pembayaran->batas_waktu_bayar ?? now(AvailabilityService::OPERATIONAL_TZ)->addMinutes(15), false)),
-                ],
-                'callbacks' => [
-                    'finish' => route('customer.bookings.pay', $transaksi),
-                ],
+        try {
+            $response = Http::withBasicAuth($this->activeServerKey(), '')
+                ->acceptJson()
+                ->timeout(15)
+                ->post($snapEndpoint, [
+                    'transaction_details' => [
+                        'order_id' => $pembayaran->kode_order,
+                        'gross_amount' => (int) $pembayaran->jumlah_dibayar,
+                    ],
+                    'enabled_payments' => self::ENABLED_SNAP_PAYMENTS,
+                    'customer_details' => [
+                        'first_name' => $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Pelanggan',
+                        'email' => $transaksi->email_tamu ?? $transaksi->pelanggan?->email,
+                        'phone' => $transaksi->no_hp_tamu ?? $transaksi->pelanggan?->no_hp,
+                    ],
+                    'expiry' => [
+                        'unit' => 'minutes',
+                        'duration' => max(1, (int) now(AvailabilityService::OPERATIONAL_TZ)->diffInMinutes($pembayaran->batas_waktu_bayar ?? now(AvailabilityService::OPERATIONAL_TZ)->addMinutes(15), false)),
+                    ],
+                    'callbacks' => [
+                        'finish' => $transaksi->sumber_transaksi === 'walkin'
+                            ? route('kasir.pay', $transaksi)
+                            : route('customer.bookings.pay', $transaksi),
+                    ],
+                ]);
+        } catch (Throwable $e) {
+            Log::error('Koneksi ke Midtrans Snap gagal saat meminta token.', [
+                'kode_order' => $pembayaran->kode_order,
+                'error' => $e->getMessage(),
             ]);
+
+            return [
+                'mode' => 'midtrans_error',
+                'token_snap' => null,
+                'client_key' => config('services.midtrans.client_key'),
+                'snap_js_url' => $snapJsUrl,
+                'error' => 'Tidak dapat terhubung ke Midtrans saat menyiapkan pembayaran. Periksa koneksi server lalu coba kembali.',
+            ];
+        }
 
         if ($response->successful() && filled($response->json('token'))) {
             $pembayaran->forceFill([
@@ -232,6 +250,260 @@ class MidtransPaymentService
             'snap_js_url' => $snapJsUrl,
             'error' => 'Gagal menghubungi Midtrans Snap. Silakan coba muat ulang halaman.',
         ];
+    }
+
+    /**
+     * Membuat charge QRIS Dinamis via Midtrans Core API (/v2/charge) atau mode Simulator lokal.
+     *
+     * @return array<string, mixed>
+     */
+    public function chargeDynamicQris(Pembayaran $pembayaran, Transaksi $transaksi): array
+    {
+        $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
+        $existingQris = is_array($snapshot['qris_dinamis'] ?? null) ? $snapshot['qris_dinamis'] : null;
+
+        if (
+            $existingQris !== null
+            && ($existingQris['order_id'] ?? '') === $pembayaran->kode_order
+            && filled($existingQris['qr_string'] ?? null)
+        ) {
+            return $existingQris;
+        }
+
+        $expiresAt = $pembayaran->batas_waktu_bayar ?? $transaksi->batas_waktu_bayar ?? now(AvailabilityService::OPERATIONAL_TZ)->addMinutes(15);
+
+        if ($this->isSimulatorMode()) {
+            $refId = filled($pembayaran->referensi_penyedia)
+                ? (string) $pembayaran->referensi_penyedia
+                : 'SIM-QRIS-'.strtoupper(Str::random(12));
+            $amountStr = (string) ((int) $pembayaran->jumlah_dibayar);
+            $orderRef = Str::limit((string) $pembayaran->kode_order, 25, '');
+            $qrString = '000201010212'
+                .'26660014ID.PANGRANGO.QR01189360099900000000010215PANGRANGO00010303UMI'
+                .'51440014ID.CO.QRIS.WWW0215ID10250000000010303UMI'
+                .'520458125303360'
+                .'54'.str_pad((string) strlen($amountStr), 2, '0', STR_PAD_LEFT).$amountStr
+                .'5802ID5915PANGRANGO SPACE6005BOGOR610516143'
+                .'62'.str_pad((string) (4 + strlen($orderRef)), 2, '0', STR_PAD_LEFT).'01'.str_pad((string) strlen($orderRef), 2, '0', STR_PAD_LEFT).$orderRef
+                .'6304SIMU';
+
+            $qrisPayload = [
+                'mode' => 'simulator',
+                'order_id' => (string) $pembayaran->kode_order,
+                'transaction_id' => $refId,
+                'acquirer' => 'gopay',
+                'qr_string' => $qrString,
+                'qr_image_url' => null,
+                'expiry_time' => $expiresAt->toIso8601String(),
+                'generated_at' => now(AvailabilityService::OPERATIONAL_TZ)->toIso8601String(),
+            ];
+
+            $snapshot['qris_dinamis'] = $qrisPayload;
+
+            $pembayaran->forceFill(['referensi_penyedia' => $refId])->save();
+            $transaksi->forceFill(['snapshot_harga' => $snapshot])->save();
+
+            return $qrisPayload;
+        }
+
+        if ($this->activeServerKey() === '') {
+            return [
+                'mode' => 'midtrans_error',
+                'order_id' => (string) $pembayaran->kode_order,
+                'error' => 'Layanan pembayaran Midtrans belum dikonfigurasi. Hubungi pengelola.',
+            ];
+        }
+
+        $isProduction = (bool) config('services.midtrans.is_production', false);
+        $chargeEndpoint = $isProduction
+            ? 'https://api.midtrans.com/v2/charge'
+            : 'https://api.sandbox.midtrans.com/v2/charge';
+
+        $expiryMinutes = max(1, (int) now(AvailabilityService::OPERATIONAL_TZ)->diffInMinutes($expiresAt, false));
+
+        try {
+            $response = Http::withBasicAuth($this->activeServerKey(), '')
+                ->acceptJson()
+                ->timeout(15)
+                ->post($chargeEndpoint, [
+                    'payment_type' => 'qris',
+                    'transaction_details' => [
+                        'order_id' => (string) $pembayaran->kode_order,
+                        'gross_amount' => (int) $pembayaran->jumlah_dibayar,
+                    ],
+                    'qris' => [
+                        'acquirer' => 'gopay',
+                    ],
+                    'custom_expiry' => [
+                        'expiry_duration' => $expiryMinutes,
+                        'unit' => 'minute',
+                    ],
+                    'customer_details' => [
+                        'first_name' => $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Tamu Walk-in',
+                        'email' => $transaksi->email_tamu ?? $transaksi->pelanggan?->email,
+                        'phone' => $transaksi->no_hp_tamu ?? $transaksi->pelanggan?->no_hp,
+                    ],
+                ]);
+        } catch (Throwable $e) {
+            Log::error('Koneksi ke Midtrans gagal saat membuat charge QRIS Dinamis.', [
+                'kode_order' => $pembayaran->kode_order,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'mode' => 'midtrans_error',
+                'order_id' => (string) $pembayaran->kode_order,
+                'error' => 'Tidak dapat terhubung ke Midtrans saat membuat QRIS Dinamis. Periksa koneksi server lalu coba kembali.',
+            ];
+        }
+
+        $body = $response->json();
+        $body = is_array($body) ? $body : [];
+        $statusCode = (string) ($body['status_code'] ?? '');
+        $qrString = is_string($body['qr_string'] ?? null) ? $body['qr_string'] : null;
+        $qrImageUrl = null;
+        foreach (($body['actions'] ?? []) as $action) {
+            if (($action['name'] ?? '') === 'generate-qr-code' && is_string($action['url'] ?? null)) {
+                $qrImageUrl = $action['url'];
+                break;
+            }
+        }
+
+        if ($response->successful() && in_array($statusCode, ['200', '201'], true) && (filled($qrString) || filled($qrImageUrl))) {
+            $refId = (string) ($body['transaction_id'] ?? $pembayaran->kode_order);
+            $qrisPayload = [
+                'mode' => 'midtrans',
+                'order_id' => (string) $pembayaran->kode_order,
+                'transaction_id' => $refId,
+                'acquirer' => (string) ($body['acquirer'] ?? 'qris'),
+                'qr_string' => $qrString,
+                'qr_image_url' => $qrImageUrl,
+                'expiry_time' => $body['expiry_time'] ?? $expiresAt->toIso8601String(),
+                'generated_at' => now(AvailabilityService::OPERATIONAL_TZ)->toIso8601String(),
+            ];
+
+            $snapshot['qris_dinamis'] = $qrisPayload;
+            $pembayaran->forceFill(['referensi_penyedia' => $refId])->save();
+            $transaksi->forceFill(['snapshot_harga' => $snapshot])->save();
+
+            return $qrisPayload;
+        }
+
+        Log::error('Gagal membuat charge QRIS Dinamis Midtrans.', [
+            'kode_order' => $pembayaran->kode_order,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return [
+            'mode' => 'midtrans_error',
+            'order_id' => (string) $pembayaran->kode_order,
+            'error' => (string) ($body['status_message'] ?? 'Gagal membuat QRIS Dinamis dari Midtrans.'),
+        ];
+    }
+
+    /**
+     * Mensimulasikan settlement pembayaran QRIS Dinamis pada mode Sandbox / Simulator melalui alur webhook resmi.
+     *
+     * @return array<string, mixed>
+     */
+    public function simulateDynamicQrisSettlement(Pembayaran $pembayaran, Transaksi $transaksi): array
+    {
+        if (! $this->isSimulatorMode() && ! app()->environment(['local', 'testing'])) {
+            return [
+                'http_status' => 403,
+                'ok' => false,
+                'code' => 'SIMULATOR_FORBIDDEN',
+                'message' => 'Mode Simulator tidak aktif pada lingkungan produksi.',
+            ];
+        }
+
+        $orderId = (string) $pembayaran->kode_order;
+        $statusCode = '200';
+        $grossAmount = number_format((int) $pembayaran->jumlah_dibayar, 2, '.', '');
+        $signature = $this->generateSignature($orderId, $statusCode, $grossAmount);
+
+        return $this->handleWebhook([
+            'order_id' => $orderId,
+            'status_code' => $statusCode,
+            'gross_amount' => $grossAmount,
+            'currency' => 'IDR',
+            'payment_type' => 'qris',
+            'acquirer' => 'gopay',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'transaction_id' => $pembayaran->referensi_penyedia ?: 'SIM-QRIS-'.strtoupper(Str::random(10)),
+            'signature_key' => $signature,
+        ]);
+    }
+
+    /**
+     * Membatalkan transaksi QRIS Dinamis yang masih menunggu pembayaran dan melepas tahan poin.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelDynamicQris(Pembayaran $pembayaran, Transaksi $transaksi, ?int $actorId = null, string $reason = 'Dibatalkan oleh kasir'): array
+    {
+        if (! $this->isSimulatorMode() && filled($pembayaran->referensi_penyedia) && $this->activeServerKey() !== '') {
+            $isProduction = (bool) config('services.midtrans.is_production', false);
+            $cancelUrl = ($isProduction ? 'https://api.midtrans.com/v2/' : 'https://api.sandbox.midtrans.com/v2/')
+                .urlencode((string) $pembayaran->kode_order).'/cancel';
+
+            try {
+                Http::withBasicAuth($this->activeServerKey(), '')
+                    ->acceptJson()
+                    ->timeout(8)
+                    ->post($cancelUrl);
+            } catch (Throwable $e) {
+                Log::warning('Midtrans cancel QRIS gagal dihubungi (melanjutkan pembatalan lokal).', [
+                    'kode_order' => $pembayaran->kode_order,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return DB::transaction(function () use ($pembayaran, $transaksi, $actorId, $reason): array {
+            $lockedTrx = Transaksi::query()
+                ->where('id_transaksi', $transaksi->id_transaksi)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedPay = Pembayaran::query()
+                ->where('id_pembayaran', $pembayaran->id_pembayaran)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTrx->status_transaksi !== 'menunggu_pembayaran') {
+                return [
+                    'ok' => false,
+                    'message' => 'Transaksi tidak lagi dalam status menunggu pembayaran.',
+                    'status_transaksi' => $lockedTrx->status_transaksi,
+                ];
+            }
+
+            $lockedPay->forceFill(['status_pembayaran' => 'dibatalkan'])->save();
+            $lockedTrx->forceFill(['status_transaksi' => 'dibatalkan', 'batas_waktu_bayar' => null])->save();
+
+            TahanPoin::query()
+                ->where('id_transaksi', $lockedTrx->id_transaksi)
+                ->where('status_tahan', 'ditahan')
+                ->update(['status_tahan' => 'dilepas']);
+
+            RiwayatStatusTransaksi::query()->create([
+                'id_transaksi' => $lockedTrx->id_transaksi,
+                'status_sebelumnya' => 'menunggu_pembayaran',
+                'status_sesudahnya' => 'dibatalkan',
+                'id_pelaku' => $actorId ?? $lockedTrx->id_kasir_pencatat ?? $lockedTrx->id_pelanggan,
+                'alasan' => $reason,
+                'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
+            ]);
+
+            return [
+                'ok' => true,
+                'message' => 'Pembayaran berhasil dibatalkan.',
+                'status_transaksi' => 'dibatalkan',
+            ];
+        });
     }
 
     /**
@@ -269,10 +541,24 @@ class MidtransPaymentService
             ? 'https://api.midtrans.com/v2'
             : 'https://api.sandbox.midtrans.com/v2';
 
-        $response = Http::withBasicAuth($this->activeServerKey(), '')
-            ->acceptJson()
-            ->timeout(15)
-            ->get("{$statusBase}/{$pembayaran->kode_order}/status");
+        try {
+            $response = Http::withBasicAuth($this->activeServerKey(), '')
+                ->acceptJson()
+                ->timeout(15)
+                ->get("{$statusBase}/{$pembayaran->kode_order}/status");
+        } catch (Throwable $e) {
+            Log::warning('Koneksi ke Midtrans Status API gagal.', [
+                'kode_order' => $pembayaran->kode_order,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'ok' => false,
+                'code' => 'MIDTRANS_STATUS_UNAVAILABLE',
+                'message' => 'Koneksi ke Midtrans sedang bermasalah. Halaman pembayaran tetap tersedia; coba cek status kembali setelah pembayaran.',
+                'status_transaksi' => $transaksi->status_transaksi,
+            ];
+        }
 
         if (! $response->successful()) {
             return [
@@ -576,15 +862,34 @@ class MidtransPaymentService
                     $snapshot['midtrans_fraud_status'] = $fraudStatus;
                 }
 
+                $tz = AvailabilityService::OPERATIONAL_TZ;
+                $shouldDirectCheckin = (bool) ($snapshot['direct_checkin_on_pay'] ?? false)
+                    && (int) $transaksi->subtotal_ruangan > 0
+                    && $transaksi->waktu_mulai !== null
+                    && $transaksi->waktu_mulai->copy()->timezone($tz)->isSameDay(now($tz));
+                $finalTxStatus = $shouldDirectCheckin ? 'checkin' : 'terkonfirmasi';
+
                 $transaksi->forceFill([
-                    'status_transaksi' => 'terkonfirmasi',
+                    'status_transaksi' => $finalTxStatus,
                     'nomor_invoice' => $invoiceNumber,
                     'batas_waktu_bayar' => null,
                     'snapshot_harga' => $snapshot,
                 ])->save();
 
-                // Jika pesanan menu F&B, ubah status penyajian dari menunggu -> diproses agar langsung masuk dapur/kasir
-                if ($this->customerContext->isMenuOnly($transaksi)) {
+                if ($shouldDirectCheckin) {
+                    CheckInOut::query()->firstOrCreate(
+                        ['id_transaksi' => $transaksi->id_transaksi],
+                        [
+                            'waktu_check_in' => now(AvailabilityService::OPERATIONAL_TZ),
+                            'waktu_check_out' => null,
+                            'id_kasir_check_in' => $transaksi->id_kasir_pencatat ?? $transaksi->id_pelanggan,
+                            'id_kasir_check_out' => null,
+                        ]
+                    );
+                }
+
+                // Jika pesanan menu F&B atau walk-in dengan add-on menu, ubah status penyajian menunggu -> diproses
+                if ($this->customerContext->isMenuOnly($transaksi) || $transaksi->sumber_transaksi === 'walkin') {
                     DetailTransaksiMenu::query()
                         ->where('id_transaksi', $transaksi->id_transaksi)
                         ->where('status_penyajian', 'menunggu')
@@ -649,8 +954,8 @@ class MidtransPaymentService
                 RiwayatStatusTransaksi::query()->create([
                     'id_transaksi' => $transaksi->id_transaksi,
                     'status_sebelumnya' => 'menunggu_pembayaran',
-                    'status_sesudahnya' => 'terkonfirmasi',
-                    'id_pelaku' => $transaksi->id_pelanggan,
+                    'status_sesudahnya' => $finalTxStatus,
+                    'id_pelaku' => $transaksi->id_kasir_pencatat ?? $transaksi->id_pelanggan,
                     'alasan' => "Pembayaran lunas via {$paymentType} ({$orderId})",
                     'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
                 ]);
@@ -668,7 +973,7 @@ class MidtransPaymentService
                     'http_status' => 200,
                     'code' => 'CONFIRMED',
                     'message' => "Pembayaran terverifikasi. Booking Anda telah terkonfirmasi!{$pointSuffix}",
-                    'status_transaksi' => 'terkonfirmasi',
+                    'status_transaksi' => $finalTxStatus,
                     'nomor_invoice' => $invoiceNumber,
                     'poin_didapatkan' => $earnedPoints,
                 ];

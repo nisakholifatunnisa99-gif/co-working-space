@@ -65,6 +65,10 @@ Route::post('/scan-meja/resolve', [TableQrController::class, 'resolveScan'])
     ->name('table.qr.resolve');
 Route::get('/meja/{tableCode}/pesan', [TableQrController::class, 'enter'])->name('table.qr.enter');
 
+// Device QR Display terpisah (diakses lewat token perangkat dari Kasir)
+Route::get('/qr-display', [KasirController::class, 'publicQrDisplay'])->name('qr-display.public');
+Route::get('/qr-display/active', [KasirController::class, 'publicQrDisplayActive'])->name('qr-display.public.active');
+
 Route::get('/booking', function () {
     if (auth()->check()) {
         return redirect()->route(auth()->user()->dashboardRouteName());
@@ -284,6 +288,26 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account'])->
     Route::post('/pembayaran/{transaksi}/cancel', [KasirController::class, 'cancelMidtransPayment'])
         ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,C,kasir')
         ->name('pay.cancel');
+
+    // Device QR Display & QRIS Dinamis
+    Route::get('/qr-display', [KasirController::class, 'qrDisplay'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,R,kasir,R|C|U|D|A')
+        ->name('qr-display');
+    Route::get('/qr-display/active', [KasirController::class, 'qrDisplayActive'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,R,kasir,R|C|U|D|A')
+        ->name('qr-display.active');
+    Route::post('/qr-display/reset-token', [KasirController::class, 'resetQrDisplayToken'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir,U,kasir')
+        ->name('qr-display.reset-token');
+    Route::get('/qris-dinamis/{transaksi}/status', [KasirController::class, 'dynamicQrisStatus'])
+        ->middleware('permission:transaksi_menu_kasir|transaksi_ruangan_kasir|riwayat_transaksi_kasir,R,kasir,R|C|U|D|A')
+        ->name('qris.status');
+    Route::post('/qris-dinamis/{transaksi}/simulate', [KasirController::class, 'simulateDynamicQris'])
+        ->middleware(['permission:transaksi_menu_kasir|transaksi_ruangan_kasir,C,kasir', 'throttle:kasir-pos'])
+        ->name('qris.simulate');
+    Route::post('/qris-dinamis/{transaksi}/cancel', [KasirController::class, 'cancelDynamicQris'])
+        ->middleware(['permission:transaksi_menu_kasir|transaksi_ruangan_kasir,U,kasir', 'throttle:kasir-pos'])
+        ->name('qris.cancel');
 
     Route::get('/riwayat-transaksi', [KasirController::class, 'transactions'])->middleware('permission:riwayat_transaksi_kasir,R,kasir,R|C|U|D|A')->name('transactions');
 
