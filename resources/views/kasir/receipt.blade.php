@@ -55,91 +55,114 @@
 @endphp
 
 @section('content')
+    @php
+        $receiptConfig = [
+            'kode' => (string) $transaksi->kode_transaksi,
+            'mustPrint' => (bool) $isMandatoryPrint,
+            'autoPrint' => !empty($autoPrint),
+            'confirmPrintUrl' => (string) $confirmPrintUrlValue,
+        ];
+    @endphp
     <script type="application/json" id="kasir-receipt-png-data">@json($receiptPngData)</script>
+    <script type="application/json" id="kasir-receipt-config">@json($receiptConfig)</script>
+    <script>
+        window.kasirReceiptPage = function () {
+            let cfg = {};
+            try {
+                const el = document.getElementById('kasir-receipt-config');
+                cfg = el ? JSON.parse(el.textContent || '{}') : {};
+            } catch (_) {
+                cfg = {};
+            }
+
+            return {
+                savingPng: false,
+                pngError: '',
+                mustPrint: Boolean(cfg.mustPrint),
+                printRequested: Boolean(cfg.autoPrint),
+                afterPrintSeen: false,
+                confirmingPrint: false,
+                printWarning: '',
+                printConfirmedMsg: '',
+                confirmPrintUrl: cfg.confirmPrintUrl || '',
+                receiptCode: cfg.kode || 'struk',
+                init() {
+                    window.addEventListener('afterprint', () => {
+                        this.afterPrintSeen = true;
+                        this.printRequested = true;
+                    });
+                    window.addEventListener('beforeunload', (e) => {
+                        if (!this.mustPrint) return;
+                        e.preventDefault();
+                        e.returnValue = '';
+                    });
+                    document.addEventListener('click', (e) => {
+                        if (!this.mustPrint) return;
+                        const link = e.target.closest('a[href]');
+                        if (!link) return;
+                        const href = link.getAttribute('href') || '';
+                        if (link.hasAttribute('download') || href.startsWith('#') || href.startsWith('blob:') || href.startsWith('data:')) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        this.printWarning = 'Struk wajib dicetak terlebih dahulu. Klik "Cetak Struk Sekarang" lalu konfirmasi "Ya, Struk Sudah Tercetak" sebelum berpindah halaman.';
+                    }, true);
+                },
+                triggerManualPrint() {
+                    this.printWarning = '';
+                    this.printRequested = true;
+                    window.print();
+                },
+                async confirmPrinted() {
+                    if (this.confirmingPrint) return;
+                    this.confirmingPrint = true;
+                    this.printWarning = '';
+                    try {
+                        const res = await fetch(this.confirmPrintUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                            }
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.ok) {
+                            this.printWarning = data.message || 'Gagal mengonfirmasi pencetakan struk. Silakan coba lagi.';
+                            return;
+                        }
+                        this.mustPrint = false;
+                        this.printConfirmedMsg = 'Pencetakan struk telah dikonfirmasi. Anda sekarang dapat melanjutkan transaksi berikutnya.';
+                    } catch (e) {
+                        this.printWarning = 'Terjadi gangguan koneksi saat mengonfirmasi cetak struk.';
+                    } finally {
+                        this.confirmingPrint = false;
+                    }
+                },
+                async saveAsPng() {
+                    if (this.savingPng) return;
+                    this.savingPng = true;
+                    this.pngError = '';
+                    const filename = `struk-${this.receiptCode}.png`;
+                    try {
+                        const dataUrl = await window.captureKasirReceiptPng('kasir-receipt-card', 'kasir-receipt-png-data');
+                        const link = document.createElement('a');
+                        link.download = filename;
+                        link.href = dataUrl;
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                    } catch (e) {
+                        this.pngError = 'Gagal membuat gambar PNG struk. Silakan coba lagi atau gunakan Cetak Struk.';
+                    } finally {
+                        this.savingPng = false;
+                    }
+                }
+            };
+        };
+    </script>
 
     <div
-        x-data="{
-            savingPng: false,
-            pngError: '',
-            mustPrint: @js($isMandatoryPrint),
-            printRequested: @js(!empty($autoPrint)),
-            afterPrintSeen: false,
-            confirmingPrint: false,
-            printWarning: '',
-            printConfirmedMsg: '',
-            confirmPrintUrl: @js($confirmPrintUrlValue),
-            init() {
-                window.addEventListener('afterprint', () => {
-                    this.afterPrintSeen = true;
-                    this.printRequested = true;
-                });
-                window.addEventListener('beforeunload', (e) => {
-                    if (!this.mustPrint) return;
-                    e.preventDefault();
-                    e.returnValue = '';
-                });
-                document.addEventListener('click', (e) => {
-                    if (!this.mustPrint) return;
-                    const link = e.target.closest('a[href]');
-                    if (!link) return;
-                    const href = link.getAttribute('href') || '';
-                    if (link.hasAttribute('download') || href.startsWith('#') || href.startsWith('blob:') || href.startsWith('data:')) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this.printWarning = 'Struk wajib dicetak terlebih dahulu. Klik "Cetak Struk Sekarang" lalu konfirmasi "Ya, Struk Sudah Tercetak" sebelum berpindah halaman.';
-                }, true);
-            },
-            triggerManualPrint() {
-                this.printWarning = '';
-                this.printRequested = true;
-                window.print();
-            },
-            async confirmPrinted() {
-                if (this.confirmingPrint) return;
-                this.confirmingPrint = true;
-                this.printWarning = '';
-                try {
-                    const res = await fetch(this.confirmPrintUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
-                        }
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok || !data.ok) {
-                        this.printWarning = data.message || 'Gagal mengonfirmasi pencetakan struk. Silakan coba lagi.';
-                        return;
-                    }
-                    this.mustPrint = false;
-                    this.printConfirmedMsg = 'Pencetakan struk telah dikonfirmasi. Anda sekarang dapat melanjutkan transaksi berikutnya.';
-                } catch (e) {
-                    this.printWarning = 'Terjadi gangguan koneksi saat mengonfirmasi cetak struk.';
-                } finally {
-                    this.confirmingPrint = false;
-                }
-            },
-            async saveAsPng() {
-                if (this.savingPng) return;
-                this.savingPng = true;
-                this.pngError = '';
-                const filename = `struk-${@js($transaksi->kode_transaksi)}.png`;
-                try {
-                    const dataUrl = await window.captureKasirReceiptPng('kasir-receipt-card', 'kasir-receipt-png-data');
-                    const link = document.createElement('a');
-                    link.download = filename;
-                    link.href = dataUrl;
-                    document.body.appendChild(link);
-                    link.click();
-                    link.remove();
-                } catch (e) {
-                    this.pngError = 'Gagal membuat gambar PNG struk. Silakan coba lagi atau gunakan Cetak Struk.';
-                } finally {
-                    this.savingPng = false;
-                }
-            }
-        }"
+        x-data="kasirReceiptPage()"
         class="max-w-2xl mx-auto space-y-5"
     >
 
@@ -230,7 +253,7 @@
                     <span x-text="savingPng ? 'Menyimpan...' : 'Simpan PNG'"></span>
                 </button>
                 <button
-                    onclick="window.print()"
+                    @click="triggerManualPrint()"
                     type="button"
                     class="justify-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
