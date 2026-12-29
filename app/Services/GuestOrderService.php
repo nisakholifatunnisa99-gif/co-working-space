@@ -41,7 +41,7 @@ class GuestOrderService
     public function storeDraft(Request $request, array $draft): array
     {
         $payload = array_merge($draft, [
-            'saved_at' => now(AvailabilityService::OPERATIONAL_TZ)->toIso8601String(),
+            'saved_at' => now()->toIso8601String(),
         ]);
 
         $request->session()->put(self::SESSION_KEY, $payload);
@@ -68,7 +68,7 @@ class GuestOrderService
         if (filled($draft['saved_at'] ?? null)) {
             try {
                 $savedAt = Carbon::parse((string) $draft['saved_at']);
-                if ($savedAt->lte(now(AvailabilityService::OPERATIONAL_TZ)->subMinutes(self::DRAFT_TTL_MINUTES))) {
+                if ($savedAt->lte(now()->subMinutes(self::DRAFT_TTL_MINUTES))) {
                     $this->clearDraft($request);
 
                     return null;
@@ -429,7 +429,7 @@ class GuestOrderService
         ): Transaksi {
             $aturan = $this->context->activeAturanPoin();
             $this->context->currentPoin($pelanggan);
-            $now = now(AvailabilityService::OPERATIONAL_TZ);
+            $now = now();
 
             $kode = $this->context->generateUniqueCode('MNU');
             $holdMinutesCfg = PengaturanSistem::nilai('durasi_hold_menit', ['nilai' => 15]);

@@ -67,9 +67,29 @@ class SuperAdminController extends Controller
 
         return view('superadmin.accounts', [
             'roles' => $roles,
+            'kasirShifts' => Pengguna::kasirShiftOptions(),
             'accounts' => $accounts,
             'storeUrl' => route('superadmin.accounts.store'),
             'currentUserId' => $currentUserId,
+        ]);
+    }
+
+    public function cashierShifts(): View
+    {
+        $cashiers = Pengguna::query()
+            ->where('peran', Pengguna::PERAN_KASIR)
+            ->where('email', '!=', Pengguna::WALKIN_EMAIL)
+            ->orderBy('nama')
+            ->get();
+
+        return view('superadmin.cashier-shifts', [
+            'cashiers' => $cashiers,
+            'shiftOptions' => Pengguna::kasirShiftOptions(),
+            'summary' => [
+                'total' => $cashiers->count(),
+                'assigned' => $cashiers->whereNotNull('shift_kasir')->count(),
+                'unassigned' => $cashiers->whereNull('shift_kasir')->count(),
+            ],
         ]);
     }
 
@@ -82,14 +102,17 @@ class SuperAdminController extends Controller
         $rawPhone = $request->input('phone');
         $rawRole = $request->input('role');
         $rawPassword = $request->input('password');
+        $rawShiftKasir = $request->input('shift_kasir');
         $normalizedRole = is_string($rawRole) ? $this->normalizeAccountRole($rawRole) : $rawRole;
         $normalizedStatus = $this->normalizeAccountStatus($request->input('status', 'Aktif'));
+        $normalizedShift = $this->normalizeKasirShift($rawShiftKasir);
 
         $request->merge([
             'name' => is_string($rawName) ? trim($rawName) : $rawName,
             'email' => is_string($rawEmail) ? strtolower(trim($rawEmail)) : $rawEmail,
             'phone' => is_string($rawPhone) ? (trim($rawPhone) !== '' ? trim($rawPhone) : null) : $rawPhone,
             'role' => is_string($rawRole) ? ($normalizedRole ?? '') : $rawRole,
+            'shift_kasir' => $normalizedRole === Pengguna::PERAN_KASIR ? $normalizedShift : null,
             'status' => $normalizedStatus,
             'password' => is_string($rawPassword) && trim($rawPassword) === '' ? '' : $rawPassword,
         ]);
@@ -105,6 +128,7 @@ class SuperAdminController extends Controller
             ],
             'phone' => ['nullable', 'string', 'max:30'],
             'role' => ['required', 'string', Rule::in(Pengguna::SEMUA_PERAN)],
+            'shift_kasir' => ['nullable', 'string', Rule::in(Pengguna::SEMUA_SHIFT_KASIR)],
             'status' => ['required', 'boolean'],
             'password' => ['required', 'string', 'min:8', 'max:100'],
         ], [
@@ -116,6 +140,7 @@ class SuperAdminController extends Controller
             'email.not_in' => 'Email sistem walk-in tidak diperbolehkan.',
             'role.required' => 'Role pengguna wajib dipilih.',
             'role.in' => 'Role pengguna tidak valid.',
+            'shift_kasir.in' => 'Shift kasir tidak valid.',
             'status.required' => 'Status akun wajib dipilih.',
             'status.boolean' => 'Status akun tidak valid.',
             'password.required' => 'Kata sandi awal wajib diisi.',
@@ -123,12 +148,17 @@ class SuperAdminController extends Controller
         ]);
 
         $created = DB::transaction(function () use ($validated, $actor, $request): Pengguna {
+            $shiftKasir = $validated['role'] === Pengguna::PERAN_KASIR
+                ? ($validated['shift_kasir'] ?? null)
+                : null;
+
             $pengguna = Pengguna::query()->create([
                 'nama' => $validated['name'],
                 'email' => $validated['email'],
                 'no_hp' => $validated['phone'],
                 'kata_sandi' => Hash::make($validated['password']),
                 'peran' => $validated['role'],
+                'shift_kasir' => $shiftKasir,
                 'status_aktif' => (bool) $validated['status'],
                 'status_persetujuan' => Pengguna::PERSETUJUAN_DISETUJUI,
                 'id_pengaju' => $actor?->id_pengguna,
@@ -153,6 +183,7 @@ class SuperAdminController extends Controller
                     'email' => $pengguna->email,
                     'no_hp' => $pengguna->no_hp,
                     'peran' => $pengguna->peran,
+                    'shift_kasir' => $pengguna->shift_kasir,
                     'status_aktif' => $pengguna->status_aktif,
                 ],
                 alamatIp: $request->ip()
@@ -172,7 +203,7 @@ class SuperAdminController extends Controller
             ], 201);
         }
 
-        return redirect()->route('superadmin.accounts')->with('success', $message);
+        return redirect()->back()->with('success', $message);
     }
 
     public function updateAccount(Request $request, Pengguna $pengguna): JsonResponse|RedirectResponse
@@ -188,14 +219,17 @@ class SuperAdminController extends Controller
         $rawPhone = $request->input('phone');
         $rawRole = $request->input('role');
         $rawPassword = $request->input('password');
+        $rawShiftKasir = $request->input('shift_kasir');
         $normalizedRole = is_string($rawRole) ? $this->normalizeAccountRole($rawRole) : $rawRole;
         $normalizedStatus = $this->normalizeAccountStatus($request->input('status', 'Aktif'));
+        $normalizedShift = $this->normalizeKasirShift($rawShiftKasir);
 
         $request->merge([
             'name' => is_string($rawName) ? trim($rawName) : $rawName,
             'email' => is_string($rawEmail) ? strtolower(trim($rawEmail)) : $rawEmail,
             'phone' => is_string($rawPhone) ? (trim($rawPhone) !== '' ? trim($rawPhone) : null) : $rawPhone,
             'role' => is_string($rawRole) ? ($normalizedRole ?? '') : $rawRole,
+            'shift_kasir' => $normalizedRole === Pengguna::PERAN_KASIR ? $normalizedShift : null,
             'status' => $normalizedStatus,
             'password' => is_string($rawPassword) ? (trim($rawPassword) !== '' ? $rawPassword : null) : $rawPassword,
         ]);
@@ -211,6 +245,7 @@ class SuperAdminController extends Controller
             ],
             'phone' => ['nullable', 'string', 'max:30'],
             'role' => ['required', 'string', Rule::in(Pengguna::SEMUA_PERAN)],
+            'shift_kasir' => ['nullable', 'string', Rule::in(Pengguna::SEMUA_SHIFT_KASIR)],
             'status' => ['required', 'boolean'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
         ], [
@@ -222,6 +257,7 @@ class SuperAdminController extends Controller
             'email.not_in' => 'Email sistem walk-in tidak diperbolehkan.',
             'role.required' => 'Role pengguna wajib dipilih.',
             'role.in' => 'Role pengguna tidak valid.',
+            'shift_kasir.in' => 'Shift kasir tidak valid.',
             'status.required' => 'Status akun wajib dipilih.',
             'status.boolean' => 'Status akun tidak valid.',
             'password.min' => 'Kata sandi baru minimal 8 karakter.',
@@ -265,6 +301,7 @@ class SuperAdminController extends Controller
                 'email' => $locked->email,
                 'no_hp' => $locked->no_hp,
                 'peran' => $locked->peran,
+                'shift_kasir' => $locked->shift_kasir,
                 'status_aktif' => $locked->status_aktif,
                 'status_persetujuan' => $locked->status_persetujuan,
             ];
@@ -274,6 +311,9 @@ class SuperAdminController extends Controller
                 'email' => $validated['email'],
                 'no_hp' => $validated['phone'],
                 'peran' => $newRole,
+                'shift_kasir' => $newRole === Pengguna::PERAN_KASIR
+                    ? ($validated['shift_kasir'] ?? null)
+                    : null,
                 'status_aktif' => $newStatusAktif,
             ];
 
@@ -313,6 +353,7 @@ class SuperAdminController extends Controller
                     'email' => $locked->email,
                     'no_hp' => $locked->no_hp,
                     'peran' => $locked->peran,
+                    'shift_kasir' => $locked->shift_kasir,
                     'status_aktif' => $locked->status_aktif,
                     'password_diubah' => $passwordChanged,
                 ],
@@ -724,12 +765,98 @@ class SuperAdminController extends Controller
             'phone' => (string) ($pengguna->no_hp ?? ''),
             'role' => $roleLabel,
             'role_key' => (string) $pengguna->peran,
+            'shift_kasir' => $pengguna->peran === Pengguna::PERAN_KASIR ? ($pengguna->shift_kasir ?? '') : '',
+            'shift_label' => $pengguna->shiftLabel() ?? ($pengguna->peran === Pengguna::PERAN_KASIR ? 'Belum diatur' : ''),
+            'shift_schedule' => $pengguna->shiftScheduleLabel() ?? '',
             'status' => $pengguna->status_aktif ? 'Aktif' : 'Nonaktif',
             'approval' => (string) $pengguna->status_persetujuan,
             'is_self' => (int) $pengguna->id_pengguna === $currentUserId,
             'update_url' => route('superadmin.accounts.update', ['pengguna' => $pengguna->id_pengguna]),
+            'shift_url' => route('superadmin.accounts.shift', ['pengguna' => $pengguna->id_pengguna]),
             'delete_url' => route('superadmin.accounts.destroy', ['pengguna' => $pengguna->id_pengguna]),
         ];
+    }
+
+    public function updateAccountShift(Request $request, Pengguna $pengguna): JsonResponse|RedirectResponse
+    {
+        if ($pengguna->isWalkinSystemAccount()) {
+            return $this->accountErrorResponse($request, 'Akun sistem walk-in tidak dapat diubah.', 422);
+        }
+
+        if ($pengguna->peran !== Pengguna::PERAN_KASIR) {
+            return $this->accountErrorResponse($request, 'Pengaturan shift hanya berlaku untuk akun dengan role Kasir.', 422);
+        }
+
+        $normalizedShift = $this->normalizeKasirShift($request->input('shift_kasir'));
+        $request->merge(['shift_kasir' => $normalizedShift]);
+
+        $validated = $request->validate([
+            'shift_kasir' => ['nullable', 'string', Rule::in(Pengguna::SEMUA_SHIFT_KASIR)],
+        ], [
+            'shift_kasir.in' => 'Pilihan shift kasir tidak valid.',
+        ]);
+
+        /** @var Pengguna|null $actor */
+        $actor = $request->user();
+
+        $updated = DB::transaction(function () use ($pengguna, $validated, $actor, $request): Pengguna {
+            /** @var Pengguna $locked */
+            $locked = Pengguna::query()
+                ->where('id_pengguna', $pengguna->id_pengguna)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $oldShift = $locked->shift_kasir;
+            $locked->shift_kasir = $validated['shift_kasir'] ?? null;
+            $locked->save();
+
+            $this->auditLog->record(
+                aksi: 'ubah_shift_kasir',
+                modul: 'pengguna',
+                pelaku: $actor,
+                tabelTarget: 'pengguna',
+                idTarget: (int) $locked->id_pengguna,
+                nilaiLama: ['shift_kasir' => $oldShift],
+                nilaiBaru: ['shift_kasir' => $locked->shift_kasir],
+                alamatIp: $request->ip()
+            );
+
+            return $locked->refresh();
+        });
+
+        $shiftName = $updated->shiftLabel() ?? 'Belum diatur';
+        $message = "Shift kasir {$updated->nama} berhasil diperbarui ({$shiftName}).";
+        $formatted = $this->formatAccountItem($updated, (int) ($actor?->id_pengguna ?? 0));
+
+        if ($request->expectsJson() || $request->wantsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'account' => $formatted,
+            ]);
+        }
+
+        return redirect()->route('superadmin.accounts')->with('success', $message);
+    }
+
+    private function normalizeKasirShift(mixed $shift): ?string
+    {
+        if (! is_string($shift)) {
+            return null;
+        }
+
+        $normalized = strtolower(trim($shift));
+        if ($normalized === '') {
+            return null;
+        }
+
+        return match ($normalized) {
+            'pagi', 'shift pagi' => Pengguna::SHIFT_PAGI,
+            'sore', 'shift sore' => Pengguna::SHIFT_SORE,
+            'malam', 'shift malam' => Pengguna::SHIFT_MALAM,
+            'fleksibel', 'shift fleksibel' => Pengguna::SHIFT_FLEKSIBEL,
+            default => $normalized,
+        };
     }
 
     private function normalizeAccountRole(string $role): ?string

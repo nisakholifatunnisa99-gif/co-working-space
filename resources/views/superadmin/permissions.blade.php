@@ -35,9 +35,7 @@
                 beranda_admin: 'Halaman Beranda / Dashboard Admin',
                 manajemen_ruangan: 'CRUD Ruangan & Fasilitas ruangan',
                 manajemen_menu_paket: 'CRUD Menu, Kategori & Paket Menu',
-                riwayat_transaksi: 'Riwayat Transaksi terpadu (Admin, Finance & Owner)',
-                riwayat_transaksi_kasir: 'Riwayat Transaksi Kasir terpisah per shift (Pagi / Sore)',
-                poin_member: 'Halaman daftar, riwayat mutasi & penyesuaian Poin Member',
+                riwayat_transaksi: 'Riwayat Transaksi Admin, Kasir & Finance',
                 qr_code_meja: 'Halaman QR Code Meja dan Kursi',
                 riwayat_pengajuan: 'Halaman Riwayat Pengajuan perubahan Admin',
                 beranda_kasir: 'Halaman Beranda / Dashboard Kasir',
@@ -274,7 +272,7 @@
                 <div x-show="resetModalOpen" x-transition.scale.95.duration.220ms @click.outside="if (!resetting) resetModalOpen = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Reset Hak Akses ke Default?</h3>
                     <p class="font-body text-xs text-slate-600 leading-relaxed">
-                        Seluruh centang hak akses pada 30 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
+                        Seluruh centang hak akses pada 28 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
                     </p>
                     <div class="flex items-center justify-end gap-2 pt-1">
                         <button @click="resetModalOpen = false" :disabled="Boolean(resetting)" type="button" class="px-4 py-2 rounded-full border border-slate-200 text-slate-600 font-sans text-xs font-bold hover:bg-slate-50 cursor-pointer">Batal</button>

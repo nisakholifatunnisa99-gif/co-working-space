@@ -122,7 +122,7 @@ class OrderController extends Controller
 
         return view('kasir.receipt', [
             'layoutName' => 'layouts.admin',
-            'backUrl' => route('finance.transactions'),
+            'backUrl' => route('admin.orders'),
             'showPosActions' => false,
             'pendingOrdersBadge' => $pendingOrdersBadge,
             'transaksi' => $transaksi,

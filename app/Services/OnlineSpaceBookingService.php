@@ -25,7 +25,6 @@ class OnlineSpaceBookingService
         private readonly AvailabilityService $availabilityService,
         private readonly PricingService $pricingService,
         private readonly MidtransPaymentService $midtransPaymentService,
-        private readonly OrderNumberService $orderNumberService,
     ) {}
 
     /**
@@ -96,7 +95,7 @@ class OnlineSpaceBookingService
             $activeHold = Transaksi::query()
                 ->where('id_pelanggan', $pelanggan->id_pengguna)
                 ->where('status_transaksi', 'menunggu_pembayaran')
-                ->where('batas_waktu_bayar', '>', now(AvailabilityService::OPERATIONAL_TZ))
+                ->where('batas_waktu_bayar', '>', now())
                 ->first();
 
             if ($activeHold !== null) {
@@ -138,7 +137,7 @@ class OnlineSpaceBookingService
                 pelanggan: $pelanggan
             );
 
-            $batasWaktuBayar = now(AvailabilityService::OPERATIONAL_TZ)->addMinutes($holdMinutes);
+            $batasWaktuBayar = now()->addMinutes($holdMinutes);
             $isZeroTotal = (int) $quote['total_bayar'] === 0;
 
             $kodeTransaksi = $this->generateUniqueKodeTransaksi();
@@ -169,7 +168,7 @@ class OnlineSpaceBookingService
                 'status_transaksi' => $isZeroTotal ? 'terkonfirmasi' : 'menunggu_pembayaran',
                 'batas_waktu_bayar' => $isZeroTotal ? null : $batasWaktuBayar,
                 'jumlah_reschedule' => 0,
-                'waktu_setuju_snk' => now(AvailabilityService::OPERATIONAL_TZ),
+                'waktu_setuju_snk' => now(),
             ]);
 
             // Kunci kursi spesifik untuk ruang shared (composite FK anti kursi lintas ruang)
@@ -232,7 +231,7 @@ class OnlineSpaceBookingService
                         'versi_aturan' => (int) ($quote['snapshot_harga']['poin']['versi_aturan'] ?? 1),
                         'keterangan' => "Penukaran poin untuk transaksi {$transaksi->kode_transaksi}",
                         'id_pelaku' => $pelanggan->id_pengguna,
-                        'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
+                        'waktu_kejadian' => now(),
                     ]);
                 }
             }
@@ -246,7 +245,7 @@ class OnlineSpaceBookingService
                 'jumlah_dibayar' => $quote['total_bayar'],
                 'mata_uang' => 'IDR',
                 'status_pembayaran' => $isZeroTotal ? 'lunas' : 'menunggu',
-                'waktu_bayar' => $isZeroTotal ? now(AvailabilityService::OPERATIONAL_TZ) : null,
+                'waktu_bayar' => $isZeroTotal ? now() : null,
                 'batas_waktu_bayar' => $isZeroTotal ? null : $batasWaktuBayar,
                 'kunci_idempoten' => $resolvedIdempotencyKey,
                 'id_pencatat' => $pelanggan->id_pengguna,
@@ -263,7 +262,7 @@ class OnlineSpaceBookingService
                 'alasan' => $isZeroTotal
                     ? 'Pemesanan online terkonfirmasi otomatis (total Rp0)'
                     : 'Pemesanan online dibuat (hold 15 menit menunggu pembayaran)',
-                'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
+                'waktu_kejadian' => now(),
             ]);
 
             if ($isZeroTotal) {
@@ -313,7 +312,7 @@ class OnlineSpaceBookingService
                 'status_sesudahnya' => 'dibatalkan',
                 'id_pelaku' => $pelaku->id_pengguna,
                 'alasan' => 'Dibatalkan mandiri oleh pelanggan sebelum pembayaran',
-                'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
+                'waktu_kejadian' => now(),
             ]);
 
             return $locked->fresh();
@@ -322,11 +321,23 @@ class OnlineSpaceBookingService
 
     private function generateUniqueKodeTransaksi(): string
     {
-        return $this->orderNumberService->generateOrderCode('PGW', true);
+        $prefix = 'PGW-'.now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd').'-';
+
+        do {
+            $kode = $prefix.strtoupper(Str::random(5));
+        } while (Transaksi::query()->where('kode_transaksi', $kode)->exists());
+
+        return $kode;
     }
 
     private function generateUniqueInvoiceNumber(): string
     {
-        return $this->orderNumberService->generateInvoiceNumber();
+        $prefix = 'INV-'.now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd').'-';
+
+        do {
+            $invoice = $prefix.strtoupper(Str::random(5));
+        } while (Transaksi::query()->where('nomor_invoice', $invoice)->exists());
+
+        return $invoice;
     }
 }

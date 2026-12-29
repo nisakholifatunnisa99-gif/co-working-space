@@ -2,11 +2,13 @@
 
 @php
     $roles = $roles ?? ['Owner', 'Super Admin', 'Admin', 'Finance', 'Kasir', 'Customer'];
+    $kasirShifts = $kasirShifts ?? \App\Models\Pengguna::kasirShiftOptions();
     $accounts = $accounts ?? [];
     $openAddModal = request()->boolean('tambah');
 
     $accountsConfig = [
         'accounts'      => $accounts,
+        'kasirShifts'   => $kasirShifts,
         'openAddModal'  => $openAddModal,
         'storeUrl'      => $storeUrl ?? route('superadmin.accounts.store'),
         'currentUserId' => $currentUserId ?? (int) (auth()->id() ?? 0),
@@ -23,6 +25,7 @@
             search: '',
             roleFilter: 'all',
             accounts: [],
+            kasirShifts: [],
             storeUrl: '',
             currentUserId: 0,
             modalOpen: false,
@@ -30,15 +33,17 @@
             deleteTarget: null,
             submitting: false,
             deleting: false,
+            savingShiftId: null,
             modalError: '',
             deleteError: '',
             toast: '',
-            form: { id: null, name: '', email: '', phone: '', role: 'Admin', status: 'Aktif', password: '', update_url: '', is_self: false },
+            form: { id: null, name: '', email: '', phone: '', role: 'Admin', shift_kasir: '', status: 'Aktif', password: '', update_url: '', is_self: false },
             init() {
                 const el = document.getElementById('superadmin-accounts-config');
                 if (el) {
                     const cfg = JSON.parse(el.textContent || '{}');
                     this.accounts = Array.isArray(cfg.accounts) ? cfg.accounts : [];
+                    this.kasirShifts = Array.isArray(cfg.kasirShifts) ? cfg.kasirShifts : [];
                     this.storeUrl = cfg.storeUrl || '';
                     this.currentUserId = Number(cfg.currentUserId) || 0;
                     if (cfg.openAddModal) {
@@ -50,12 +55,12 @@
                 const q = this.search.trim().toLowerCase();
                 return this.accounts.filter((a) =>
                     (this.roleFilter === 'all' || a.role === this.roleFilter) &&
-                    (!q || `${a.name} ${a.email} ${a.phone || ''} ${a.role}`.toLowerCase().includes(q))
+                    (!q || `${a.name} ${a.email} ${a.phone || ''} ${a.role} ${a.shift_label || ''}`.toLowerCase().includes(q))
                 );
             },
             openCreate() {
                 this.modalError = '';
-                this.form = { id: null, name: '', email: '', phone: '', role: 'Admin', status: 'Aktif', password: '', update_url: '', is_self: false };
+                this.form = { id: null, name: '', email: '', phone: '', role: 'Admin', shift_kasir: '', status: 'Aktif', password: '', update_url: '', is_self: false };
                 this.modalOpen = true;
             },
             openEdit(acc) {
@@ -66,6 +71,7 @@
                     email: acc.email,
                     phone: acc.phone || '',
                     role: acc.role,
+                    shift_kasir: acc.shift_kasir || '',
                     status: acc.status,
                     password: '',
                     update_url: acc.update_url,
@@ -112,6 +118,7 @@
                     email: this.form.email.trim(),
                     phone: this.form.phone.trim(),
                     role: this.form.role,
+                    shift_kasir: this.form.role === 'Kasir' ? (this.form.shift_kasir || null) : null,
                     status: this.form.status,
                     password: this.form.password
                 };
@@ -189,6 +196,38 @@
             showToast(msg) {
                 this.toast = msg;
                 setTimeout(() => { this.toast = ''; }, 4000);
+            },
+            async quickUpdateShift(acc, newShift) {
+                if (!acc || acc.role_key !== 'kasir' || !acc.shift_url || this.savingShiftId === acc.id) return;
+                this.savingShiftId = acc.id;
+                try {
+                    const res = await fetch(acc.shift_url, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                        },
+                        body: JSON.stringify({ shift_kasir: newShift || null })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) {
+                        const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                        this.showToast(firstErr || data.message || 'Gagal memperbarui shift kasir.');
+                        return;
+                    }
+                    if (data.account) {
+                        const idx = this.accounts.findIndex((a) => a.id === data.account.id);
+                        if (idx !== -1) {
+                            this.accounts.splice(idx, 1, data.account);
+                        }
+                    }
+                    this.showToast(data.message || 'Shift kasir berhasil disimpan.');
+                } catch (e) {
+                    this.showToast('Terjadi kesalahan jaringan saat menyimpan shift kasir.');
+                } finally {
+                    this.savingShiftId = null;
+                }
             }
         }"
         @keydown.escape.window="closeModal(); closeDeleteModal();"
@@ -255,11 +294,12 @@
 
         {{-- Tabel Daftar Akun --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[680px]">
+            <table class="w-full text-left border-collapse min-w-[780px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                         <th class="py-3.5 px-6">Nama &amp; Email</th>
                         <th class="py-3.5 px-4">Role</th>
+                        <th class="py-3.5 px-4">Shift Kasir</th>
                         <th class="py-3.5 px-4">Status</th>
                         <th class="py-3.5 px-6 text-right">Aksi</th>
                     </tr>
@@ -275,6 +315,27 @@
                                 <p class="font-body text-xs text-slate-400 mt-0.5" x-text="acc.phone ? `${acc.email} · ${acc.phone}` : acc.email"></p>
                             </td>
                             <td class="py-4 px-4 font-sans text-xs font-bold text-[#1B3800]" x-text="acc.role"></td>
+                            <td class="py-4 px-4">
+                                <template x-if="acc.role_key === 'kasir'">
+                                    <div class="flex flex-col gap-1 max-w-[190px]">
+                                        <select
+                                            :value="acc.shift_kasir || ''"
+                                            @change="quickUpdateShift(acc, $event.target.value)"
+                                            :disabled="savingShiftId === acc.id"
+                                            class="w-full px-3 py-1.5 rounded-xl bg-[#F4F6EE] border border-slate-200/90 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] disabled:opacity-50 cursor-pointer"
+                                        >
+                                            <option value="">Belum diatur</option>
+                                            <template x-for="opt in kasirShifts" :key="opt.value">
+                                                <option :value="opt.value" x-text="opt.label"></option>
+                                            </template>
+                                        </select>
+                                        <span x-show="acc.shift_schedule" class="font-body text-[11px] text-slate-500 pl-0.5" x-text="acc.shift_schedule"></span>
+                                    </div>
+                                </template>
+                                <template x-if="acc.role_key !== 'kasir'">
+                                    <span class="text-slate-400">—</span>
+                                </template>
+                            </td>
                             <td class="py-4 px-4">
                                 <span
                                     :class="acc.status === 'Aktif' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-100 text-slate-500'"
@@ -306,7 +367,7 @@
                     </template>
 
                     <tr x-cloak x-show="filteredAccounts.length === 0">
-                        <td colspan="4" class="py-10 px-6 text-center text-slate-400">
+                        <td colspan="5" class="py-10 px-6 text-center text-slate-400">
                             <span x-show="accounts.length === 0">Belum ada data akun pengguna di database.</span>
                             <span x-show="accounts.length > 0">Tidak ada akun yang cocok dengan filter pencarian.</span>
                         </td>
@@ -394,6 +455,21 @@
                         <p x-show="form.is_self" class="text-[11px] text-slate-500 -mt-2">
                             Peran dan status akun Anda sendiri tidak dapat diubah dari sini.
                         </p>
+
+                        <div x-show="form.role === 'Kasir'" x-transition>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                                Shift Kasir
+                            </label>
+                            <select
+                                x-model="form.shift_kasir"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                                <option value="">Belum diatur (Ikut jam login)</option>
+                                @foreach ($kasirShifts as $shiftOpt)
+                                    <option value="{{ $shiftOpt['value'] }}">{{ $shiftOpt['label'] }} ({{ $shiftOpt['schedule'] }})</option>
+                                @endforeach
+                            </select>
+                        </div>
 
                         <div>
                             <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">

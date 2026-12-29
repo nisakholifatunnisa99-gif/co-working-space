@@ -315,7 +315,7 @@
                             <p>{{ $snap['error'] }}</p>
                             <p class="text-[11px] text-red-600/90">Pastikan <code>MIDTRANS_SERVER_KEY</code> dan <code>MIDTRANS_CLIENT_KEY</code> di file <code>.env</code> sudah sesuai dengan Midtrans Sandbox/Production Anda.</p>
                         </div>
-                    @elseif ($isSimulatorMode)
+                    @else
                         <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE]/80 p-3.5 text-xs font-body text-[#1B3800] space-y-1">
                             <p class="font-sans font-extrabold">Mode Sandbox Simulator (SHA-512)</p>
                             <p class="text-slate-600">

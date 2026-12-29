@@ -6,7 +6,7 @@
     $catalogItems = $catalogItems ?? [];
     $initialCategory = $initialCategory ?? 'semua';
     $initialCart = $initialCart ?? [];
-    $nextOrderCode = $nextOrderCode ?? ('KSR-'.\Carbon\Carbon::now('Asia/Jakarta')->format('ymd').'-0001');
+    $nextOrderCode = $nextOrderCode ?? '#KSR-0001';
     $persenPajak = (float) ($persenPajak ?? 0);
 
     $posPayload = [
@@ -28,7 +28,7 @@
         x-data="{
             search: '',
             activeCategory: 'semua',
-            orderCode: '',
+            orderCode: '#KSR-0001',
             persenPajak: 0,
             draftUrl: '',
             catalog: [],
@@ -41,7 +41,7 @@
                 if (!el) return;
                 const data = JSON.parse(el.textContent || '{}');
                 this.activeCategory = data.initialCategory || 'semua';
-                this.orderCode = data.orderCode || '';
+                this.orderCode = data.orderCode || '#KSR-0001';
                 this.persenPajak = Number(data.persenPajak) || 0;
                 this.draftUrl = data.draftUrl || '';
                 this.catalog = Array.isArray(data.catalog) ? data.catalog : [];

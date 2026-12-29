@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\Pengguna;
 use App\Models\Transaksi;
-use App\Services\RolePermissionService;
 
 class TransaksiPolicy
 {
@@ -15,12 +14,8 @@ class TransaksiPolicy
 
     public function view(Pengguna $actor, Transaksi $transaksi): bool
     {
-        if ((int) $transaksi->id_pelanggan === (int) $actor->id_pengguna) {
-            return true;
-        }
-
         if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
-            return false;
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
         }
 
         return $actor->hasRole([
@@ -33,21 +28,7 @@ class TransaksiPolicy
 
     public function createOnline(Pengguna $actor): bool
     {
-        if (! $actor->canLogin()) {
-            return false;
-        }
-
-        if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
-            return true;
-        }
-
-        return app(RolePermissionService::class)->hasRoutePermission(
-            (string) $actor->peran,
-            ['pesan_ruangan_pelanggan'],
-            ['C'],
-            [Pengguna::PERAN_PELANGGAN],
-            ['C'],
-        );
+        return $actor->hasRole(Pengguna::PERAN_PELANGGAN) && $actor->canLogin();
     }
 
     public function createWalkin(Pengguna $actor): bool
@@ -60,12 +41,8 @@ class TransaksiPolicy
 
     public function cancelHold(Pengguna $actor, Transaksi $transaksi): bool
     {
-        if ((int) $transaksi->id_pelanggan === (int) $actor->id_pengguna) {
-            return true;
-        }
-
         if ($actor->hasRole(Pengguna::PERAN_PELANGGAN)) {
-            return false;
+            return (int) $transaksi->id_pelanggan === (int) $actor->id_pengguna;
         }
 
         return $actor->hasRole([

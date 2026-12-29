@@ -27,12 +27,21 @@ class DashboardController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
-        $isMorningShift = (int) $loginAt->format('H') < 16;
-        $shiftBanner = $isMorningShift
-            ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
-            : 'SHIFT SORE · 16:00 – 21:00 WIB';
-        $shiftLabel = ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
-            . ' · Login ' . $loginAt->format('H:i') . ' WIB';
+        $user = auth()->user();
+        $assignedShiftLabel = $user?->shiftLabel();
+        $assignedShiftSchedule = $user?->shiftScheduleLabel();
+
+        if ($assignedShiftLabel !== null && $assignedShiftSchedule !== null) {
+            $shiftBanner = strtoupper($assignedShiftLabel) . ' · ' . strtoupper($assignedShiftSchedule);
+            $shiftLabel = $assignedShiftLabel . ' · Login ' . $loginAt->format('H:i') . ' WIB';
+        } else {
+            $isMorningShift = (int) $loginAt->format('H') < 16;
+            $shiftBanner = $isMorningShift
+                ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
+                : 'SHIFT SORE · 16:00 – 21:00 WIB';
+            $shiftLabel = ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
+                . ' · Login ' . $loginAt->format('H:i') . ' WIB';
+        }
 
         $transactionsCount = (int) Transaksi::query()
             ->whereBetween('tanggal_dibuat', [$startOfDay, $endOfDay])

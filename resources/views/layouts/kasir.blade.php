@@ -47,10 +47,13 @@
         $kasirLoginAt = $kasirLoginRaw
             ? \Carbon\Carbon::parse($kasirLoginRaw)->timezone($kasirTz)
             : \Carbon\Carbon::now($kasirTz);
+        $kasirUser = auth()->user();
+        $assignedShiftLabel = $kasirUser?->shiftLabel();
         $kasirMorning = (int) $kasirLoginAt->format('H') < 16;
-        $defaultShiftMeta = ($kasirMorning ? 'Shift Pagi' : 'Shift Sore') . ' · Login ' . $kasirLoginAt->format('H:i') . ' WIB';
+        $defaultShiftMeta = ($assignedShiftLabel ?? ($kasirMorning ? 'Shift Pagi' : 'Shift Sore'))
+            . ' · Login ' . $kasirLoginAt->format('H:i') . ' WIB';
 
-        $kasirName = auth()->user()->nama ?? ($kasir->name ?? 'Kasir');
+        $kasirName = $kasirUser->nama ?? ($kasir->name ?? 'Kasir');
         $kasirMeta = $kasir->shift_label ?? $defaultShiftMeta;
         $pendingStatusBadge = $pendingStatusBadge ?? 0;
 
@@ -63,9 +66,10 @@
             ['label' => 'Beranda',                    'href' => route('kasir.dashboard'),    'active' => request()->routeIs('kasir.dashboard'),                    'icon' => 'lucide:home',            'visible' => $canAccess('beranda_kasir', 'R')],
             ['label' => 'Transaksi Menu',             'href' => route('kasir.menu'),         'active' => request()->routeIs('kasir.menu*'),                        'icon' => 'lucide:utensils',        'visible' => $canAccess('transaksi_menu_kasir', 'R')],
             ['label' => 'Transaksi Ruangan',          'href' => route('kasir.rooms'),        'active' => request()->routeIs('kasir.rooms*'),                       'icon' => 'lucide:door-open',       'visible' => $canAccess('transaksi_ruangan_kasir', 'R')],
-            ['label' => 'Riwayat Transaksi Kasir',    'href' => route('kasir.transactions'),   'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text',    'visible' => $canAccess('riwayat_transaksi_kasir', 'R')],
-            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),         'active' => request()->routeIs('kasir.status*'),                      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status', 'visible' => $canAccess('perubahan_status_transaksi', 'R')],
-            ['label' => 'Poin Member',                'href' => route('member-points.index'),  'active' => request()->routeIs('member-points.*'),                    'icon' => 'lucide:coins',           'visible' => $canAccess('poin_member', 'R')],
+            ['label' => 'Riwayat Transaksi',          'href' => route('kasir.transactions'), 'active' => request()->routeIs('kasir.transactions*', 'kasir.receipt'), 'icon' => 'lucide:receipt-text',    'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'Perubahan Status Transaksi', 'href' => route('kasir.status'),       'active' => request()->routeIs('kasir.status*'),                      'icon' => 'lucide:arrow-left-right', 'badge' => $pendingStatusBadge, 'badge_key' => 'pending_status', 'visible' => $canAccess('perubahan_status_transaksi', 'R')],
+            ['label' => 'Poin Member',                'href' => route('member-points.index'), 'active' => request()->routeIs('member-points.*'),                 'icon' => 'lucide:award',           'visible' => true],
+            ['label' => 'QR Display',                 'href' => route('kasir.qr-display'),   'active' => request()->routeIs('kasir.qr-display*'),                  'icon' => 'lucide:qr-code',         'visible' => $canAccess('transaksi_menu_kasir', 'R') || $canAccess('transaksi_ruangan_kasir', 'R')],
             ['label' => 'Ubah Password',              'href' => route('password.change'),    'active' => request()->routeIs('password.change'),                    'icon' => 'lucide:key-round',       'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
         ], static fn (array $item): bool => (bool) ($item['visible'] ?? true)));
     @endphp

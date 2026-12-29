@@ -36,6 +36,18 @@ class Pengguna extends Authenticatable
     public const PERSETUJUAN_DISETUJUI = 'disetujui';
     public const PERSETUJUAN_DITOLAK = 'ditolak';
 
+    public const SHIFT_PAGI = 'pagi';
+    public const SHIFT_SORE = 'sore';
+    public const SHIFT_MALAM = 'malam';
+    public const SHIFT_FLEKSIBEL = 'fleksibel';
+
+    public const SEMUA_SHIFT_KASIR = [
+        self::SHIFT_PAGI,
+        self::SHIFT_SORE,
+        self::SHIFT_MALAM,
+        self::SHIFT_FLEKSIBEL,
+    ];
+
     public const WALKIN_EMAIL = 'walkin@pangrangoweb.local';
 
     public const CREATED_AT = 'tanggal_dibuat';
@@ -51,6 +63,7 @@ class Pengguna extends Authenticatable
         'no_hp',
         'kata_sandi',
         'peran',
+        'shift_kasir',
         'status_aktif',
         'status_persetujuan',
         'id_pengaju',
@@ -119,6 +132,49 @@ class Pengguna extends Authenticatable
     public function isStaff(): bool
     {
         return $this->peran !== self::PERAN_PELANGGAN;
+    }
+
+    /**
+     * @return array<int, array{value: string, label: string, schedule: string}>
+     */
+    public static function kasirShiftOptions(): array
+    {
+        return [
+            ['value' => self::SHIFT_PAGI, 'label' => 'Shift Pagi', 'schedule' => '08:00 – 15:00 WIB'],
+            ['value' => self::SHIFT_SORE, 'label' => 'Shift Sore', 'schedule' => '15:00 – 22:00 WIB'],
+            ['value' => self::SHIFT_MALAM, 'label' => 'Shift Malam', 'schedule' => '22:00 – 06:00 WIB'],
+            ['value' => self::SHIFT_FLEKSIBEL, 'label' => 'Shift Fleksibel', 'schedule' => 'Menyesuaikan jadwal'],
+        ];
+    }
+
+    public function shiftLabel(): ?string
+    {
+        if ($this->peran !== self::PERAN_KASIR || blank($this->shift_kasir)) {
+            return null;
+        }
+
+        return match ((string) $this->shift_kasir) {
+            self::SHIFT_PAGI => 'Shift Pagi',
+            self::SHIFT_SORE => 'Shift Sore',
+            self::SHIFT_MALAM => 'Shift Malam',
+            self::SHIFT_FLEKSIBEL => 'Shift Fleksibel',
+            default => null,
+        };
+    }
+
+    public function shiftScheduleLabel(): ?string
+    {
+        if ($this->peran !== self::PERAN_KASIR || blank($this->shift_kasir)) {
+            return null;
+        }
+
+        return match ((string) $this->shift_kasir) {
+            self::SHIFT_PAGI => '08:00 – 15:00 WIB',
+            self::SHIFT_SORE => '15:00 – 22:00 WIB',
+            self::SHIFT_MALAM => '22:00 – 06:00 WIB',
+            self::SHIFT_FLEKSIBEL => 'Jadwal Fleksibel',
+            default => null,
+        };
     }
 
     public function dashboardRouteName(): string
