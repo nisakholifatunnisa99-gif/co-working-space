@@ -48,9 +48,11 @@
             ? \Carbon\Carbon::parse($kasirLoginRaw)->timezone($kasirTz)
             : \Carbon\Carbon::now($kasirTz);
         $kasirMorning = (int) $kasirLoginAt->format('H') < 16;
-        $kasirUser = auth()->user()?->loadMissing('shiftKasir');
-        $assignedKasirShift = $kasirUser?->shiftKasir;
-        $shiftTitle = $assignedKasirShift?->nama_shift ?? ($kasirMorning ? 'Shift Pagi' : 'Shift Sore');
+        $kasirUser = auth()->user();
+        $assignedKasirShifts = $kasirUser?->assignedKasirShifts() ?? collect();
+        $shiftTitle = $assignedKasirShifts->isNotEmpty()
+            ? $assignedKasirShifts->pluck('nama_shift')->unique()->implode(' & ')
+            : ($kasirMorning ? 'Shift Pagi' : 'Shift Sore');
         $defaultShiftMeta = $shiftTitle . ' · Login ' . $kasirLoginAt->format('H:i') . ' WIB';
 
         $kasirName = $kasirUser?->nama ?? ($kasir->name ?? 'Kasir');

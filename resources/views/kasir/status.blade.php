@@ -253,7 +253,7 @@
                 <table class="w-full text-left border-collapse min-w-[780px]">
                     <thead>
                         <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
-                            <th class="py-3.5 px-5">Kode &amp; Waktu</th>
+                            <th class="py-3.5 px-5">Nomor Pesanan &amp; Waktu</th>
                             <th class="py-3.5 px-4">Pelanggan &amp; Lokasi</th>
                             <th class="py-3.5 px-4">Detail Pesanan</th>
                             <th class="py-3.5 px-4">Status</th>
@@ -336,7 +336,7 @@
                 <table class="w-full text-left border-collapse min-w-[820px]">
                     <thead>
                         <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
-                            <th class="py-3.5 px-5">Kode &amp; Jadwal</th>
+                            <th class="py-3.5 px-5">Nomor Pesanan &amp; Waktu</th>
                             <th class="py-3.5 px-4">Pelanggan &amp; Ruangan</th>
                             <th class="py-3.5 px-4">Kapasitas &amp; Log</th>
                             <th class="py-3.5 px-4">Status</th>

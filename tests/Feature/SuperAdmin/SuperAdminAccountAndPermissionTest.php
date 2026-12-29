@@ -830,5 +830,33 @@ class SuperAdminAccountAndPermissionTest extends TestCase
             'tabel_target' => 'shift_kasir',
             'id_target' => $shiftId,
         ]);
+
+        // 5. Super Admin menetapkan lebih dari 1 jadwal shift (kasir_shifts array) pada akun Kasir
+        $multiShiftRes = $this->flushSession()->actingAs($superadmin)
+            ->postJson(route('superadmin.accounts.store'), [
+                'name' => 'Kasir Double Shift',
+                'email' => 'kasir.double@example.com',
+                'phone' => '081277788899',
+                'role' => 'Kasir',
+                'kasir_shifts' => [
+                    ['nama_shift' => 'Shift Pagi', 'jam_mulai' => '08:00', 'jam_akhir' => '16:00'],
+                    ['nama_shift' => 'Shift Sore', 'jam_mulai' => '16:00', 'jam_akhir' => '21:00'],
+                ],
+                'status' => 'Aktif',
+                'password' => 'Rahasia123!',
+            ]);
+
+        $multiShiftRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonCount(2, 'account.kasir_shifts')
+            ->assertJsonPath('account.shift_label', 'Shift Pagi (08:00–16:00), Shift Sore (16:00–21:00)');
+
+        $doubleKasir = Pengguna::query()->findOrFail((int) $multiShiftRes->json('account.id'));
+        $this->assertCount(2, $doubleKasir->assignedKasirShifts());
+
+        $this->flushSession()->actingAs($doubleKasir)
+            ->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Shift Pagi &amp; Shift Sore', false);
     }
 }

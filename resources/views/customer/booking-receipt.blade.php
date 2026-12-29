@@ -86,6 +86,24 @@
 
     <script type="application/json" id="receipt-export-data">@json($receiptExportData)</script>
 
+    {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" --}}
+    <div
+        id="receipt-printed-alert"
+        role="alert"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 transition-opacity duration-200 print:hidden"
+    >
+        <div class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5">
+            <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
+                <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"/>
+                </svg>
+            </div>
+            <p class="text-base font-bold text-[#1B3800]" style="font-family:'Plus Jakarta Sans',sans-serif;">
+                Struk berhasil dicetak
+            </p>
+        </div>
+    </div>
+
     <div class="max-w-lg mx-auto space-y-4">
         {{-- Baris Tombol Kembali di Atas & Badge Struk Tercetak --}}
         <div class="flex items-center justify-between gap-3 print:hidden">
@@ -326,7 +344,7 @@
                         <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
                         </svg>
-                        <span>Unduh Struk (PNG)</span>
+                        <span>Unduh Struk</span>
                     </button>
                 </div>
 
@@ -349,6 +367,24 @@
 
     <script>
         (() => {
+            const alertOverlay = document.getElementById('receipt-printed-alert');
+            if (alertOverlay) {
+                let alertTimer = setTimeout(() => {
+                    alertOverlay.classList.add('hidden');
+                }, 2200);
+                const closeAlert = () => {
+                    alertOverlay.classList.add('hidden');
+                    if (alertTimer) {
+                        clearTimeout(alertTimer);
+                        alertTimer = null;
+                    }
+                };
+                alertOverlay.addEventListener('click', closeAlert);
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') closeAlert();
+                });
+            }
+
             const btn = document.getElementById('btn-download-receipt-image');
             const dataEl = document.getElementById('receipt-export-data');
             if (!btn || !dataEl) return;

@@ -6,10 +6,12 @@ use Database\Factories\PenggunaFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 
 class Pengguna extends Authenticatable
 {
@@ -166,6 +168,32 @@ class Pengguna extends Authenticatable
     public function shiftKasir(): BelongsTo
     {
         return $this->belongsTo(ShiftKasir::class, 'id_shift_kasir', 'id_shift');
+    }
+
+    public function shiftKasirs(): BelongsToMany
+    {
+        return $this->belongsToMany(ShiftKasir::class, 'pengguna_shift_kasir', 'id_pengguna', 'id_shift')
+            ->withPivot('urutan')
+            ->orderByPivot('urutan');
+    }
+
+    /**
+     * @return Collection<int, ShiftKasir>
+     */
+    public function assignedKasirShifts(): Collection
+    {
+        if ($this->peran !== self::PERAN_KASIR) {
+            return collect();
+        }
+
+        $this->loadMissing(['shiftKasirs', 'shiftKasir']);
+        $list = $this->shiftKasirs;
+
+        if ($list->isEmpty() && $this->shiftKasir !== null) {
+            return collect([$this->shiftKasir]);
+        }
+
+        return $list->values();
     }
 
     public function kodeOtp(): HasMany

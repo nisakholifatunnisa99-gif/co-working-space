@@ -38,11 +38,12 @@
             modalError: '',
             deleteError: '',
             toast: '',
-            shiftForm: { nama_shift: '', jam_mulai: '', jam_akhir: '' },
-            shiftSubmitting: false,
-            shiftDeletingId: null,
-            shiftError: '',
-            form: { id: null, name: '', email: '', phone: '', role: 'Admin', shift_id: '', status: 'Aktif', password: '', update_url: '', is_self: false },
+            shiftPresets: [
+                { nama_shift: 'Shift Pagi', jam_mulai: '08:00', jam_akhir: '16:00' },
+                { nama_shift: 'Shift Sore', jam_mulai: '16:00', jam_akhir: '21:00' },
+                { nama_shift: 'Shift Malam', jam_mulai: '21:00', jam_akhir: '06:00' },
+            ],
+            form: { id: null, name: '', email: '', phone: '', role: 'Admin', kasir_shifts: [], status: 'Aktif', password: '', update_url: '', is_self: false },
             init() {
                 const el = document.getElementById('superadmin-accounts-config');
                 if (el) {
@@ -56,9 +57,20 @@
                         this.openCreate();
                     }
                 }
+                this.$watch('form.role', (nextRole) => {
+                    if (nextRole === 'Kasir' && (!Array.isArray(this.form.kasir_shifts) || this.form.kasir_shifts.length === 0)) {
+                        this.form.kasir_shifts = [{ ...this.shiftPresets[0] }];
+                    }
+                });
             },
             get isKasirRole() {
                 return this.form.role === 'Kasir';
+            },
+            get shiftNameOptions() {
+                const base = ['Shift Pagi', 'Shift Sore', 'Shift Malam'];
+                const extras = (this.shifts || []).map((s) => s.nama_shift).filter((n) => n && !base.includes(n));
+                const currentExtras = (this.form.kasir_shifts || []).map((s) => s.nama_shift).filter((n) => n && !base.includes(n) && !extras.includes(n));
+                return [...base, ...extras, ...currentExtras];
             },
             get filteredAccounts() {
                 const q = this.search.trim().toLowerCase();
@@ -67,24 +79,59 @@
                     (!q || `${a.name} ${a.email} ${a.phone || ''} ${a.role} ${a.shift_label || ''}`.toLowerCase().includes(q))
                 );
             },
+            addShiftRow() {
+                const usedNames = (this.form.kasir_shifts || []).map((s) => s.nama_shift);
+                const nextPreset = this.shiftPresets.find((p) => !usedNames.includes(p.nama_shift))
+                    || this.shiftPresets[this.form.kasir_shifts.length % this.shiftPresets.length];
+                this.form.kasir_shifts.push({ ...nextPreset });
+            },
+            removeShiftRow(idx) {
+                this.form.kasir_shifts.splice(idx, 1);
+            },
+            applyShiftPreset(idx) {
+                const row = this.form.kasir_shifts[idx];
+                if (!row) return;
+                const matchedDb = (this.shifts || []).find((s) => s.nama_shift === row.nama_shift);
+                const matchedPreset = this.shiftPresets.find((p) => p.nama_shift === row.nama_shift);
+                const source = matchedPreset || matchedDb;
+                if (source) {
+                    row.jam_mulai = source.jam_mulai;
+                    row.jam_akhir = source.jam_akhir;
+                }
+            },
             openCreate() {
                 this.modalError = '';
-                this.shiftError = '';
-                this.shiftForm = { nama_shift: '', jam_mulai: '08:00', jam_akhir: '16:00' };
-                this.form = { id: null, name: '', email: '', phone: '', role: 'Admin', shift_id: '', status: 'Aktif', password: '', update_url: '', is_self: false };
+                this.form = {
+                    id: null,
+                    name: '',
+                    email: '',
+                    phone: '',
+                    role: 'Admin',
+                    kasir_shifts: [],
+                    status: 'Aktif',
+                    password: '',
+                    update_url: '',
+                    is_self: false
+                };
                 this.modalOpen = true;
             },
             openEdit(acc) {
                 this.modalError = '';
-                this.shiftError = '';
-                this.shiftForm = { nama_shift: '', jam_mulai: '08:00', jam_akhir: '16:00' };
+                const existingShifts = Array.isArray(acc.kasir_shifts) && acc.kasir_shifts.length > 0
+                    ? acc.kasir_shifts.map((s) => ({
+                        nama_shift: s.nama_shift || 'Shift Pagi',
+                        jam_mulai: s.jam_mulai || '08:00',
+                        jam_akhir: s.jam_akhir || '16:00'
+                    }))
+                    : (acc.role === 'Kasir' ? [{ ...this.shiftPresets[0] }] : []);
+
                 this.form = {
                     id: acc.id,
                     name: acc.name,
                     email: acc.email,
                     phone: acc.phone || '',
                     role: acc.role,
-                    shift_id: acc.shift_id ? String(acc.shift_id) : '',
+                    kasir_shifts: existingShifts,
                     status: acc.status,
                     password: '',
                     update_url: acc.update_url,
@@ -93,10 +140,9 @@
                 this.modalOpen = true;
             },
             closeModal() {
-                if (this.submitting || this.shiftSubmitting) return;
+                if (this.submitting) return;
                 this.modalOpen = false;
                 this.modalError = '';
-                this.shiftError = '';
             },
             openDelete(acc) {
                 if (acc.is_self) return;
@@ -110,101 +156,6 @@
                 this.deleteTarget = null;
                 this.deleteError = '';
             },
-            async addShift() {
-                if (this.shiftSubmitting) return;
-                this.shiftError = '';
-
-                const nama = this.shiftForm.nama_shift.trim();
-                const mulai = (this.shiftForm.jam_mulai || '').trim();
-                const akhir = (this.shiftForm.jam_akhir || '').trim();
-
-                if (nama.length < 2) {
-                    this.shiftError = 'Nama shift minimal 2 karakter.';
-                    return;
-                }
-                if (!mulai || !akhir) {
-                    this.shiftError = 'Jam mulai dan jam akhir shift wajib diisi.';
-                    return;
-                }
-                if (mulai === akhir) {
-                    this.shiftError = 'Jam akhir tidak boleh sama dengan jam mulai.';
-                    return;
-                }
-
-                this.shiftSubmitting = true;
-                try {
-                    const res = await fetch(this.storeShiftUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
-                        },
-                        body: JSON.stringify({
-                            nama_shift: nama,
-                            jam_mulai: mulai,
-                            jam_akhir: akhir
-                        })
-                    });
-
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok || !data.ok) {
-                        const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
-                        this.shiftError = firstErr || data.message || 'Gagal menambah shift kasir.';
-                        return;
-                    }
-
-                    if (data.shift) {
-                        this.shifts.push(data.shift);
-                        this.form.shift_id = String(data.shift.id);
-                    }
-                    this.shiftForm = { nama_shift: '', jam_mulai: '08:00', jam_akhir: '16:00' };
-                    this.showToast(data.message || 'Shift kasir berhasil ditambahkan.');
-                } catch (e) {
-                    this.shiftError = 'Terjadi kesalahan jaringan saat menambah shift.';
-                } finally {
-                    this.shiftSubmitting = false;
-                }
-            },
-            async deleteShift(shift) {
-                if (this.shiftDeletingId) return;
-                this.shiftError = '';
-                this.shiftDeletingId = shift.id;
-
-                try {
-                    const res = await fetch(shift.delete_url, {
-                        method: 'DELETE',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
-                        }
-                    });
-
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok || !data.ok) {
-                        const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
-                        this.shiftError = firstErr || data.message || 'Gagal menghapus shift kasir.';
-                        return;
-                    }
-
-                    const deletedId = Number(data.deleted_id ?? shift.id);
-                    this.shifts = this.shifts.filter((s) => Number(s.id) !== deletedId);
-                    if (Number(this.form.shift_id) === deletedId) {
-                        this.form.shift_id = '';
-                    }
-                    this.accounts = this.accounts.map((acc) => {
-                        if (Number(acc.shift_id) === deletedId) {
-                            return { ...acc, shift_id: null, shift_label: '' };
-                        }
-                        return acc;
-                    });
-                    this.showToast(data.message || 'Shift kasir berhasil dihapus.');
-                } catch (e) {
-                    this.shiftError = 'Terjadi kesalahan jaringan saat menghapus shift.';
-                } finally {
-                    this.shiftDeletingId = null;
-                }
-            },
             async saveAccount() {
                 if (this.submitting) return;
                 this.modalError = '';
@@ -217,6 +168,19 @@
                     this.modalError = 'Kata sandi baru minimal 8 karakter.';
                     return;
                 }
+                if (this.isKasirRole) {
+                    for (let i = 0; i < this.form.kasir_shifts.length; i++) {
+                        const s = this.form.kasir_shifts[i];
+                        if (!s.nama_shift || !s.jam_mulai || !s.jam_akhir) {
+                            this.modalError = `Lengkapi data Shift #${i + 1} terlebih dahulu.`;
+                            return;
+                        }
+                        if (s.jam_mulai === s.jam_akhir) {
+                            this.modalError = `Jam selesai pada Shift #${i + 1} tidak boleh sama dengan jam mulai.`;
+                            return;
+                        }
+                    }
+                }
 
                 const isEdit = Boolean(this.form.id);
                 const url = isEdit ? this.form.update_url : this.storeUrl;
@@ -227,7 +191,7 @@
                     email: this.form.email.trim(),
                     phone: this.form.phone.trim(),
                     role: this.form.role,
-                    shift_id: this.isKasirRole && this.form.shift_id !== '' ? Number(this.form.shift_id) : null,
+                    kasir_shifts: this.isKasirRole ? this.form.kasir_shifts : [],
                     status: this.form.status,
                     password: this.form.password
                 };
@@ -315,7 +279,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Manajemen Akun</h1>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Tambah, edit, atau hapus akun pengguna serta atur shift untuk akun Kasir</p>
+                <p class="mt-0.5 font-body text-xs text-slate-500">Tambah, edit, atau hapus akun pengguna serta atur jadwal shift untuk akun Kasir</p>
             </div>
 
             <button
@@ -339,26 +303,27 @@
             </div>
         @endif
 
-        {{-- Filter Bar --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        {{-- Filter & Pencarian --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             <div class="relative flex-1">
-                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
                 </span>
                 <input
                     x-model="search"
                     type="search"
-                    placeholder="Cari nama, email, nomor HP, atau shift kasir..."
-                    class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                    placeholder="Cari nama, email, atau nomor HP..."
+                    class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                 >
             </div>
 
-            <div class="relative sm:w-44">
+            <div class="relative w-full sm:w-52 shrink-0">
                 <select
                     x-model="roleFilter"
-                    class="w-full appearance-none pl-4 pr-9 py-2.5 rounded-xl bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
+                    aria-label="Filter Role"
+                    class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
                 >
-                    <option value="all">Semua role</option>
+                    <option value="all">Semua Role</option>
                     @foreach ($roles as $role)
                         <option value="{{ $role }}">{{ $role }}</option>
                     @endforeach
@@ -391,12 +356,16 @@
                                 <p class="font-body text-xs text-slate-400 mt-0.5" x-text="acc.phone ? `${acc.email} · ${acc.phone}` : acc.email"></p>
                             </td>
                             <td class="py-4 px-4">
-                                <span class="font-sans text-xs font-bold text-[#1B3800]" x-text="acc.role"></span>
-                                <span
-                                    x-show="acc.role === 'Kasir' && acc.shift_label"
-                                    class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] text-[10px] font-semibold text-[#1B3800] ml-1.5"
-                                    x-text="acc.shift_label"
-                                ></span>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-sans text-xs font-bold text-[#1B3800]" x-text="acc.role"></span>
+                                    <template x-for="(s, sIdx) in (acc.kasir_shifts || [])" :key="`badge-${acc.id}-${sIdx}`">
+                                        <span
+                                            x-show="acc.role === 'Kasir'"
+                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] text-[10px] font-semibold text-[#1B3800]"
+                                            x-text="`${s.nama_shift} (${s.jam_mulai}–${s.jam_akhir})`"
+                                        ></span>
+                                    </template>
+                                </div>
                             </td>
                             <td class="py-4 px-4">
                                 <span
@@ -445,8 +414,7 @@
                     x-show="modalOpen"
                     x-transition.scale.95.duration.220ms
                     @click.outside="closeModal()"
-                    :class="isKasirRole ? 'max-w-2xl' : 'max-w-md'"
-                    class="w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-xl space-y-5 transition-all"
+                    class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-xl space-y-5"
                 >
                     <div class="flex items-center justify-between">
                         <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="form.id ? 'Edit Akun Pengguna' : 'Tambah Akun Baru'"></h3>
@@ -458,84 +426,75 @@
                     <div x-show="modalError !== ''" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="modalError"></div>
 
                     <form @submit.prevent="saveAccount()" class="space-y-4">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nama Lengkap <span class="text-red-600">*</span></label>
-                                <input
-                                    x-model="form.name"
-                                    type="text"
-                                    required
-                                    maxlength="150"
-                                    placeholder="Contoh: Bagas Wijaya"
-                                    class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                            </div>
-
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Email <span class="text-red-600">*</span></label>
-                                <input
-                                    x-model="form.email"
-                                    type="email"
-                                    required
-                                    maxlength="255"
-                                    placeholder="nama@pangrangoweb.id"
-                                    class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                            </div>
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nama Lengkap <span class="text-red-600">*</span></label>
+                            <input
+                                x-model="form.name"
+                                type="text"
+                                required
+                                maxlength="150"
+                                placeholder="Contoh: Bagas Wijaya"
+                                class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nomor HP <span class="font-normal text-slate-400">(opsional)</span></label>
-                                <input
-                                    x-model="form.phone"
-                                    type="text"
-                                    maxlength="30"
-                                    placeholder="Contoh: 081234567890"
-                                    class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                            </div>
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Email <span class="text-red-600">*</span></label>
+                            <input
+                                x-model="form.email"
+                                type="email"
+                                required
+                                maxlength="255"
+                                placeholder="nama@pangrangoweb.id"
+                                class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
 
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
-                                    <span x-text="form.id ? 'Kata Sandi Baru' : 'Kata Sandi Awal'"></span>
-                                    <span x-show="!form.id" class="text-red-600">*</span>
-                                    <span x-show="form.id" class="font-normal text-slate-400">(opsional)</span>
-                                </label>
-                                <input
-                                    x-model="form.password"
-                                    type="password"
-                                    :required="!form.id"
-                                    :placeholder="form.id ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'"
-                                    class="w-full px-4 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                >
-                            </div>
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nomor HP <span class="font-normal text-slate-400">(opsional)</span></label>
+                            <input
+                                x-model="form.phone"
+                                type="text"
+                                maxlength="30"
+                                placeholder="Contoh: 081234567890"
+                                class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
                         </div>
 
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Role</label>
-                                <select
-                                    x-model="form.role"
-                                    :disabled="form.is_self"
-                                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] disabled:opacity-60 disabled:cursor-not-allowed"
-                                >
-                                    @foreach ($roles as $role)
-                                        <option value="{{ $role }}">{{ $role }}</option>
-                                    @endforeach
-                                </select>
+                                <div class="relative">
+                                    <select
+                                        x-model="form.role"
+                                        :disabled="form.is_self"
+                                        class="w-full appearance-none pl-4 pr-9 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        @foreach ($roles as $role)
+                                            <option value="{{ $role }}">{{ $role }}</option>
+                                        @endforeach
+                                    </select>
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                                        <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
+                                    </span>
+                                </div>
                             </div>
 
                             <div>
                                 <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Status</label>
-                                <select
-                                    x-model="form.status"
-                                    :disabled="form.is_self"
-                                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] disabled:opacity-60 disabled:cursor-not-allowed"
-                                >
-                                    <option value="Aktif">Aktif</option>
-                                    <option value="Nonaktif">Nonaktif</option>
-                                </select>
+                                <div class="relative">
+                                    <select
+                                        x-model="form.status"
+                                        :disabled="form.is_self"
+                                        class="w-full appearance-none pl-4 pr-9 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        <option value="Aktif">Aktif</option>
+                                        <option value="Nonaktif">Nonaktif</option>
+                                    </select>
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                                        <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
@@ -543,131 +502,107 @@
                             Peran dan status akun Anda sendiri tidak dapat diubah dari sini.
                         </p>
 
-                        {{-- Bagian Shift Kasir (muncul otomatis saat memilih role Kasir) --}}
-                        <div x-cloak x-show="isKasirRole" x-transition class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-4 space-y-4">
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div>
-                                    <h4 class="font-sans text-sm font-extrabold text-[#1B3800]">Penugasan Shift Kasir</h4>
-                                    <p class="font-body text-[11px] text-slate-600">Pilih shift untuk akun kasir ini atau tambahkan shift baru pada tabel di bawah.</p>
+                        {{-- Jadwal Shift Kasir (muncul otomatis saat memilih Role Kasir) --}}
+                        <div x-cloak x-show="isKasirRole" x-transition class="rounded-2xl border-2 border-[#94DD22] bg-white p-4 space-y-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h4 class="font-sans text-sm font-extrabold text-[#1B3800]">Jadwal Shift Kasir</h4>
+                                    <p class="mt-0.5 font-body text-[11px] text-slate-500 leading-relaxed">
+                                        Pilihan shift: Shift Pagi, Shift Sore, atau Shift Malam (bisa lebih dari 1).
+                                    </p>
                                 </div>
-                            </div>
-
-                            <div>
-                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Pilih Shift untuk Akun Ini</label>
-                                <select
-                                    x-model="form.shift_id"
-                                    class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                                <button
+                                    @click="addShiftRow()"
+                                    type="button"
+                                    class="px-3.5 py-1.5 rounded-full bg-[#5C6E52] hover:bg-[#495941] text-white font-sans text-xs font-bold inline-flex items-center gap-1 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                                 >
-                                    <option value="">-- Otomatis berdasarkan jam login / belum ditentukan --</option>
-                                    <template x-for="s in shifts" :key="`opt-${s.id}`">
-                                        <option :value="String(s.id)" x-text="`${s.nama_shift} (${s.jam_mulai} – ${s.jam_akhir} WIB)`"></option>
-                                    </template>
-                                </select>
+                                    <span>+ Tambah Shift</span>
+                                </button>
                             </div>
 
-                            {{-- Form + Tabel Tambah Shift --}}
-                            <div class="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="font-sans text-xs font-extrabold text-[#1B3800]">Tambah Shift</span>
-                                    <span class="font-body text-[11px] text-slate-500" x-text="`${shifts.length} shift terdaftar`"></span>
-                                </div>
+                            <div class="space-y-3">
+                                <template x-for="(shiftItem, idx) in form.kasir_shifts" :key="`shift-row-${idx}`">
+                                    <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-sans text-[11px] font-bold uppercase tracking-wider text-slate-500" x-text="`SHIFT #${idx + 1}`"></span>
+                                            <button
+                                                @click="removeShiftRow(idx)"
+                                                type="button"
+                                                class="inline-flex items-center gap-1 font-sans text-xs font-bold text-red-600 hover:text-red-700 cursor-pointer"
+                                            >
+                                                <iconify-icon icon="lucide:trash-2" width="13" height="13" class="block"></iconify-icon>
+                                                <span>Hapus</span>
+                                            </button>
+                                        </div>
 
-                                <div x-show="shiftError !== ''" class="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-red-700" x-text="shiftError"></div>
+                                        <div>
+                                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nama Shift <span class="text-red-600">*</span></label>
+                                            <div class="relative">
+                                                <select
+                                                    x-model="shiftItem.nama_shift"
+                                                    @change="applyShiftPreset(idx)"
+                                                    required
+                                                    class="w-full appearance-none pl-4 pr-9 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
+                                                >
+                                                    <template x-for="optName in shiftNameOptions" :key="`sname-${idx}-${optName}`">
+                                                        <option :value="optName" x-text="optName"></option>
+                                                    </template>
+                                                </select>
+                                                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                                                    <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
+                                                </span>
+                                            </div>
+                                        </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                                    <div class="sm:col-span-5">
-                                        <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Nama Shift</label>
-                                        <input
-                                            x-model="shiftForm.nama_shift"
-                                            type="text"
-                                            maxlength="100"
-                                            placeholder="Contoh: Shift Pagi"
-                                            class="w-full px-3 py-2 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                        >
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Jam Mulai <span class="text-red-600">*</span></label>
+                                                <input
+                                                    x-model="shiftItem.jam_mulai"
+                                                    type="time"
+                                                    required
+                                                    class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                                                >
+                                            </div>
+                                            <div>
+                                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Jam Selesai <span class="text-red-600">*</span></label>
+                                                <input
+                                                    x-model="shiftItem.jam_akhir"
+                                                    type="time"
+                                                    required
+                                                    class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                                                >
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="sm:col-span-3">
-                                        <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Jam Mulai</label>
-                                        <input
-                                            x-model="shiftForm.jam_mulai"
-                                            type="time"
-                                            class="w-full px-3 py-2 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                        >
-                                    </div>
-                                    <div class="sm:col-span-3">
-                                        <label class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Jam Akhir</label>
-                                        <input
-                                            x-model="shiftForm.jam_akhir"
-                                            type="time"
-                                            class="w-full px-3 py-2 rounded-xl bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                        >
-                                    </div>
-                                    <div class="sm:col-span-1 flex sm:justify-end">
-                                        <button
-                                            @click="addShift()"
-                                            :disabled="shiftSubmitting"
-                                            type="button"
-                                            title="Tambah Shift"
-                                            class="w-full sm:w-auto px-3 py-2 rounded-xl bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-50 text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                                        >
-                                            <iconify-icon icon="lucide:plus" width="14" height="14" class="block"></iconify-icon>
-                                            <span class="sm:hidden">Tambah Shift</span>
-                                        </button>
-                                    </div>
-                                </div>
+                                </template>
 
-                                <div class="rounded-xl border border-slate-200 overflow-x-auto">
-                                    <table class="w-full text-left border-collapse min-w-[420px]">
-                                        <thead>
-                                            <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold">
-                                                <th class="py-2.5 px-3">Nama Shift</th>
-                                                <th class="py-2.5 px-3">Jam Mulai</th>
-                                                <th class="py-2.5 px-3">Jam Akhir</th>
-                                                <th class="py-2.5 px-3 text-right">Aksi</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody class="divide-y divide-slate-200 font-body text-xs">
-                                            <template x-for="shift in shifts" :key="shift.id">
-                                                <tr :class="String(form.shift_id) === String(shift.id) ? 'bg-lime-50/70' : 'hover:bg-slate-50/70'">
-                                                    <td class="py-2.5 px-3 font-sans font-bold text-[#1B3800]" x-text="shift.nama_shift"></td>
-                                                    <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600" x-text="shift.jam_mulai"></td>
-                                                    <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600" x-text="shift.jam_akhir"></td>
-                                                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                                                        <div class="inline-flex items-center gap-1.5">
-                                                            <button
-                                                                @click="form.shift_id = String(shift.id)"
-                                                                type="button"
-                                                                :class="String(form.shift_id) === String(shift.id) ? 'bg-[#94DD22] text-[#1B3800] border-[#94DD22]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
-                                                                class="px-2.5 py-1 rounded-full border font-sans text-[10px] font-bold cursor-pointer"
-                                                                x-text="String(form.shift_id) === String(shift.id) ? 'Dipilih' : 'Pilih'"
-                                                            ></button>
-                                                            <button
-                                                                @click="deleteShift(shift)"
-                                                                :disabled="shiftDeletingId === shift.id"
-                                                                type="button"
-                                                                class="px-2.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[10px] font-bold disabled:opacity-40 cursor-pointer"
-                                                            >
-                                                                Hapus
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            </template>
-                                            <tr x-cloak x-show="shifts.length === 0">
-                                                <td colspan="4" class="py-4 px-3 text-center text-[11px] text-slate-400">
-                                                    Belum ada data shift kasir. Tambahkan shift di atas.
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
+                                <div x-cloak x-show="form.kasir_shifts.length === 0" class="rounded-xl border border-dashed border-slate-200 py-4 px-3 text-center text-[11px] text-slate-400">
+                                    Belum ada jadwal shift dipilih. Klik <strong>+ Tambah Shift</strong> di atas atau biarkan kosong untuk otomatis sesuai jam login.
                                 </div>
                             </div>
                         </div>
 
+                        <div>
+                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
+                                <span x-text="form.id ? 'Kata Sandi Baru' : 'Kata Sandi Awal'"></span>
+                                <span x-show="!form.id" class="text-red-600">*</span>
+                                <span x-show="form.id" class="font-normal text-slate-400">(opsional)</span>
+                            </label>
+                            <input
+                                x-model="form.password"
+                                type="password"
+                                :required="!form.id"
+                                :placeholder="form.id ? 'Kosongkan jika tidak ingin mengubah kata sandi' : 'Minimal 8 karakter'"
+                                class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                            >
+                        </div>
+
                         <div class="pt-2 flex items-center justify-end gap-2">
-                            <button @click="closeModal()" :disabled="submitting" type="button" class="px-4 py-2 rounded-full border border-slate-200 font-sans text-xs font-bold text-[#1B3800] disabled:opacity-50 cursor-pointer">
+                            <button @click="closeModal()" :disabled="submitting" type="button" class="px-5 py-2.5 rounded-full border border-slate-200 font-sans text-xs font-bold text-[#1B3800] hover:bg-slate-50 disabled:opacity-50 cursor-pointer">
                                 Batal
                             </button>
-                            <button type="submit" :disabled="submitting" class="px-5 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 font-sans text-xs font-extrabold text-[#1B3800] cursor-pointer" x-text="submitting ? 'Menyimpan...' : 'Simpan Akun'">
+                            <button type="submit" :disabled="submitting" class="px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 font-sans text-xs font-extrabold text-[#1B3800] cursor-pointer" x-text="submitting ? 'Menyimpan...' : 'Simpan Akun'">
                                 Simpan Akun
                             </button>
                         </div>

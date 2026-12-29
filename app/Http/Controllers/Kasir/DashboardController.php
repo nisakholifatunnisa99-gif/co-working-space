@@ -27,14 +27,16 @@ class DashboardController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
-        $user = auth()->user()?->loadMissing('shiftKasir');
-        $assignedShift = $user?->shiftKasir;
+        $user = auth()->user();
+        $assignedShifts = $user?->assignedKasirShifts() ?? collect();
 
         $isMorningShift = (int) $loginAt->format('H') < 16;
-        if ($assignedShift !== null) {
-            $shiftBanner = strtoupper((string) $assignedShift->nama_shift)
-                .' · '.$assignedShift->jamMulaiRingkas().' – '.$assignedShift->jamAkhirRingkas().' WIB';
-            $shiftLabel = $assignedShift->nama_shift.' · Login '.$loginAt->format('H:i').' WIB';
+        if ($assignedShifts->isNotEmpty()) {
+            $firstShift = $assignedShifts->first();
+            $shiftNames = $assignedShifts->pluck('nama_shift')->unique()->implode(' & ');
+            $shiftSchedules = $assignedShifts->map(fn ($s) => $s->jamMulaiRingkas().'–'.$s->jamAkhirRingkas())->implode(', ');
+            $shiftBanner = strtoupper($shiftNames).' · '.$shiftSchedules.' WIB';
+            $shiftLabel = $shiftNames.' · Login '.$loginAt->format('H:i').' WIB';
         } else {
             $shiftBanner = $isMorningShift
                 ? 'SHIFT PAGI · 08:00 – 16:00 WIB'

@@ -77,6 +77,7 @@
             return {
                 savingPng: false,
                 pngError: '',
+                printedAlertOpen: true,
                 mustPrint: Boolean(cfg.mustPrint),
                 printRequested: Boolean(cfg.autoPrint),
                 afterPrintSeen: false,
@@ -86,6 +87,14 @@
                 confirmPrintUrl: cfg.confirmPrintUrl || '',
                 receiptCode: cfg.kode || 'struk',
                 _lockAbort: null,
+                _alertTimer: null,
+                closePrintedAlert() {
+                    this.printedAlertOpen = false;
+                    if (this._alertTimer) {
+                        clearTimeout(this._alertTimer);
+                        this._alertTimer = null;
+                    }
+                },
                 showLockWarning() {
                     this.printWarning = 'Struk wajib dicetak terlebih dahulu sebelum keluar dari halaman ini.';
                 },
@@ -100,6 +109,11 @@
                     this._lockAbort = new AbortController();
                     const { signal } = this._lockAbort;
 
+                    if (this._alertTimer) clearTimeout(this._alertTimer);
+                    this._alertTimer = setTimeout(() => {
+                        this.printedAlertOpen = false;
+                    }, 2600);
+
                     window.addEventListener('afterprint', () => {
                         this.afterPrintSeen = true;
                         this.printRequested = true;
@@ -107,11 +121,10 @@
                 },
                 destroy() {
                     this.releaseLockListeners();
-                },
-                triggerManualPrint() {
-                    this.printWarning = '';
-                    this.printRequested = true;
-                    window.print();
+                    if (this._alertTimer) {
+                        clearTimeout(this._alertTimer);
+                        this._alertTimer = null;
+                    }
                 },
                 async saveAsPng() {
                     if (this.savingPng) return;
@@ -127,7 +140,7 @@
                         link.click();
                         link.remove();
                     } catch (e) {
-                        this.pngError = 'Gagal membuat gambar PNG struk. Silakan coba lagi atau gunakan Cetak Struk.';
+                        this.pngError = 'Gagal membuat gambar PNG struk. Silakan coba lagi.';
                     } finally {
                         this.savingPng = false;
                     }
@@ -136,7 +149,34 @@
         };
     </script>
 
-    <div x-data="kasirReceiptPage()" class="max-w-2xl mx-auto space-y-5">
+    <div x-data="kasirReceiptPage()" @keydown.escape.window="closePrintedAlert()" class="max-w-2xl mx-auto space-y-5">
+
+        {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" --}}
+        <template x-teleport="body">
+            <div
+                x-cloak
+                x-show="printedAlertOpen"
+                x-transition.opacity.duration.200ms
+                @click="closePrintedAlert()"
+                role="alert"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 print:hidden"
+            >
+                <div
+                    x-show="printedAlertOpen"
+                    x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 scale-95"
+                    x-transition:enter-end="opacity-100 scale-100"
+                    class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5"
+                >
+                    <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
+                        <iconify-icon icon="lucide:check" width="28" height="28" class="block"></iconify-icon>
+                    </div>
+                    <p class="font-sans text-base font-bold text-[#1B3800]">
+                        Struk berhasil dicetak
+                    </p>
+                </div>
+            </div>
+        </template>
 
         @if (session('success'))
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 flex items-center gap-2 print:hidden">
@@ -148,7 +188,7 @@
         <div x-cloak x-show="pngError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="pngError"></div>
         <div x-cloak x-show="printWarning !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="printWarning"></div>
 
-        {{-- Toolbar Aksi Atas (Kembali di Kiri, Simpan PNG & Cetak Struk di Kanan) --}}
+        {{-- Toolbar Aksi Atas (Kembali di Kiri, Unduh Struk di Kanan) --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
             <a
                 href="{{ $backUrl ?? route('kasir.transactions') }}"
@@ -161,23 +201,15 @@
                 <span>Kembali ke Riwayat Transaksi</span>
             </a>
 
-            <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+            <div class="flex items-center justify-end w-full sm:w-auto shrink-0">
                 <button
                     @click="saveAsPng()"
                     :disabled="savingPng"
                     type="button"
-                    class="justify-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-60 text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-60 text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
                 >
                     <iconify-icon :icon="savingPng ? 'lucide:loader-2' : 'lucide:download'" width="14" height="14" :class="savingPng && 'animate-spin'" class="block shrink-0"></iconify-icon>
-                    <span x-text="savingPng ? 'Menyimpan...' : 'Simpan PNG'">Simpan PNG</span>
-                </button>
-                <button
-                    @click="triggerManualPrint()"
-                    type="button"
-                    class="justify-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                    <iconify-icon icon="lucide:printer" width="14" height="14" class="block shrink-0"></iconify-icon>
-                    <span>Cetak Struk</span>
+                    <span x-text="savingPng ? 'Menyimpan...' : 'Unduh Struk'">Unduh Struk</span>
                 </button>
             </div>
         </div>
@@ -371,34 +403,6 @@
                 </div>
             </div>
         </div>
-
-        @if ($showPosActions ?? true)
-            {{-- Aksi Cepat Transaksi Baru --}}
-            <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
-                <div>
-                    <p class="font-sans text-xs font-extrabold text-[#1B3800]">Buat Transaksi Baru</p>
-                    <p class="font-body text-[11px] text-slate-500">Lanjut melayani pesanan menu atau reservasi ruangan berikutnya.</p>
-                </div>
-                <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-                    <a
-                        href="{{ route('kasir.menu') }}"
-                        wire:navigate
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-[#C3E69A] bg-white hover:bg-[#D7F59E]/50 text-[#1B3800] font-sans text-xs font-bold transition-colors whitespace-nowrap"
-                    >
-                        <iconify-icon icon="lucide:coffee" width="14" height="14" class="block text-[#5b8e09]"></iconify-icon>
-                        <span>+ Pesan Menu</span>
-                    </a>
-                    <a
-                        href="{{ route('kasir.rooms') }}"
-                        wire:navigate
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-[#C3E69A] bg-white hover:bg-[#D7F59E]/50 text-[#1B3800] font-sans text-xs font-bold transition-colors whitespace-nowrap"
-                    >
-                        <iconify-icon icon="lucide:armchair" width="14" height="14" class="block text-[#5b8e09]"></iconify-icon>
-                        <span>+ Pesan Ruangan</span>
-                    </a>
-                </div>
-            </div>
-        @endif
     </div>
 
     <script>

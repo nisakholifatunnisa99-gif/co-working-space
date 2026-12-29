@@ -788,14 +788,50 @@ class KasirController extends Controller
         return null;
     }
 
-    public function transactions(): View
+    public function transactions(Request $request): View
     {
         $this->autoCheckout->syncIfDue();
 
-        $tz = config('app.timezone', 'Asia/Jakarta');
+        $tz = AvailabilityService::OPERATIONAL_TZ;
         $now = Carbon::now($tz)->locale('id');
 
-        $trxModels = Transaksi::query()
+        $rawDate = $request->query('tanggal');
+        $selectedDate = is_string($rawDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($rawDate)) === 1
+            ? trim($rawDate)
+            : $now->toDateString();
+
+        try {
+            $shiftDay = Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->locale('id');
+        } catch (\Throwable) {
+            $shiftDay = $now->copy();
+            $selectedDate = $shiftDay->toDateString();
+        }
+
+        $rawShift = is_string($request->query('shift')) ? strtolower(trim((string) $request->query('shift'))) : '';
+        $selectedShift = in_array($rawShift, ['pagi', 'sore', 'semua'], true) ? $rawShift : 'semua';
+
+        [$rangeStart, $rangeEnd, $shiftLabel] = match ($selectedShift) {
+            'pagi' => [
+                $shiftDay->copy()->startOfDay(),
+                $shiftDay->copy()->setTime(15, 59, 59),
+                'Shift Pagi (00:00–15:59 WIB)',
+            ],
+            'sore' => [
+                $shiftDay->copy()->setTime(16, 0, 0),
+                $shiftDay->copy()->endOfDay(),
+                'Shift Sore (16:00–23:59 WIB)',
+            ],
+            default => [
+                $shiftDay->copy()->startOfDay(),
+                $shiftDay->copy()->endOfDay(),
+                'Semua Shift',
+            ],
+        };
+
+        $baseShiftQuery = Transaksi::query()
+            ->whereBetween('tanggal_dibuat', [$rangeStart, $rangeEnd]);
+
+        $trxModels = (clone $baseShiftQuery)
             ->with([
                 'pelanggan',
                 'ruangan',
@@ -809,8 +845,8 @@ class KasirController extends Controller
             ->limit(200)
             ->get();
 
-        $totalShiftTransactions = (int) Transaksi::query()->count();
-        $revenueAgg = Transaksi::query()
+        $totalShiftTransactions = (int) (clone $baseShiftQuery)->count();
+        $revenueAgg = (clone $baseShiftQuery)
             ->whereNotIn('status_transaksi', ['dibatalkan', 'kedaluwarsa', 'menunggu_pembayaran'])
             ->selectRaw('COALESCE(SUM(subtotal_menu), 0) as fnb_revenue, COALESCE(SUM(subtotal_ruangan), 0) as room_revenue')
             ->first();
@@ -819,9 +855,13 @@ class KasirController extends Controller
         $roomRevenue = (int) ($revenueAgg?->room_revenue ?? 0);
         $combinedRevenue = $fnbRevenue + $roomRevenue;
 
-        $paidPayments = Pembayaran::query()
-            ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
-            ->get(['metode_pembayaran']);
+        $shiftTrxIds = (clone $baseShiftQuery)->pluck('id_transaksi');
+        $paidPayments = $shiftTrxIds->isEmpty()
+            ? collect()
+            : Pembayaran::query()
+                ->whereIn('id_transaksi', $shiftTrxIds)
+                ->whereIn('status_pembayaran', ['lunas', 'refund_sebagian'])
+                ->get(['metode_pembayaran']);
 
         $qrisCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'qris')->count();
         $tunaiCount = $paidPayments->filter(fn (Pembayaran $p) => Str::lower((string) $p->metode_pembayaran) === 'tunai')->count();
@@ -851,6 +891,10 @@ class KasirController extends Controller
         return view('kasir.transactions', [
             'kasir' => $this->kasirMeta($now),
             'pendingStatusBadge' => $this->pendingStatusBadge(),
+            'selectedShift' => $selectedShift,
+            'shiftLabel' => $shiftLabel,
+            'selectedDate' => $selectedDate,
+            'selectedDateLabel' => $shiftDay->translatedFormat('d M Y'),
             'summary' => [
                 'total_shift_transactions' => $totalShiftTransactions,
                 'fnb_revenue' => $fnbRevenue,
@@ -1234,10 +1278,12 @@ class KasirController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
-        $user = auth()->user()?->loadMissing('shiftKasir');
-        $assignedShift = $user?->shiftKasir;
+        $user = auth()->user();
+        $assignedShifts = $user?->assignedKasirShifts() ?? collect();
         $isMorningShift = (int) $loginAt->format('H') < 16;
-        $shiftTitle = $assignedShift?->nama_shift ?? ($isMorningShift ? 'Shift Pagi' : 'Shift Sore');
+        $shiftTitle = $assignedShifts->isNotEmpty()
+            ? $assignedShifts->pluck('nama_shift')->unique()->implode(' & ')
+            : ($isMorningShift ? 'Shift Pagi' : 'Shift Sore');
 
         return (object) [
             'name' => $user?->nama ?? 'Kasir',
