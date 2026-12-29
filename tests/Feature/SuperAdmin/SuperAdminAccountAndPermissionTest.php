@@ -6,6 +6,7 @@ use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Ruangan;
+use App\Models\ShiftKasir;
 use App\Models\Transaksi;
 use App\Services\RolePermissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -749,6 +750,85 @@ class SuperAdminAccountAndPermissionTest extends TestCase
             'aksi' => 'penyesuaian_poin_member',
             'modul' => 'poin_member',
             'tabel_target' => 'poin',
+        ]);
+    }
+
+    public function test_superadmin_can_create_assign_and_delete_kasir_shifts(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+
+        // 1. Halaman manajemen akun memuat daftar shift bawaan & form tambah shift
+        $this->actingAs($superadmin)
+            ->get(route('superadmin.accounts'))
+            ->assertOk()
+            ->assertSee('Shift Pagi')
+            ->assertSee('Tambah Shift');
+
+        // 2. Super Admin menambah shift kasir baru
+        $createShiftRes = $this->actingAs($superadmin)
+            ->postJson(route('superadmin.shifts.store'), [
+                'nama_shift' => 'Shift Malam',
+                'jam_mulai' => '17:00',
+                'jam_akhir' => '21:00',
+            ]);
+
+        $createShiftRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('shift.nama_shift', 'Shift Malam')
+            ->assertJsonPath('shift.jam_mulai', '17:00')
+            ->assertJsonPath('shift.jam_akhir', '21:00');
+
+        $shiftId = (int) $createShiftRes->json('shift.id');
+        $this->assertDatabaseHas('shift_kasir', [
+            'id_shift' => $shiftId,
+            'nama_shift' => 'Shift Malam',
+        ]);
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'tambah_shift_kasir',
+            'tabel_target' => 'shift_kasir',
+            'id_target' => $shiftId,
+        ]);
+
+        // 3. Super Admin membuat akun Kasir dengan shift yang baru dibuat
+        $createKasirRes = $this->actingAs($superadmin)
+            ->postJson(route('superadmin.accounts.store'), [
+                'name' => 'Barista Shift Malam',
+                'email' => 'barista.malam@example.com',
+                'phone' => '081233344455',
+                'role' => 'Kasir',
+                'shift_id' => $shiftId,
+                'status' => 'Aktif',
+                'password' => 'Rahasia123!',
+            ]);
+
+        $createKasirRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('account.role', 'Kasir')
+            ->assertJsonPath('account.shift_id', $shiftId)
+            ->assertJsonPath('account.shift_label', 'Shift Malam (17:00–21:00)');
+
+        $kasir = Pengguna::query()->findOrFail((int) $createKasirRes->json('account.id'));
+        $this->assertSame($shiftId, (int) $kasir->id_shift_kasir);
+
+        // Kasir yang login menampilkan nama shift yang ditugaskan
+        $this->flushSession()->actingAs($kasir)
+            ->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Shift Malam');
+
+        // 4. Menghapus shift melepas relasi di akun Kasir tanpa error FK dan mencatat audit
+        $this->flushSession()->actingAs($superadmin)
+            ->deleteJson(route('superadmin.shifts.destroy', ['shiftKasir' => $shiftId]))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('deleted_id', $shiftId);
+
+        $this->assertNull(ShiftKasir::query()->find($shiftId));
+        $this->assertNull($kasir->fresh()->id_shift_kasir);
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'hapus_shift_kasir',
+            'tabel_target' => 'shift_kasir',
+            'id_target' => $shiftId,
         ]);
     }
 }

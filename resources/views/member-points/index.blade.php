@@ -1,6 +1,7 @@
 @extends(app(\App\Services\RolePermissionService::class)->layoutForUser(auth()->user(), 'layouts.superadmin'))
 
 @php
+    $kasirDate = $kasirDate ?? (\Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('l, j F Y') . ' · Jl. Pinus Tinggi No. 27, Bogor');
     $members = $members ?? [];
     $summary = $summary ?? [
         'total_members' => 0,
@@ -30,7 +31,7 @@
         x-data="{
             search: '',
             page: 1,
-            perPage: 10,
+            perPage: 5,
             members: [],
             canAdjust: false,
             toast: '',
@@ -73,8 +74,17 @@
                 return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
             },
             get paginated() {
-                const s = (this.page - 1) * this.perPage;
+                const safePage = Math.min(this.page, this.totalPages);
+                const s = (safePage - 1) * this.perPage;
                 return this.filtered.slice(s, s + this.perPage);
+            },
+            get rangeSummaryText() {
+                const total = this.filtered.length;
+                if (total === 0) return 'Menampilkan 0 member';
+                const safePage = Math.min(this.page, this.totalPages);
+                const start = (safePage - 1) * this.perPage + 1;
+                const end = Math.min(safePage * this.perPage, total);
+                return `Menampilkan ${start}\u2013${end} dari ${total} member`;
             },
             async openHistory(member) {
                 this.historyOpen = true;
@@ -153,7 +163,7 @@
                     if (idx !== -1) {
                         const old = this.members[idx];
                         const delta = this.adjustDirection === 'add' ? amount : -amount;
-                        this.members[idx] = {
+                        const updated = {
                             ...old,
                             total_poin: data.total_poin,
                             available_poin: data.available_poin,
@@ -161,6 +171,11 @@
                             total_used: delta < 0 ? old.total_used + Math.abs(delta) : old.total_used,
                             mutation_count: old.mutation_count + 1,
                         };
+                        this.members[idx] = updated;
+                        if (this.historyMember && this.historyMember.id === updated.id) {
+                            this.historyMember = updated;
+                            await this.openHistory(updated);
+                        }
                     }
 
                     this.adjustOpen = false;
@@ -173,30 +188,20 @@
                 }
             }
         }"
-        @keydown.escape.window="historyOpen = false; if (!adjustSubmitting) adjustOpen = false"
+        @keydown.escape.window="if (!adjustSubmitting && adjustOpen) { adjustOpen = false } else if (historyOpen) { historyOpen = false }"
         class="space-y-6"
     >
         {{-- Header --}}
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-2">
             <div>
                 <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Poin Member</h1>
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-500">
-                    Pantau saldo poin loyalitas member, riwayat mutasi, dan penyesuaian poin secara real-time
+                    Lihat informasi saldo dan riwayat poin setiap member Pangrango Space.
                 </p>
             </div>
-
-            <div class="relative w-full md:w-72">
-                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                    <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
-                </span>
-                <input
-                    x-model="search"
-                    @input="page = 1"
-                    type="search"
-                    placeholder="Cari nama, email, atau no. HP..."
-                    class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                >
-            </div>
+            <p class="font-body text-xs text-slate-500 md:text-right shrink-0">
+                {{ $kasirDate }}
+            </p>
         </div>
 
         @if (session('success'))
@@ -207,134 +212,152 @@
 
         <div x-cloak x-show="errorMsg !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
 
-        {{-- 4 Kartu Ringkasan --}}
-        <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Total Member Terdaftar</span>
-                <p class="mt-2 font-sans text-xl font-extrabold text-[#1B3800]">
-                    {{ number_format((int) $summary['total_members'], 0, ',', '.') }} Member
-                </p>
-            </div>
-            <div class="rounded-2xl bg-[#1B3800] p-5 text-white">
-                <span class="font-body text-xs text-slate-200">Total Saldo Poin Aktif</span>
-                <p class="mt-2 font-sans text-xl font-extrabold text-[#94DD22]">
-                    {{ number_format((int) $summary['total_active_points'], 0, ',', '.') }} Poin
-                </p>
-                <p class="mt-0.5 font-body text-[11px] text-slate-200/85">
-                    1 Poin = Rp {{ number_format((int) $pointRule['rupiah_per_point'], 0, ',', '.') }}
-                </p>
-            </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Total Poin Diperoleh</span>
-                <p class="mt-2 font-sans text-xl font-extrabold text-emerald-700">
-                    +{{ number_format((int) $summary['total_earned'], 0, ',', '.') }} Poin
-                </p>
-            </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Total Poin Ditukar / Dikurangi</span>
-                <p class="mt-2 font-sans text-xl font-extrabold text-amber-700">
-                    -{{ number_format((int) $summary['total_used'], 0, ',', '.') }} Poin
-                </p>
-            </div>
-        </div>
+        {{-- Kartu Daftar Member --}}
+        <div class="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+            {{-- Toolbar Daftar Member --}}
+            <div class="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div>
+                    <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Daftar Member</h2>
+                    <p class="mt-0.5 font-body text-xs text-slate-500">
+                        Pilih tombol Detail untuk melihat informasi saldo dan riwayat poin member.
+                    </p>
+                </div>
 
-        {{-- Info Aturan --}}
-        <div class="rounded-2xl border border-[#C3E69A] bg-[#F4F6EE]/70 px-4 py-3 text-xs text-[#1B3800] flex flex-wrap items-center gap-x-5 gap-y-1">
-            <span><strong>Aturan Aktif:</strong></span>
-            <span>Belanja Rp {{ number_format((int) $pointRule['nominal_per_point'], 0, ',', '.') }} = +{{ (int) $pointRule['poin_diperoleh'] }} Poin</span>
-            <span>&middot;</span>
-            <span>Nilai Tukar: 1 Poin = Rp {{ number_format((int) $pointRule['rupiah_per_point'], 0, ',', '.') }}</span>
-        </div>
+                <div class="relative w-full sm:w-72 shrink-0">
+                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                        <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
+                    </span>
+                    <input
+                        x-model="search"
+                        @input="page = 1"
+                        type="search"
+                        placeholder="Cari nama, email, atau nomor HP..."
+                        class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#94DD22]"
+                    >
+                </div>
+            </div>
 
-        {{-- Tabel Poin Member --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[820px]">
-                <thead>
-                    <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5">Member</th>
-                        <th class="py-3.5 px-4 text-center">Saldo Poin</th>
-                        <th class="py-3.5 px-4 text-center">Ditahan</th>
-                        <th class="py-3.5 px-4 text-center">Tersedia</th>
-                        <th class="py-3.5 px-4 text-center">Diperoleh / Dipakai</th>
-                        <th class="py-3.5 px-4">Aktivitas Terakhir</th>
-                        <th class="py-3.5 px-5 text-right">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 font-body text-xs">
-                    <template x-for="m in paginated" :key="m.id">
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="py-4 px-5">
-                                <p class="font-sans font-bold text-[#1B3800]" x-text="m.name"></p>
-                                <p class="text-[11px] text-slate-500 mt-0.5" x-text="`${m.email} · ${m.phone}`"></p>
-                            </td>
-                            <td class="py-4 px-4 text-center font-sans font-extrabold text-[#1B3800]" x-text="`${formatNumber(m.total_poin)} Poin`"></td>
-                            <td class="py-4 px-4 text-center text-amber-700 font-semibold" x-text="m.held_poin > 0 ? `${formatNumber(m.held_poin)}` : '-'"></td>
-                            <td class="py-4 px-4 text-center">
-                                <span class="px-2.5 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold" x-text="`${formatNumber(m.available_poin)} Poin`"></span>
-                            </td>
-                            <td class="py-4 px-4 text-center text-[11px]">
-                                <span class="text-emerald-700 font-bold" x-text="`+${formatNumber(m.total_earned)}`"></span>
-                                <span class="text-slate-400 mx-1">/</span>
-                                <span class="text-amber-700 font-bold" x-text="`-${formatNumber(m.total_used)}`"></span>
-                            </td>
-                            <td class="py-4 px-4 text-[11px] text-slate-500 whitespace-nowrap" x-text="m.last_activity"></td>
-                            <td class="py-4 px-5 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5">
+            {{-- Tabel Member --}}
+            <div class="overflow-x-auto border-t border-slate-200/80">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                            <th class="py-3.5 px-6 w-16">No.</th>
+                            <th class="py-3.5 px-4">Nama Member</th>
+                            <th class="py-3.5 px-4">Email</th>
+                            <th class="py-3.5 px-4">Nomor HP</th>
+                            <th class="py-3.5 px-4 text-right">Saldo Poin</th>
+                            <th class="py-3.5 px-6 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200/80 font-body text-xs">
+                        <template x-for="(m, idx) in paginated" :key="m.id">
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="py-4 px-6 text-slate-500 font-medium" x-text="(Math.min(page, totalPages) - 1) * perPage + idx + 1"></td>
+                                <td class="py-4 px-4 font-sans font-bold text-[#1B3800]" x-text="m.name"></td>
+                                <td class="py-4 px-4 text-slate-600" x-text="m.email"></td>
+                                <td class="py-4 px-4 text-slate-600 font-mono text-[11px]" x-text="m.phone"></td>
+                                <td class="py-4 px-4 text-right font-sans font-extrabold text-[#1B3800]" x-text="formatNumber(m.total_poin)"></td>
+                                <td class="py-4 px-6 text-right whitespace-nowrap">
                                     <button
                                         @click="openHistory(m)"
                                         type="button"
-                                        class="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold cursor-pointer"
+                                        class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-[11px] font-bold transition-colors cursor-pointer"
                                     >
-                                        Riwayat
+                                        <iconify-icon icon="lucide:eye" width="13" height="13" class="block"></iconify-icon>
+                                        <span>Detail</span>
                                     </button>
-                                    <button
-                                        x-show="canAdjust"
-                                        @click="openAdjust(m)"
-                                        type="button"
-                                        class="px-3 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-[11px] font-bold cursor-pointer"
-                                    >
-                                        Sesuaikan
-                                    </button>
-                                </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="paginated.length === 0">
+                            <td colspan="6" class="py-10 px-6 text-center text-slate-400">
+                                Belum ada data member pelanggan yang cocok.
                             </td>
                         </tr>
-                    </template>
-                    <tr x-cloak x-show="paginated.length === 0">
-                        <td colspan="7" class="py-10 px-5 text-center text-slate-400">
-                            Belum ada data member pelanggan yang cocok.
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+            </div>
 
-        {{-- Pagination --}}
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-            <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filtered.length} member)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
-                <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
-                </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+            {{-- Footer Pagination --}}
+            <div class="bg-[#E5ECDA]/75 border-t border-slate-200/80 px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+                <span x-text="rangeSummaryText"></span>
+
+                <div class="flex items-center gap-1.5">
+                    <button
+                        @click="if (page > 1) page--"
+                        :disabled="page <= 1"
+                        type="button"
+                        class="px-3.5 py-1.5 rounded-full bg-white/90 border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-white transition-colors"
+                    >
+                        Sebelumnya
+                    </button>
+                    <template x-for="p in totalPages" :key="p">
+                        <button
+                            @click="page = p"
+                            :class="Math.min(page, totalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
+                            type="button"
+                            class="w-7 h-7 rounded-full border font-bold text-[11px] cursor-pointer transition-colors"
+                            x-text="p"
+                        ></button>
+                    </template>
+                    <button
+                        @click="if (page < totalPages) page++"
+                        :disabled="page >= totalPages"
+                        type="button"
+                        class="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-[#F4F6EE] transition-colors"
+                    >
+                        Berikutnya
+                    </button>
+                </div>
             </div>
         </div>
 
-        {{-- Modal Riwayat Mutasi Poin --}}
+        {{-- Modal Detail Saldo & Riwayat Mutasi Poin --}}
         <template x-teleport="body">
             <div x-cloak x-show="historyOpen" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-                <div @click.outside="historyOpen = false" class="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+                <div @click.outside="if (!adjustOpen) historyOpen = false" class="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
                     <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                         <div>
-                            <h3 class="font-sans text-base font-extrabold text-[#1B3800]" x-text="`Riwayat Mutasi Poin — ${historyMember?.name || ''}`"></h3>
-                            <p class="font-body text-xs text-slate-500 mt-0.5" x-text="`Saldo saat ini: ${formatNumber(historyMember?.total_poin || 0)} Poin`"></p>
+                            <h3 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]" x-text="`Detail Poin — ${historyMember?.name || ''}`"></h3>
+                            <p class="font-body text-xs text-slate-500 mt-0.5" x-text="`${historyMember?.email || '-'} · ${historyMember?.phone || '-'}`"></p>
                         </div>
                         <button @click="historyOpen = false" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
                             <iconify-icon icon="lucide:x" width="18" height="18" class="block"></iconify-icon>
                         </button>
                     </div>
 
-                    <div class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                    {{-- Ringkasan Saldo Member --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div class="rounded-2xl bg-[#1B3800] text-white p-3.5">
+                            <span class="block text-[10px] text-slate-200">Saldo Poin</span>
+                            <span class="mt-1 block font-sans text-lg font-extrabold text-[#94DD22]" x-text="`${formatNumber(historyMember?.total_poin || 0)} Poin`"></span>
+                        </div>
+                        <div class="rounded-2xl bg-[#F4F6EE] border border-slate-200/80 p-3.5">
+                            <span class="block text-[10px] text-slate-500">Ditahan</span>
+                            <span class="mt-1 block font-sans text-lg font-extrabold text-amber-700" x-text="`${formatNumber(historyMember?.held_poin || 0)} Poin`"></span>
+                        </div>
+                        <div class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A] p-3.5">
+                            <span class="block text-[10px] text-slate-500">Poin Tersedia</span>
+                            <span class="mt-1 block font-sans text-lg font-extrabold text-[#1B3800]" x-text="`${formatNumber(historyMember?.available_poin || 0)} Poin`"></span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>
+                            Aturan aktif: Belanja Rp {{ number_format((int) $pointRule['nominal_per_point'], 0, ',', '.') }} = +{{ (int) $pointRule['poin_diperoleh'] }} Poin · 1 Poin = Rp {{ number_format((int) $pointRule['rupiah_per_point'], 0, ',', '.') }}
+                        </span>
+                        <button
+                            x-show="canAdjust && historyMember"
+                            @click="openAdjust(historyMember)"
+                            type="button"
+                            class="px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-extrabold cursor-pointer transition-colors"
+                        >
+                            Sesuaikan Poin
+                        </button>
+                    </div>
+
+                    <div class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 pt-1">
                         <p x-show="historyLoading" class="py-10 text-center text-xs text-slate-400">Memuat riwayat mutasi...</p>
                         <p x-show="!historyLoading && mutations.length === 0" class="py-10 text-center text-xs text-slate-400">Belum ada riwayat mutasi poin untuk member ini.</p>
                         <template x-for="mut in mutations" :key="mut.id">
@@ -362,7 +385,7 @@
 
         {{-- Modal Penyesuaian Poin --}}
         <template x-teleport="body">
-            <div x-cloak x-show="adjustOpen" x-transition.opacity.duration.200ms class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
+            <div x-cloak x-show="adjustOpen" x-transition.opacity.duration.200ms class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
                 <div @click.outside="if (!adjustSubmitting) adjustOpen = false" class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
                     <div class="flex items-start justify-between gap-3">
                         <div>

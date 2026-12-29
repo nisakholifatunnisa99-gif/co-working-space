@@ -184,7 +184,7 @@
 
         {{-- ================= SEGMENTED TABS ================= --}}
         <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-            <div class="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-2xl border border-slate-200 bg-white w-full sm:w-auto">
+            <div class="grid grid-cols-1 min-[380px]:grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-2xl border border-slate-200 bg-white w-full sm:w-auto">
                 @foreach (['all' => "Semua ($allCount)", 'ruangan' => "Ruangan ($roomCount)", 'menu' => "Menu ($menuCount)"] as $type => $label)
                     <button
                         type="button"
@@ -210,8 +210,8 @@
         </div>
 
         {{-- ================= FILTER TOOLBAR ================= --}}
-        <div class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5">
-            <div class="relative flex-1 min-w-[210px]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-3 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-nowrap items-center gap-2.5">
+            <div class="relative sm:col-span-2 lg:flex-1 lg:min-w-[210px]">
                 <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
                     <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
                 </span>
@@ -225,7 +225,7 @@
 
             <select
                 x-model="status"
-                class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                class="w-full lg:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
             >
                 <option value="all">Semua Status</option>
                 <option value="Menunggu Bayar">Menunggu Bayar</option>
@@ -239,15 +239,15 @@
                 <option value="No Show">No Show</option>
             </select>
 
-            <div class="flex items-center gap-1.5">
-                <input x-model="dateStart" :max="dateEnd || ''" type="date" aria-label="Tanggal mulai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
-                <span class="text-xs text-slate-400">-</span>
-                <input x-model="dateEnd" :min="dateStart || ''" type="date" aria-label="Tanggal selesai" class="px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
+            <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full lg:w-auto">
+                <input x-model="dateStart" :max="dateEnd || ''" type="date" aria-label="Tanggal mulai" class="w-full sm:w-auto min-w-0 px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
+                <span class="text-xs text-slate-400 text-center">-</span>
+                <input x-model="dateEnd" :min="dateStart || ''" type="date" aria-label="Tanggal selesai" class="w-full sm:w-auto min-w-0 px-3 py-2 rounded-xl border border-slate-200 font-body text-xs text-[#333333] focus:outline-none focus:border-[#94DD22]">
             </div>
 
             <select
                 x-model.number="perPage"
-                class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
+                class="w-full lg:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
             >
                 <option value="10">10 / halaman</option>
                 <option value="5">5 / halaman</option>
@@ -261,9 +261,15 @@
         <div class="space-y-4">
             <template x-for="order in paginatedOrders" :key="order.id">
                 <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#C3E69A]">
-                    <div class="flex items-start justify-between gap-4">
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                         <div class="min-w-0">
-                            <p class="font-body text-[11px] text-slate-500" x-text="`${order.type_label} · ${order.code} · ${order.date_label} · ${order.time_label}`"></p>
+                            <div class="flex flex-wrap items-center gap-2 mb-1">
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-mono text-[11px] font-bold text-[#1B3800]">
+                                    <span>No. Pesanan:</span>
+                                    <span x-text="order.code"></span>
+                                </span>
+                                <span class="font-body text-[11px] text-slate-500" x-text="`${order.type_label} · ${order.date_label} · ${order.time_label}`"></span>
+                            </div>
                             <h2 class="mt-0.5 font-sans text-base sm:text-lg font-extrabold text-[#1B3800]" x-text="order.title"></h2>
 
                             <div class="mt-2.5 flex flex-wrap items-center gap-2">

@@ -552,7 +552,7 @@
                     </div>
 
                     {{-- Tab Filter: Semua / Shared / Private --}}
-                    <div class="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <div class="grid grid-cols-1 min-[380px]:grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                         @foreach (['semua' => 'Semua', 'shared' => 'Shared', 'private' => 'Private'] as $key => $label)
                             <button
                                 type="button"
@@ -634,7 +634,18 @@
             <div x-cloak x-show="viewMode === 'detail' && selectedRoom" class="space-y-6">
 
                 {{-- Header Detail --}}
-                <div>
+                <div class="space-y-2.5">
+                    <button
+                        type="button"
+                        @click="backToRoomList()"
+                        class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-xs font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95 cursor-pointer"
+                    >
+                        <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                            <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                        </span>
+                        <span>Kembali</span>
+                    </button>
+
                     <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
                         Detail Pesanan &middot; <span x-text="selectedRoom?.name"></span>
                     </h1>
@@ -666,15 +677,6 @@
                                     </p>
                                 </div>
                             </div>
-
-                            <button
-                                type="button"
-                                @click="backToRoomList()"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:border-[#1B3800] hover:bg-[#F4F6EE] font-sans text-xs font-bold text-[#1B3800] transition-colors shrink-0 cursor-pointer"
-                            >
-                                <iconify-icon icon="lucide:arrow-left" width="14" height="14"></iconify-icon>
-                                <span>Ganti Ruangan</span>
-                            </button>
                         </div>
 
                         {{-- Card Utama Form --}}

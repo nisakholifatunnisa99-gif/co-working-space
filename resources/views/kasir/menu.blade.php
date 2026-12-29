@@ -357,7 +357,7 @@
                         <span class="font-sans text-lg font-extrabold" x-text="formatRupiah(estimatedTotal)"></span>
                     </div>
                     <p class="font-body text-[11px] text-slate-400 pt-0.5">
-                        Pengaturan pelanggan/member, tukar poin, lokasi meja, dan pembayaran dilakukan di halaman Checkout.
+                        Pengaturan pelanggan/member, tukar poin, lokasi penyajian, dan pembayaran dilakukan di halaman Checkout.
                     </p>
                 </div>
 

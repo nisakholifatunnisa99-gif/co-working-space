@@ -108,7 +108,9 @@ class OrderHistoryController extends Controller
                 ->map(fn ($m): string => "{$m->jumlah}x {$m->nama_item_saat_pesan}")
                 ->implode(' + ');
 
-            $details = [];
+            $details = [
+                'Nomor Pesanan' => $tx->kode_transaksi,
+            ];
             if ($isMenuOnly) {
                 $lokasi = $tx->snapshot_harga['lokasi_antar'] ?? ($tx->ruangan?->nama_ruangan ?? 'Area Cafe');
                 $details['Lokasi Antar'] = $seatCodes !== '' ? "{$lokasi} · Kursi {$seatCodes}" : $lokasi;

@@ -359,6 +359,7 @@ class KasirPosService
                 ? trim($data['email_tamu'])
                 : ($isRegisteredMember ? $pelanggan->email : null);
 
+            $cafeZone = strtolower(trim((string) ($data['cafe_zone'] ?? '')));
             $nomorMeja = is_string($data['nomor_meja'] ?? null) ? trim($data['nomor_meja']) : '';
             $kodeKursi = is_string($data['seat_code'] ?? null) ? trim($data['seat_code']) : '';
 
@@ -369,7 +370,8 @@ class KasirPosService
                     $nomorMeja !== '' && str_starts_with(strtoupper($nomorMeja), 'IN-') => "Area Cafe Indoor · Meja {$nomorMeja}",
                     $nomorMeja !== '' && str_starts_with(strtoupper($nomorMeja), 'OUT-') => "Area Cafe Outdoor · Meja {$nomorMeja}",
                     $nomorMeja !== '' => "Area Cafe · Meja {$nomorMeja}",
-                    default => 'Area Cafe · Walk-in Kasir',
+                    $cafeZone === 'outdoor' => 'Area Cafe Outdoor',
+                    default => 'Area Cafe Indoor',
                 },
             };
 

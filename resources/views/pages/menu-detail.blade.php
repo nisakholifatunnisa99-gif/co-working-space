@@ -449,7 +449,7 @@
 
             {{-- ================= SECTION: REKOMENDASI MENU LAINNYA ================= --}}
             <div class="mt-16 pt-12 border-t border-slate-200">
-                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div class="reveal flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                     <div>
                         <h2 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800]">
                             Rekomendasi Menu Lainnya
@@ -468,11 +468,12 @@
                     </a>
                 </div>
 
-                <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-                    @foreach ($recommendations as $rec)
+                <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    @foreach ($recommendations as $recIdx => $rec)
                         <a
                             href="{{ route('menu.show', $rec->id) }}"
-                            class="bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                            class="reveal bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                            data-delay="{{ $recIdx * 90 }}"
                         >
                             <div>
                                 <div class="h-52 overflow-hidden bg-slate-100">

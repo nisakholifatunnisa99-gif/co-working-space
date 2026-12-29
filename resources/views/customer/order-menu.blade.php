@@ -366,38 +366,51 @@
         class="pg-calm-catalog"
     >
     {{-- ================= HEADER & SEARCH BAR ================= --}}
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fade-up">
-        <div>
-            <h1 class="font-sans text-2xl sm:text-[28px] font-extrabold text-[#1B3800] tracking-tight">
-                Pesan Menu (Minuman &amp; Makanan)
-            </h1>
-            <p class="mt-1 font-body text-xs text-slate-500">
-                Pilih kopi, minuman non-kopi, pastry, dan makanan utama langsung ke
-                <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-semibold text-[#1B3800]"></span>
-            </p>
-        </div>
+    <div class="space-y-3 animate-fade-up">
+        <a
+            href="{{ route('dashboard') }}"
+            wire:navigate
+            class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-xs font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95"
+        >
+            <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+            </span>
+            <span>Kembali</span>
+        </a>
 
-        {{-- Scan QR + Search Input --}}
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-            @if (empty($lockedTable))
-                <a
-                    href="{{ route('table.qr.scanner') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shadow-xs transition-all active:scale-95"
-                >
-                    <iconify-icon icon="lucide:qr-code" width="15" height="15" class="text-[#94DD22]"></iconify-icon>
-                    <span>Scan Barcode Meja</span>
-                </a>
-            @endif
-            <div class="relative w-full md:w-72 shrink-0">
-                <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                    <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
-                </span>
-                <input
-                    x-model="search"
-                    type="text"
-                    placeholder="Cari menu makanan atau minuman"
-                    class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
-                >
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="font-sans text-2xl sm:text-[28px] font-extrabold text-[#1B3800] tracking-tight">
+                    Pesan Menu (Minuman &amp; Makanan)
+                </h1>
+                <p class="mt-1 font-body text-xs text-slate-500">
+                    Pilih kopi, minuman non-kopi, pastry, dan makanan utama langsung ke
+                    <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-semibold text-[#1B3800]"></span>
+                </p>
+            </div>
+
+            {{-- Scan QR + Search Input --}}
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                @if (empty($lockedTable))
+                    <a
+                        href="{{ route('table.qr.scanner') }}"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold shadow-xs transition-all active:scale-95"
+                    >
+                        <iconify-icon icon="lucide:qr-code" width="15" height="15" class="text-[#94DD22]"></iconify-icon>
+                        <span>Scan Barcode Meja</span>
+                    </a>
+                @endif
+                <div class="relative w-full md:w-72 shrink-0">
+                    <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                        <iconify-icon icon="lucide:search" width="16" height="16"></iconify-icon>
+                    </span>
+                    <input
+                        x-model="search"
+                        type="text"
+                        placeholder="Cari menu makanan atau minuman"
+                        class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-300 bg-[#F8FAF4] font-body text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22] focus:ring-2 focus:ring-[#94DD22]/25 transition-all"
+                    >
+                </div>
             </div>
         </div>
     </div>
@@ -958,14 +971,24 @@
                     <span x-text="formatRupiah(cartTotal)" class="font-sans text-xl font-extrabold text-[#1B3800]"></span>
                 </div>
 
-                <button
-                    @click="completeOrder()"
-                    :disabled="submitting || pointError !== ''"
-                    type="button"
-                    class="mt-5 w-full py-3 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
-                >
-                    <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran')">Lanjut ke Pembayaran</span>
-                </button>
+                <div class="mt-5 flex items-center gap-2.5">
+                    <button
+                        @click="checkoutOpen = false"
+                        :disabled="submitting"
+                        type="button"
+                        class="px-5 py-3 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] text-[#1B3800] font-sans font-bold text-sm transition-colors cursor-pointer shrink-0"
+                    >
+                        Kembali
+                    </button>
+                    <button
+                        @click="completeOrder()"
+                        :disabled="submitting || pointError !== ''"
+                        type="button"
+                        class="flex-1 py-3 px-4 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-60 text-white font-sans font-bold text-sm transition-colors cursor-pointer"
+                    >
+                        <span x-text="submitting ? 'Menyiapkan Pembayaran...' : (isFreeOrder ? 'Konfirmasi Pesanan Gratis (Poin)' : 'Lanjut ke Pembayaran')">Lanjut ke Pembayaran</span>
+                    </button>
+                </div>
             </div>
         </div>
     </template>

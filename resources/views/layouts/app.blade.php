@@ -89,7 +89,7 @@
 
     @include('partials.motion-assets')
 </head>
-<body data-layout="public" class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen">
+<body data-layout="public" class="bg-white text-slate-900 antialiased font-sans flex flex-col min-h-screen overflow-x-hidden">
 
     @include('partials.navbar')
 
@@ -104,46 +104,81 @@
     <script>
         document.documentElement.classList.add('js-ready');
 
-        const initPangrangoAnimations = () => {
-            const revealEls = document.querySelectorAll('.reveal');
-            const showElement = (el) => {
+        (() => {
+            let activeObserver = null;
+
+            const revealElement = (el) => {
+                if (!el || el.classList.contains('is-visible')) return;
                 el.style.transitionDelay = `${el.dataset.delay || '0'}ms`;
                 el.classList.add('is-visible');
+                if (activeObserver) activeObserver.unobserve(el);
             };
 
-            if ('IntersectionObserver' in window) {
-                const revealObserver = new IntersectionObserver((entries, observer) => {
-                    entries.forEach((entry) => {
-                        if (entry.isIntersecting) {
-                            showElement(entry.target);
-                            observer.unobserve(entry.target);
-                        }
-                    });
-                }, { threshold: 0.05 });
-                revealEls.forEach((el) => revealObserver.observe(el));
-            } else {
-                revealEls.forEach(showElement);
-            }
+            const scanVisibleReveals = () => {
+                const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+                document.querySelectorAll('.reveal:not(.is-visible)').forEach((el) => {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.width === 0 && rect.height === 0) return;
+                    if (rect.top <= vh * 0.96 && rect.bottom >= 0) {
+                        revealElement(el);
+                    }
+                });
+            };
 
-            document.querySelectorAll('.counter-value').forEach((counter) => {
-                const target = parseFloat(counter.dataset.target || '0');
-                const suffix = counter.dataset.suffix || '';
-                const isDecimal = counter.dataset.decimal === 'true';
-                const startTime = performance.now();
+            window.refreshPangrangoReveals = () => {
+                document.querySelectorAll('.reveal:not(.is-visible)').forEach((el) => {
+                    if (activeObserver) activeObserver.observe(el);
+                });
+                scanVisibleReveals();
+            };
 
-                const updateCounter = (now) => {
-                    const progress = Math.min((now - startTime) / 1200, 1);
-                    const current = target * (1 - Math.pow(1 - progress, 3));
-                    counter.textContent = (isDecimal ? current.toFixed(1) : Math.floor(current)) + suffix;
-                    if (progress < 1) requestAnimationFrame(updateCounter);
-                    else counter.textContent = (isDecimal ? target.toFixed(1) : target) + suffix;
-                };
-                requestAnimationFrame(updateCounter);
-            });
-        };
+            const initPangrangoAnimations = () => {
+                const revealEls = document.querySelectorAll('.reveal');
 
-        document.addEventListener('DOMContentLoaded', initPangrangoAnimations);
-        document.addEventListener('livewire:navigated', initPangrangoAnimations);
+                if (activeObserver) {
+                    activeObserver.disconnect();
+                    activeObserver = null;
+                }
+
+                if ('IntersectionObserver' in window) {
+                    activeObserver = new IntersectionObserver((entries) => {
+                        entries.forEach((entry) => {
+                            if (entry.isIntersecting) {
+                                revealElement(entry.target);
+                            }
+                        });
+                    }, { threshold: 0.04, rootMargin: '0px 0px -30px 0px' });
+
+                    revealEls.forEach((el) => activeObserver.observe(el));
+                } else {
+                    revealEls.forEach(revealElement);
+                }
+
+                scanVisibleReveals();
+                setTimeout(scanVisibleReveals, 80);
+
+                document.querySelectorAll('.counter-value').forEach((counter) => {
+                    const target = parseFloat(counter.dataset.target || '0');
+                    const suffix = counter.dataset.suffix || '';
+                    const isDecimal = counter.dataset.decimal === 'true';
+                    const startTime = performance.now();
+
+                    const updateCounter = (now) => {
+                        const progress = Math.min((now - startTime) / 1200, 1);
+                        const current = target * (1 - Math.pow(1 - progress, 3));
+                        counter.textContent = (isDecimal ? current.toFixed(1) : Math.floor(current)) + suffix;
+                        if (progress < 1) requestAnimationFrame(updateCounter);
+                        else counter.textContent = (isDecimal ? target.toFixed(1) : target) + suffix;
+                    };
+                    requestAnimationFrame(updateCounter);
+                });
+            };
+
+            window.addEventListener('scroll', scanVisibleReveals, { passive: true });
+            window.addEventListener('resize', scanVisibleReveals, { passive: true });
+            document.addEventListener('DOMContentLoaded', initPangrangoAnimations);
+            document.addEventListener('livewire:navigated', initPangrangoAnimations);
+        })();
     </script>
 
     @livewireScripts

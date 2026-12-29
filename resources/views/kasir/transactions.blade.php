@@ -21,6 +21,7 @@
     <div
         x-data="{
             search: '',
+            statusFilter: 'all',
             page: 1,
             perPage: 10,
             transactions: [],
@@ -43,47 +44,51 @@
                 }
                 return 'bg-[#D7F59E] text-[#1B3800]';
             },
+            get statusOptions() {
+                const preferred = [
+                    'Disiapkan',
+                    'Telah disajikan',
+                    'Terkonfirmasi',
+                    'Check-in',
+                    'Selesai',
+                    'Menunggu Bayar',
+                    'Dibatalkan',
+                    'Kedaluwarsa',
+                    'No Show',
+                ];
+                const present = Array.from(new Set(this.transactions.map((t) => t.status).filter(Boolean)));
+                const ordered = preferred.filter((s) => present.includes(s));
+                const extras = present.filter((s) => !ordered.includes(s));
+                return [...ordered, ...extras];
+            },
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    !q || `${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q)
+                    (this.statusFilter === 'all' || t.status === this.statusFilter) &&
+                    (!q || `${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q))
                 );
             },
             get totalPages() {
                 return Math.max(1, Math.ceil(this.filtered.length / this.perPage));
             },
             get paginated() {
-                const start = (this.page - 1) * this.perPage;
+                const safePage = Math.min(this.page, this.totalPages);
+                const start = (safePage - 1) * this.perPage;
                 return this.filtered.slice(start, start + this.perPage);
             }
         }"
         class="space-y-6"
     >
 
-        {{-- Header & Pencarian --}}
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-            <div>
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Transaksi Kasir</h1>
-                    <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
-                        {{ $shiftLabel ?? 'Shift Aktif' }} &middot; {{ $selectedDateLabel ?? now('Asia/Jakarta')->translatedFormat('d M Y') }}
-                    </span>
-                </div>
-                <p class="mt-0.5 font-body text-xs text-slate-500">Daftar transaksi kasir terpisah per shift (WIB) untuk memantau pemasukan Shift Pagi, Shift Sore, atau seluruh hari</p>
-            </div>
-
-            <div class="relative w-full md:w-72">
-                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                    <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
+        {{-- Header --}}
+        <div class="pb-4 border-b border-slate-200/80">
+            <div class="flex items-center gap-2.5 flex-wrap">
+                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Transaksi Kasir</h1>
+                <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold">
+                    {{ $shiftLabel ?? 'Shift Aktif' }} &middot; {{ $selectedDateLabel ?? now('Asia/Jakarta')->translatedFormat('d M Y') }}
                 </span>
-                <input
-                    x-model="search"
-                    @input="page = 1"
-                    type="search"
-                    placeholder="Cari kode TRX / pelanggan..."
-                    class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                >
             </div>
+            <p class="mt-0.5 font-body text-xs text-slate-500">Daftar transaksi kasir terpisah per shift (WIB) untuk memantau pemasukan Shift Pagi, Shift Sore, atau seluruh hari</p>
         </div>
 
         {{-- Filter Tanggal & Shift --}}
@@ -101,17 +106,7 @@
                 @endforeach
             </div>
 
-            <div class="flex items-center gap-2">
-                <label for="kasir-shift-date" class="font-sans text-[11px] font-bold text-[#1B3800] whitespace-nowrap">Tanggal:</label>
-                <input
-                    id="kasir-shift-date"
-                    type="date"
-                    name="tanggal"
-                    value="{{ $selectedDate ?? now('Asia/Jakarta')->toDateString() }}"
-                    onchange="this.form.submit()"
-                    class="px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                >
-            </div>
+           
         </form>
 
         {{-- 5 Kartu Ringkasan --}}
@@ -152,12 +147,52 @@
             </div>
         </div>
 
+        {{-- Filter Status & Search Bar di Atas Tabel --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-6">
+                <label for="kasir-trx-status-filter" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
+                <div class="relative">
+                    <select
+                        id="kasir-trx-status-filter"
+                        x-model="statusFilter"
+                        @change="page = 1"
+                        class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
+                    >
+                        <option value="all">Semua Status</option>
+                        <template x-for="st in statusOptions" :key="st">
+                            <option :value="st" x-text="st"></option>
+                        </template>
+                    </select>
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
+                        <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
+                    </span>
+                </div>
+            </div>
+
+            <div class="sm:col-span-6">
+                <label for="kasir-trx-search" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
+                <div class="relative">
+                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                        <iconify-icon icon="lucide:search" width="16" height="16" class="block"></iconify-icon>
+                    </span>
+                    <input
+                        id="kasir-trx-search"
+                        x-model="search"
+                        @input="page = 1"
+                        type="search"
+                        placeholder="Cari nomor pesanan, pelanggan, meja, atau detail pesanan..."
+                        class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                    >
+                </div>
+            </div>
+        </div>
+
         {{-- Tabel Riwayat Transaksi --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5">Kode &amp; Waktu</th>
+                        <th class="py-3.5 px-5">Nomor Pesanan &amp; Waktu</th>
                         <th class="py-3.5 px-4">Pelanggan / Meja</th>
                         <th class="py-3.5 px-4">Detail Pesanan</th>
                         <th class="py-3.5 px-4">Metode</th>
@@ -209,14 +244,14 @@
         </div>
 
         {{-- Pagination --}}
-        <div class="flex items-center justify-between text-xs text-slate-500">
-            <span x-text="`Menampilkan halaman ${page} dari ${totalPages}`"></span>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span x-text="`Menampilkan halaman ${Math.min(page, totalPages)} dari ${totalPages} (${filtered.length} transaksi)`"></span>
             <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+                <button @click="if (page > 1) page--" :disabled="page <= 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="Math.min(page, totalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page >= totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </div>

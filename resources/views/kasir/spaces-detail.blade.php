@@ -115,7 +115,18 @@
     <div x-data="kasirSpaceDetail()" @keydown.escape.window="confirmModal = false" class="space-y-6">
 
         {{-- Header --}}
-        <div>
+        <div class="space-y-2.5">
+            <a
+                href="{{ route('kasir.rooms') }}"
+                wire:navigate
+                class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-xs font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95"
+            >
+                <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                    <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                </span>
+                <span>Kembali</span>
+            </a>
+
             <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
                 Detail Pesanan &middot; {{ $space['name'] }}
             </h1>
@@ -147,15 +158,6 @@
                             </p>
                         </div>
                     </div>
-
-                    <a
-                        href="{{ route('kasir.spaces') }}"
-                        wire:navigate
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:border-[#1B3800] hover:bg-[#F4F6EE] font-sans text-xs font-bold text-[#1B3800] transition-colors shrink-0"
-                    >
-                        <iconify-icon icon="lucide:arrow-left" width="14" height="14"></iconify-icon>
-                        <span>Ganti Ruangan</span>
-                    </a>
                 </div>
 
                 {{-- Form Utama --}}

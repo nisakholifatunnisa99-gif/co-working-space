@@ -112,8 +112,10 @@ class MemberPointController extends Controller
         $aturanPoin = $this->customerContext->activeAturanPoin();
         $userRole = (string) ($request->user()?->peran ?? Pengguna::PERAN_SUPERADMIN);
         $canAdjust = $this->rolePermissions->hasPermission($userRole, 'poin_member', 'U');
+        $kasirDate = Carbon::now($tz)->locale('id')->translatedFormat('l, j F Y').' · Jl. Pinus Tinggi No. 27, Bogor';
 
         return view('member-points.index', [
+            'kasirDate' => $kasirDate,
             'members' => $rows,
             'summary' => [
                 'total_members' => count($rows),

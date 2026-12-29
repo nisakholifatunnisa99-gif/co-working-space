@@ -42,7 +42,7 @@
             </p>
         </div>
 
-        <div class="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
+        <div class="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
             <a
                 href="{{ route('home') }}"
                 class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-white border border-[#C3E69A] hover:bg-[#F4F6EE] hover:border-[#94DD22] text-[#1B3800] font-sans font-bold text-xs shadow-2xs transition-all active:scale-95"

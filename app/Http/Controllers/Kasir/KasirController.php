@@ -196,6 +196,7 @@ class KasirController extends Controller
         $payload = [
             'items' => is_array($rawItems) ? $rawItems : [],
             'service_type' => is_string($request->input('service_type')) ? $request->input('service_type') : 'cafe',
+            'cafe_zone' => is_string($request->input('cafe_zone')) ? strtolower(trim($request->input('cafe_zone'))) : '',
             'room_id' => $this->parseOptionalInt($request->input('room_id')),
             'nomor_meja' => is_string($request->input('nomor_meja')) ? $request->input('nomor_meja') : '',
             'seat_code' => is_string($request->input('seat_code')) ? $request->input('seat_code') : '',
@@ -214,6 +215,7 @@ class KasirController extends Controller
             'items.*.id' => ['required', 'string'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
             'service_type' => ['required', 'in:cafe,cowork,takeaway'],
+            'cafe_zone' => ['nullable', 'in:indoor,outdoor'],
             'room_id' => ['nullable', 'integer'],
             'nomor_meja' => ['nullable', 'string', 'max:30'],
             'seat_code' => ['nullable', 'string', 'max:30'],
@@ -1241,12 +1243,14 @@ class KasirController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
+        $user = auth()->user()?->loadMissing('shiftKasir');
+        $assignedShift = $user?->shiftKasir;
         $isMorningShift = (int) $loginAt->format('H') < 16;
+        $shiftTitle = $assignedShift?->nama_shift ?? ($isMorningShift ? 'Shift Pagi' : 'Shift Sore');
 
         return (object) [
-            'name' => auth()->user()?->nama ?? 'Kasir',
-            'shift_label' => ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
-                .' · Login '.$loginAt->format('H:i').' WIB',
+            'name' => $user?->nama ?? 'Kasir',
+            'shift_label' => $shiftTitle.' · Login '.$loginAt->format('H:i').' WIB',
         ];
     }
 

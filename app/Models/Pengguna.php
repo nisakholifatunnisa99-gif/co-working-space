@@ -51,6 +51,7 @@ class Pengguna extends Authenticatable
         'no_hp',
         'kata_sandi',
         'peran',
+        'id_shift_kasir',
         'status_aktif',
         'status_persetujuan',
         'id_pengaju',
@@ -160,6 +161,11 @@ class Pengguna extends Authenticatable
     public function pengaju(): BelongsTo
     {
         return $this->belongsTo(self::class, 'id_pengaju', 'id_pengguna');
+    }
+
+    public function shiftKasir(): BelongsTo
+    {
+        return $this->belongsTo(ShiftKasir::class, 'id_shift_kasir', 'id_shift');
     }
 
     public function kodeOtp(): HasMany
