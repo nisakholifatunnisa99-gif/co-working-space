@@ -79,23 +79,69 @@
                 savingPng: false,
                 pngError: '',
                 mustPrint: Boolean(cfg.mustPrint),
-                printRequested: Boolean(cfg.autoPrint),
+                printRequested: false,
                 afterPrintSeen: false,
                 confirmingPrint: false,
                 printWarning: '',
                 printConfirmedMsg: '',
                 confirmPrintUrl: cfg.confirmPrintUrl || '',
                 receiptCode: cfg.kode || 'struk',
+                _lockAbort: null,
+                showLockWarning() {
+                    this.printWarning = 'Anda wajib mengklik tombol "Cetak Struk Sekarang" lalu konfirmasi "Ya, Struk Sudah Tercetak" sebelum keluar dari halaman ini.';
+                    const banner = document.querySelector('[data-mandatory-print-banner="1"]');
+                    if (banner) {
+                        banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                },
+                releaseLockListeners() {
+                    if (this._lockAbort) {
+                        this._lockAbort.abort();
+                        this._lockAbort = null;
+                    }
+                },
                 init() {
+                    if (this._lockAbort) this._lockAbort.abort();
+                    this._lockAbort = new AbortController();
+                    const { signal } = this._lockAbort;
+
+                    if (this.mustPrint) {
+                        try {
+                            window.history.pushState({ lockReceipt: true }, '', window.location.href);
+                        } catch (_) {}
+                    }
+
                     window.addEventListener('afterprint', () => {
                         this.afterPrintSeen = true;
-                        this.printRequested = true;
-                    });
+                    }, { signal });
+
                     window.addEventListener('beforeunload', (e) => {
                         if (!this.mustPrint) return;
                         e.preventDefault();
                         e.returnValue = '';
-                    });
+                    }, { signal });
+
+                    window.addEventListener('popstate', () => {
+                        if (!this.mustPrint) return;
+                        try {
+                            window.history.pushState({ lockReceipt: true }, '', window.location.href);
+                        } catch (_) {}
+                        this.showLockWarning();
+                    }, { signal });
+
+                    document.addEventListener('livewire:navigate', (e) => {
+                        if (!this.mustPrint) return;
+                        e.preventDefault();
+                        this.showLockWarning();
+                    }, { signal });
+
+                    document.addEventListener('submit', (e) => {
+                        if (!this.mustPrint) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        this.showLockWarning();
+                    }, { capture: true, signal });
+
                     document.addEventListener('click', (e) => {
                         if (!this.mustPrint) return;
                         const link = e.target.closest('a[href]');
@@ -104,8 +150,11 @@
                         if (link.hasAttribute('download') || href.startsWith('#') || href.startsWith('blob:') || href.startsWith('data:')) return;
                         e.preventDefault();
                         e.stopPropagation();
-                        this.printWarning = 'Struk wajib dicetak terlebih dahulu. Klik "Cetak Struk Sekarang" lalu konfirmasi "Ya, Struk Sudah Tercetak" sebelum berpindah halaman.';
-                    }, true);
+                        this.showLockWarning();
+                    }, { capture: true, signal });
+                },
+                destroy() {
+                    this.releaseLockListeners();
                 },
                 triggerManualPrint() {
                     this.printWarning = '';
@@ -113,6 +162,10 @@
                     window.print();
                 },
                 async confirmPrinted() {
+                    if (!this.printRequested) {
+                        this.showLockWarning();
+                        return;
+                    }
                     if (this.confirmingPrint) return;
                     this.confirmingPrint = true;
                     this.printWarning = '';
@@ -131,6 +184,7 @@
                             return;
                         }
                         this.mustPrint = false;
+                        this.releaseLockListeners();
                         this.printConfirmedMsg = 'Pencetakan struk telah dikonfirmasi. Anda sekarang dapat melanjutkan transaksi berikutnya.';
                     } catch (e) {
                         this.printWarning = 'Terjadi gangguan koneksi saat mengonfirmasi cetak struk.';
@@ -198,7 +252,7 @@
                     <span x-text="afterPrintSeen ? 'Cetak Ulang Struk' : 'Cetak Struk Sekarang'">Cetak Struk Sekarang</span>
                 </button>
                 <button
-                    x-show="printRequested || afterPrintSeen"
+                    x-show="printRequested"
                     @click="confirmPrinted()"
                     :disabled="confirmingPrint"
                     type="button"
@@ -207,6 +261,13 @@
                     <iconify-icon icon="lucide:check-circle-2" width="14" height="14" class="block"></iconify-icon>
                     <span x-text="confirmingPrint ? 'Menyimpan...' : 'Ya, Struk Sudah Tercetak'">Ya, Struk Sudah Tercetak</span>
                 </button>
+                <span
+                    x-show="!printRequested"
+                    class="px-3.5 py-2 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-sans text-[11px] font-bold inline-flex items-center gap-1.5"
+                >
+                    <iconify-icon icon="lucide:lock" width="13" height="13" class="block"></iconify-icon>
+                    <span>Klik "Cetak Struk Sekarang" dulu untuk membuka kunci</span>
+                </span>
             </div>
         </div>
 
@@ -218,6 +279,8 @@
             <a
                 href="{{ $backUrl ?? route('kasir.transactions') }}"
                 wire:navigate
+                :class="mustPrint ? 'opacity-45 cursor-not-allowed' : ''"
+                :aria-disabled="mustPrint ? 'true' : 'false'"
                 class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-[#1B3800] font-sans text-xs font-bold shadow-2xs transition-all duration-200 active:scale-95"
             >
                 <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
@@ -231,6 +294,7 @@
                     <a
                         href="{{ route('kasir.menu') }}"
                         wire:navigate
+                        :class="mustPrint ? 'opacity-45 cursor-not-allowed' : ''"
                         class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
                     >
                         + Pesan Menu
@@ -238,6 +302,7 @@
                     <a
                         href="{{ route('kasir.rooms') }}"
                         wire:navigate
+                        :class="mustPrint ? 'opacity-45 cursor-not-allowed' : ''"
                         class="text-center px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold"
                     >
                         + Pesan Ruangan
