@@ -6,7 +6,7 @@
     $serviceData = $serviceData ?? [
         'cafe' => [
             'label' => 'Cafe',
-            'desc' => 'Dine-in area kafe · pilih nomor meja',
+            'desc' => 'Dine-in area kafe · Indoor / Outdoor',
             'enabled' => true,
             'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
             'tables' => [],
@@ -81,10 +81,10 @@
                         if (this.serviceType === 'cowork' && cfg.menuDraft.room_id) {
                             this.selectedRoomId = String(cfg.menuDraft.room_id);
                         }
-                        this.seat = cfg.menuDraft.seat || (this.serviceData.cafe?.tables || [])[0]?.code || '';
+                        this.seat = cfg.menuDraft.seat || '';
                     } else {
                         this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
-                        this.seat = (this.serviceData.cafe?.tables || [])[0]?.code || '';
+                        this.seat = '';
                     }
 
                     if (cfg.menuDraft && Array.isArray(cfg.menuDraft.items)) {
@@ -121,7 +121,7 @@
                 return room && room.jenis_ruangan === 'shared' ? (room.seats || []) : [];
             },
             get needsSeatPicker() {
-                if (this.serviceType === 'cafe') return this.activeSeats.length > 0;
+                if (this.serviceType === 'cafe') return false;
                 return this.selectedCoworkRoom?.jenis_ruangan === 'shared';
             },
             get deliveryLocation() {
@@ -138,7 +138,7 @@
                     return this.lockedTable.label || this.lockedTable.code || 'Meja Terkunci';
                 }
                 if (this.serviceType === 'cafe') {
-                    return this.seat ? `Meja ${this.seat}` : 'Area Cafe';
+                    return '';
                 }
                 if (this.selectedCoworkRoom?.jenis_ruangan === 'private') {
                     return 'Ruang Private';
@@ -147,7 +147,9 @@
             },
             get deliveryBadgeText() {
                 const prefix = this.serviceType === 'cowork' ? 'Cowork' : 'Cafe';
-                return `${prefix} · ${this.deliveryLocation} · ${this.seatLabel}`;
+                return this.seatLabel
+                    ? `${prefix} · ${this.deliveryLocation} · ${this.seatLabel}`
+                    : `${prefix} · ${this.deliveryLocation}`;
             },
             get cartSubtotal() {
                 return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -181,10 +183,7 @@
             syncDefaultSeat() {
                 if (this.isTableLocked) return;
                 if (this.serviceType === 'cafe') {
-                    const tables = this.activeSeats;
-                    if (!tables.some((t) => t.code === this.seat)) {
-                        this.seat = tables[0]?.code || '';
-                    }
+                    this.seat = '';
                     return;
                 }
                 const room = this.selectedCoworkRoom;
@@ -393,10 +392,10 @@
                             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                                 <div>
                                     <h2 class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]">
-                                        Lokasi Pengantaran &amp; Nomor Meja
+                                        Lokasi Pengantaran
                                     </h2>
                                     <p class="mt-0.5 font-body text-xs text-slate-600">
-                                        Pilih nomor meja Cafe, ruangan Coworking, atau scan QR yang tersedia di meja Anda.
+                                        Pilih area Cafe (Indoor / Outdoor), ruangan Coworking, atau scan QR yang tersedia di meja Anda.
                                     </p>
                                 </div>
 
@@ -423,7 +422,7 @@
                                     </span>
                                     <div>
                                         <span class="block font-sans text-xs font-bold text-[#1B3800]">Cafe</span>
-                                        <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; pilih nomor meja</span>
+                                        <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; Indoor / Outdoor</span>
                                     </div>
                                 </button>
 
@@ -489,9 +488,9 @@
                                 </p>
                             </div>
 
-                            {{-- Pilih Nomor Meja / Kursi --}}
-                            <div x-show="needsSeatPicker" class="mt-4">
-                                <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2" x-text="serviceType === 'cafe' ? 'Pilih Nomor Meja Cafe' : 'Pilih Kursi Ruangan'"></span>
+                            {{-- Pilih Kursi (Cowork Shared) --}}
+                            <div x-cloak x-show="needsSeatPicker" class="mt-4">
+                                <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">Pilih Kursi Ruangan</span>
                                 <div class="flex flex-wrap items-center gap-2">
                                     <template x-for="s in activeSeats" :key="s.code">
                                         <button
@@ -619,7 +618,7 @@
                                 </h2>
                                 <div class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F6EE] border border-[#C3E69A]/80 text-[#1B3800]">
                                     <iconify-icon :icon="isTableLocked ? 'lucide:lock' : 'lucide:map-pin'" width="13" height="13" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                                    <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-sans text-xs font-bold leading-snug"></span>
+                                    <span x-text="seatLabel ? `${deliveryLocation} · ${seatLabel}` : deliveryLocation" class="font-sans text-xs font-bold leading-snug"></span>
                                 </div>
                             </div>
 

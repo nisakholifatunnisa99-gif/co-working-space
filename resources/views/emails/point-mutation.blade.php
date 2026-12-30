@@ -85,7 +85,7 @@
                                 </tr>
                                 @if ($kodeTransaksi)
                                     <tr>
-                                        <td style="color:#64748B;border-top:1px solid #F1F5F9;padding-left:0;">Kode Transaksi</td>
+                                        <td style="color:#64748B;border-top:1px solid #F1F5F9;padding-left:0;">Nomor Pesanan</td>
                                         <td style="text-align:right;font-weight:700;color:#1B3800;font-family:monospace;border-top:1px solid #F1F5F9;padding-right:0;">
                                             {{ $kodeTransaksi }}
                                         </td>

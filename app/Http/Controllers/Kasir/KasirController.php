@@ -20,11 +20,13 @@ use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
 use App\Services\KasirPosService;
 use App\Services\MidtransPaymentService;
+use App\Services\OrderNumberService;
 use App\Services\PricingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,6 +45,7 @@ class KasirController extends Controller
         private readonly CustomerContext $customerContext,
         private readonly AutoCheckoutService $autoCheckout,
         private readonly MidtransPaymentService $midtransPayment,
+        private readonly OrderNumberService $orderNumbers,
     ) {}
 
     public function menu(Request $request): View|RedirectResponse
@@ -62,8 +65,7 @@ class KasirController extends Controller
         $initialCategory = isset($seenSlugs[$requestedCategory]) ? $requestedCategory : 'semua';
 
         $draftCart = $this->readMenuCartDraft($request);
-        $nextTrxNumber = ((int) (Transaksi::query()->max('id_transaksi') ?? 0)) + 1;
-        $nextOrderCode = '#KSR-'.str_pad((string) $nextTrxNumber, 4, '0', STR_PAD_LEFT);
+        $nextOrderCode = $this->orderNumbers->previewNextCode();
 
         return view('kasir.menu', [
             'kasir' => $this->kasirMeta($now),
@@ -266,7 +268,7 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
         $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
-        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $latestPayment = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
 
@@ -651,7 +653,7 @@ class KasirController extends Controller
 
         $snapshot = is_array($transaksi->snapshot_harga) ? $transaksi->snapshot_harga : [];
         $autoPrintReceiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
-        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $latestPayment = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
 
@@ -1637,7 +1639,7 @@ class KasirController extends Controller
             $transaksi->refresh()->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
         }
 
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
             : $transaksi->pembayaran;
 
@@ -1650,7 +1652,7 @@ class KasirController extends Controller
             $syncRes = $this->midtransPayment->syncStatusFromMidtrans($pembayaran, $transaksi);
             if (in_array($syncRes['code'] ?? '', ['CONFIRMED', 'ALREADY_FINAL', 'KEDALUWARSA', 'DIBATALKAN'], true)) {
                 $transaksi->refresh()->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran', 'tahanPoin']);
-                $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+                $pembayaran = $transaksi->pembayaran instanceof Collection
                     ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
                     : $transaksi->pembayaran;
             }
@@ -1688,7 +1690,7 @@ class KasirController extends Controller
     public function syncMidtransPayment(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
     {
         $transaksi->loadMissing('pembayaran');
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
             : $transaksi->pembayaran;
 
@@ -1702,7 +1704,7 @@ class KasirController extends Controller
 
         $result = $this->midtransPayment->syncStatusFromMidtrans($pembayaran, $transaksi);
         $transaksi->refresh()->loadMissing('pembayaran');
-        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $latestPayment = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
             : $transaksi->pembayaran;
 
@@ -1825,7 +1827,7 @@ class KasirController extends Controller
     public function cancelMidtransPayment(Request $request, Transaksi $transaksi): JsonResponse|RedirectResponse
     {
         $transaksi->loadMissing('pembayaran');
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc('id_pembayaran')->first()
             : $transaksi->pembayaran;
 
@@ -1860,7 +1862,7 @@ class KasirController extends Controller
         $transaksi->loadMissing(['pembayaran', 'ruangan', 'detailMenu', 'pelanggan']);
         $transaksi = $this->syncPendingDynamicQrisIfNeeded($transaksi, $request->boolean('force'));
 
-        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $latestPayment = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
@@ -1894,7 +1896,7 @@ class KasirController extends Controller
         }
 
         $transaksi->loadMissing('pembayaran');
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
         $allowedMethods = ['midtrans', 'non_tunai', 'qris', 'qris_dinamis', 'kartu_bank', 'e_wallet'];
@@ -1908,7 +1910,7 @@ class KasirController extends Controller
         $result = $this->midtransPayment->simulateDynamicQrisSettlement($pembayaran, $transaksi);
         $transaksi->refresh()->loadMissing(['pembayaran', 'ruangan', 'detailMenu']);
 
-        $latestPayment = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $latestPayment = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
@@ -1932,7 +1934,7 @@ class KasirController extends Controller
     public function cancelDynamicQris(Request $request, Transaksi $transaksi): JsonResponse
     {
         $transaksi->loadMissing('pembayaran');
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
         if ($pembayaran === null) {
@@ -2029,7 +2031,7 @@ class KasirController extends Controller
             ->orderByDesc('id_transaksi')
             ->first();
 
-        $recentPaidPayment = $recentPaid?->pembayaran instanceof \Illuminate\Support\Collection
+        $recentPaidPayment = $recentPaid?->pembayaran instanceof Collection
             ? $recentPaid->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $recentPaid?->pembayaran;
         $recentPaidMethod = (string) ($recentPaid?->snapshot_harga['metode_pembayaran'] ?? ($recentPaidPayment?->metode_pembayaran ?? ''));
@@ -2056,7 +2058,7 @@ class KasirController extends Controller
 
     private function syncPendingDynamicQrisIfNeeded(Transaksi $transaksi, bool $force = false): Transaksi
     {
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
 
@@ -2101,7 +2103,7 @@ class KasirController extends Controller
         return [
             'id_transaksi' => (int) $transaksi->id_transaksi,
             'kode_transaksi' => (string) $transaksi->kode_transaksi,
-            'order_id' => (string) ($qrisMeta['order_id'] ?? (($transaksi->pembayaran instanceof \Illuminate\Support\Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->kode_order ?? '')),
+            'order_id' => (string) ($qrisMeta['order_id'] ?? (($transaksi->pembayaran instanceof Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->kode_order ?? '')),
             'customer_name' => (string) ($transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? 'Tamu Walk-in'),
             'summary' => $this->formatLocation($transaksi),
             'total_bayar' => (int) $transaksi->total_bayar,
@@ -2114,7 +2116,7 @@ class KasirController extends Controller
             'expiry_time' => $qrisMeta['expiry_time'] ?? ($expiresAt?->toIso8601String()),
             'expires_in_seconds' => $secondsRemaining,
             'status_transaksi' => (string) $transaksi->status_transaksi,
-            'status_pembayaran' => (string) (($transaksi->pembayaran instanceof \Illuminate\Support\Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->status_pembayaran ?? 'menunggu'),
+            'status_pembayaran' => (string) (($transaksi->pembayaran instanceof Collection ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first() : $transaksi->pembayaran)?->status_pembayaran ?? 'menunggu'),
             'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
         ];
     }

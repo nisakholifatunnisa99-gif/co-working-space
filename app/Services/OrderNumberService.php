@@ -11,33 +11,50 @@ class OrderNumberService
     public const OPERATIONAL_TZ = 'Asia/Jakarta';
 
     /**
-     * Menghasilkan pratinjau nomor pesanan berikutnya untuk hari ini (WIB) tanpa menulis ke database.
+     * Menghasilkan pratinjau nomor pesanan berikutnya (angka murni, mis. 001, 002, ...)
+     * tanpa menulis ke database.
      */
-    public function previewNextCode(string $prefix, bool $fullDate = false): string
+    public function previewNextCode(string $prefix = '', bool $fullDate = false): string
     {
-        $cleanPrefix = $this->normalizePrefix($prefix);
-        $datePart = $this->dateSegment($fullDate);
-        $patternPrefix = "{$cleanPrefix}-{$datePart}-";
+        $nextSeq = $this->nextNumericOrderSequence();
 
-        $nextSeq = $this->nextDailySequence('kode_transaksi', $patternPrefix);
-
-        return $this->formatCandidate($patternPrefix, $nextSeq);
+        return $this->formatOrderNumber($nextSeq);
     }
 
     /**
-     * Menghasilkan nomor pesanan / kode transaksi unik secara atomik untuk hari ini (WIB).
+     * Menghasilkan nomor pesanan unik berbentuk angka murni (mis. 001, 002, ...)
+     * secara atomik agar mudah dipanggil di kasir maupun dapur.
      */
-    public function generateOrderCode(string $prefix, bool $fullDate = false): string
+    public function generateOrderCode(string $prefix = '', bool $fullDate = false): string
+    {
+        $this->acquireTransactionLock('order_code:numeric');
+
+        $seq = $this->nextNumericOrderSequence();
+
+        for ($attempt = 0; $attempt < 50; $attempt++) {
+            $candidate = $this->formatOrderNumber($seq + $attempt);
+            if (! Transaksi::query()->where('kode_transaksi', $candidate)->exists()) {
+                return $candidate;
+            }
+        }
+
+        do {
+            $fallback = (string) ((int) now(self::OPERATIONAL_TZ)->format('Ymd') + random_int(100000, 999999));
+        } while (Transaksi::query()->where('kode_transaksi', $fallback)->exists());
+
+        return $fallback;
+    }
+
+    /**
+     * Menghasilkan ID order pembayaran unik (untuk Midtrans / internal)
+     * agar tidak bentrok lintas lingkungan meskipun nomor pesanan berupa angka pendek.
+     */
+    public function generatePaymentOrderId(string $orderNumber, string $prefix = 'ORD'): string
     {
         $cleanPrefix = $this->normalizePrefix($prefix);
-        $datePart = $this->dateSegment($fullDate);
-        $patternPrefix = "{$cleanPrefix}-{$datePart}-";
+        $datePart = $this->dateSegment(true);
 
-        return $this->generateUniqueSequentialCode(
-            column: 'kode_transaksi',
-            patternPrefix: $patternPrefix,
-            lockKey: "order_code:{$cleanPrefix}:{$datePart}"
-        );
+        return "{$cleanPrefix}-{$datePart}-{$orderNumber}-".strtoupper(Str::random(4));
     }
 
     /**
@@ -73,6 +90,33 @@ class OrderNumberService
         } while (Transaksi::query()->where($column, $fallback)->exists());
 
         return $fallback;
+    }
+
+    private function nextNumericOrderSequence(): int
+    {
+        $existingValues = Transaksi::query()->pluck('kode_transaksi');
+
+        $maxSeq = 0;
+        foreach ($existingValues as $value) {
+            if (! is_string($value)) {
+                continue;
+            }
+
+            $trimmed = trim($value);
+            if ($trimmed !== '' && ctype_digit($trimmed)) {
+                $num = (int) $trimmed;
+                if ($num > $maxSeq) {
+                    $maxSeq = $num;
+                }
+            }
+        }
+
+        return $maxSeq + 1;
+    }
+
+    private function formatOrderNumber(int $seq): string
+    {
+        return str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
     }
 
     private function nextDailySequence(string $column, string $patternPrefix): int

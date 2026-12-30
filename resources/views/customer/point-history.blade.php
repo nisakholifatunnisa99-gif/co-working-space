@@ -163,7 +163,7 @@
                             name="search"
                             type="search"
                             value="{{ $filters['search'] ?? '' }}"
-                            placeholder="Cari kode transaksi, invoice, atau keterangan..."
+                            placeholder="Cari nomor pesanan, invoice, atau keterangan..."
                             class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] font-body text-xs text-[#333333] focus:outline-none focus:bg-white focus:border-[#94DD22]"
                         >
                     </div>

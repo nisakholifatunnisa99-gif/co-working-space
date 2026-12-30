@@ -168,7 +168,7 @@ class OwnerFinancialReportExportService
 
         $txHeaders = [
             'A' => 'No',
-            'B' => 'Kode Transaksi',
+            'B' => 'Nomor Pesanan',
             'C' => 'Nama Ruangan / Pesanan',
             'D' => 'Pembeli',
             'E' => 'Metode Bayar',

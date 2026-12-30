@@ -177,7 +177,7 @@
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-6">Kode Transaksi</th>
+                        <th class="py-3.5 px-6">Nomor Pesanan</th>
                         <th class="py-3.5 px-4">Nama Ruangan</th>
                         <th class="py-3.5 px-4">Pembeli</th>
                         <th class="py-3.5 px-4">Metode Bayar</th>
@@ -253,7 +253,7 @@
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-6">Kode Transaksi</th>
+                        <th class="py-3.5 px-6">Nomor Pesanan</th>
                         <th class="py-3.5 px-4">Nama Ruangan</th>
                         <th class="py-3.5 px-4">Nama Customer</th>
                         <th class="py-3.5 px-4">Tanggal</th>

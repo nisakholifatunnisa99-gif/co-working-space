@@ -217,7 +217,7 @@
             </div>
             <div class="col-span-2 lg:col-span-5">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Refund</label>
-                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode refund, kode transaksi, atau kustomer..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode refund, nomor pesanan, atau kustomer..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
             <div class="col-span-2 lg:col-span-1 flex justify-end">
                 @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar refund'])
@@ -233,7 +233,7 @@
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                         <th class="py-3.5 px-5">Refund</th>
                         <th class="py-3.5 px-4">Status</th>
-                        <th class="py-3.5 px-4">Kode Transaksi</th>
+                        <th class="py-3.5 px-4">Nomor Pesanan</th>
                         <th class="py-3.5 px-4">Nama Kustomer</th>
                         <th class="py-3.5 px-4">Alasan</th>
                         <th class="py-3.5 px-4">Nominal</th>

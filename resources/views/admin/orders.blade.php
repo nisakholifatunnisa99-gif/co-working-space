@@ -140,7 +140,7 @@
             </div>
             <div class="col-span-2 lg:col-span-3">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
-                <input x-model="search" @input="page = 1" type="search" placeholder="Cari kode transaksi, pelanggan, atau meja..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+                <input x-model="search" @input="page = 1" type="search" placeholder="Cari nomor pesanan, pelanggan, atau meja..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
             <div class="col-span-2 lg:col-span-1 flex justify-end">
                 @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat transaksi'])

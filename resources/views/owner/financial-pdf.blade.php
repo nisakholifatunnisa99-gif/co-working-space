@@ -267,7 +267,7 @@
         <thead>
             <tr>
                 <th class="text-center" style="width: 4%;">No</th>
-                <th style="width: 15%;">Kode Transaksi</th>
+                <th style="width: 15%;">Nomor Pesanan</th>
                 <th style="width: 29%;">Nama Ruangan / Pesanan</th>
                 <th style="width: 15%;">Pembeli</th>
                 <th style="width: 12%;">Metode Bayar</th>

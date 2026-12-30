@@ -240,7 +240,7 @@ class OnlineSpaceBookingService
             // Buat record pembayaran
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
-                'kode_order' => 'ORD-'.$kodeTransaksi,
+                'kode_order' => $this->orderNumberService->generatePaymentOrderId($kodeTransaksi, 'ORD'),
                 'penyedia_pembayaran' => $isZeroTotal ? 'internal' : 'midtrans',
                 'metode_pembayaran' => $isZeroTotal ? 'internal_zero' : null,
                 'jumlah_dibayar' => $quote['total_bayar'],

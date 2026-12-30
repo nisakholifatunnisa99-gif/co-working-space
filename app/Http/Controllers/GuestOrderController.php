@@ -47,17 +47,6 @@ class GuestOrderController extends Controller
             ->orderBy('id_ruangan')
             ->get();
 
-        $cafeTables = collect($this->tableQrService->cafeCatalog())
-            ->map(fn (array $table): array => [
-                'code' => $table['menu_code'],
-                'label' => $table['menu_label'],
-                'area' => $table['area'],
-                'zone' => $table['zone'],
-                'booked' => false,
-            ])
-            ->values()
-            ->all();
-
         $coworkRooms = $ruangans->map(fn (Ruangan $r): array => [
             'id' => (int) $r->id_ruangan,
             'name' => $r->nama_ruangan,
@@ -73,10 +62,10 @@ class GuestOrderController extends Controller
         $serviceData = [
             'cafe' => [
                 'label' => 'Cafe',
-                'desc' => 'Dine-in area kafe · pilih nomor meja',
+                'desc' => 'Dine-in area kafe · Indoor / Outdoor',
                 'enabled' => true,
                 'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
-                'tables' => $cafeTables,
+                'tables' => [],
             ],
             'cowork' => [
                 'label' => 'Coworking Space',

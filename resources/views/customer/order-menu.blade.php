@@ -6,7 +6,7 @@
     $serviceData = $serviceData ?? [
         'cafe' => [
             'label' => 'Cafe',
-            'desc' => 'Dine-in area kafe · pilih nomor meja',
+            'desc' => 'Dine-in area kafe · Indoor / Outdoor',
             'enabled' => true,
             'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
             'tables' => [],
@@ -114,7 +114,7 @@
                     this.seat = this.lockedTable.seat_code || this.lockedTable.code || '';
                 } else {
                     this.cafeLocation = this.serviceData.cafe?.locations?.[0] || 'Area Cafe Indoor';
-                    this.seat = (this.activeSeats || [])[0]?.code || '';
+                    this.seat = '';
                 }
             },
             get isTableLocked() { return Boolean(this.lockedTable && this.lockedTable.locked); },
@@ -132,7 +132,7 @@
                 return room && room.jenis_ruangan === 'shared' ? (room.seats || []) : [];
             },
             get needsSeatPicker() {
-                if (this.serviceType === 'cafe') return this.activeSeats.length > 0;
+                if (this.serviceType === 'cafe') return false;
                 return this.selectedCoworkRoom?.jenis_ruangan === 'shared';
             },
             get deliveryLocation() {
@@ -149,7 +149,7 @@
                     return this.lockedTable.label || this.lockedTable.code || 'Meja Terkunci';
                 }
                 if (this.serviceType === 'cafe') {
-                    return this.seat ? `Meja ${this.seat}` : 'Area Cafe';
+                    return '';
                 }
                 if (this.selectedCoworkRoom?.jenis_ruangan === 'private') {
                     return 'Ruang Private';
@@ -158,7 +158,9 @@
             },
             get deliveryBadgeText() {
                 const prefix = this.serviceType === 'cowork' ? 'Cowork' : 'Cafe';
-                return `${prefix} · ${this.deliveryLocation} · ${this.seatLabel}`;
+                return this.seatLabel
+                    ? `${prefix} · ${this.deliveryLocation} · ${this.seatLabel}`
+                    : `${prefix} · ${this.deliveryLocation}`;
             },
             get availableSeatsCount() { return this.activeSeats.filter((s) => !s.booked).length; },
             get cartSubtotal() { return this.cart.reduce((sum, i) => sum + i.price * i.qty, 0); },
@@ -238,10 +240,7 @@
             syncDefaultSeat() {
                 if (this.isTableLocked) return;
                 if (this.serviceType === 'cafe') {
-                    const tables = this.activeSeats;
-                    if (!tables.some((t) => t.code === this.seat)) {
-                        this.seat = tables[0]?.code || '';
-                    }
+                    this.seat = '';
                     return;
                 }
                 const room = this.selectedCoworkRoom;
@@ -395,7 +394,7 @@
                 </h1>
                 <p class="mt-1 font-body text-xs text-slate-500">
                     Pilih kopi, minuman non-kopi, pastry, dan makanan utama langsung ke
-                    <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-semibold text-[#1B3800]"></span>
+                    <span x-text="seatLabel ? `${deliveryLocation} · ${seatLabel}` : deliveryLocation" class="font-semibold text-[#1B3800]"></span>
                 </p>
             </div>
 
@@ -489,7 +488,7 @@
                             Detail Layanan &amp; Lokasi Pengantaran
                         </h2>
                         <p class="mt-0.5 font-body text-xs text-slate-600">
-                            Pilih layanan Cafe (nomor meja) atau Coworking Space (ruangan Private / kursi Shared).
+                            Pilih layanan Cafe (Area Indoor / Outdoor) atau Coworking Space (ruangan Private / kursi Shared).
                         </p>
                     </div>
 
@@ -519,7 +518,7 @@
                             </span>
                             <div>
                                 <span class="block font-sans text-xs font-bold text-[#1B3800]">Cafe</span>
-                                <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; pilih nomor meja</span>
+                                <span class="block font-body text-[11px] text-slate-500">Dine-in area kafe &middot; Indoor / Outdoor</span>
                             </div>
                         </button>
 
@@ -587,11 +586,11 @@
                     </p>
                 </div>
 
-                {{-- Pilih Nomor Meja (Cafe) / Pilih Kursi (Cowork Shared) --}}
-                <div x-show="needsSeatPicker" class="mt-4">
+                {{-- Pilih Kursi (Cowork Shared) --}}
+                <div x-cloak x-show="needsSeatPicker" class="mt-4">
                     <div class="flex items-center gap-4 mb-2">
-                        <span class="font-sans text-xs font-bold text-[#1B3800]" x-text="serviceType === 'cafe' ? 'Pilih Nomor Meja Cafe' : 'Pilih Kursi Ruangan'"></span>
-                        <span x-text="`Tersedia: ${availableSeatsCount} ${serviceType === 'cafe' ? 'meja' : 'kursi'}`" class="font-body text-[11px] text-slate-500"></span>
+                        <span class="font-sans text-xs font-bold text-[#1B3800]">Pilih Kursi Ruangan</span>
+                        <span x-text="`Tersedia: ${availableSeatsCount} kursi`" class="font-body text-[11px] text-slate-500"></span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -743,7 +742,7 @@
                         </h2>
                         <div class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F6EE] border border-[#C3E69A]/80 text-[#1B3800]">
                             <iconify-icon icon="lucide:map-pin" width="13" height="13" class="text-[#5b8e09] shrink-0"></iconify-icon>
-                            <span x-text="`${deliveryLocation} · ${seatLabel}`" class="font-sans text-xs font-bold leading-snug"></span>
+                            <span x-text="seatLabel ? `${deliveryLocation} · ${seatLabel}` : deliveryLocation" class="font-sans text-xs font-bold leading-snug"></span>
                         </div>
                     </div>
 
