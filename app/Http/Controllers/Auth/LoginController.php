@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\Pengguna;
+use App\Services\AuditLogService;
 use App\Services\GuestOrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class LoginController extends Controller
 {
     public function __construct(
         private readonly GuestOrderService $guestOrderService,
+        private readonly AuditLogService $auditLog,
     ) {}
 
     public function show(Request $request): View
@@ -71,6 +73,15 @@ class LoginController extends Controller
         Auth::login($pengguna, $request->boolean('remember'));
         $request->session()->regenerate();
         $request->session()->put('kasir_login_at', now('Asia/Jakarta')->toIso8601String());
+
+        $this->auditLog->record(
+            aksi: 'login',
+            modul: 'auth',
+            pelaku: $pengguna,
+            tabelTarget: 'pengguna',
+            idTarget: (int) $pengguna->id_pengguna,
+            alamatIp: $request->ip()
+        );
 
         if ($this->guestOrderService->hasPendingOrder($request)) {
             if ($pengguna->peran !== Pengguna::PERAN_PELANGGAN || ! $request->boolean('continue_guest_order', true)) {
@@ -129,6 +140,19 @@ class LoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $pengguna = Auth::user();
+
+        if ($pengguna instanceof Pengguna) {
+            $this->auditLog->record(
+                aksi: 'logout',
+                modul: 'auth',
+                pelaku: $pengguna,
+                tabelTarget: 'pengguna',
+                idTarget: (int) $pengguna->id_pengguna,
+                alamatIp: $request->ip()
+            );
+        }
+
         Auth::logout();
 
         $request->session()->invalidate();

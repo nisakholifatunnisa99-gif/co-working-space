@@ -257,9 +257,9 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
         $service = app(RolePermissionService::class);
 
-        // Pastikan 30 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
+        // Pastikan seluruh modul (termasuk laporan produktivitas & ekspornya) tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
         $matrix = $service->getMatrix();
-        $this->assertCount(30, $matrix);
+        $this->assertCount(33, $matrix);
         $this->assertDatabaseHas('pengaturan_sistem', [
             'kunci_pengaturan' => RolePermissionService::SETTING_KEY,
         ]);

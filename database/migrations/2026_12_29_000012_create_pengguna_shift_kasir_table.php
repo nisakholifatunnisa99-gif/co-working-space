@@ -8,7 +8,7 @@ return new class extends Migration
     public function up(): void
     {
         DB::statement(<<<'SQL'
-            CREATE TABLE pengguna_shift_kasir (
+            CREATE TABLE IF NOT EXISTS pengguna_shift_kasir (
                 id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 id_pengguna BIGINT NOT NULL REFERENCES pengguna(id_pengguna) ON DELETE CASCADE,
                 id_shift BIGINT NOT NULL REFERENCES shift_kasir(id_shift) ON DELETE CASCADE,
@@ -19,7 +19,7 @@ return new class extends Migration
             )
         SQL);
 
-        DB::statement('CREATE INDEX idx_pengguna_shift_kasir_user ON pengguna_shift_kasir (id_pengguna, urutan)');
+        DB::statement('CREATE INDEX IF NOT EXISTS idx_pengguna_shift_kasir_user ON pengguna_shift_kasir (id_pengguna, urutan)');
 
         $hasMalam = DB::table('shift_kasir')->where('nama_shift', 'Shift Malam')->exists();
         if (! $hasMalam) {

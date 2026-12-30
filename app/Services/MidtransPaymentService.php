@@ -863,10 +863,16 @@ class MidtransPaymentService
                 }
 
                 $tz = AvailabilityService::OPERATIONAL_TZ;
+                $nowWib = now($tz);
+                $waktuMulaiWib = $transaksi->waktu_mulai?->copy()->timezone($tz);
+                $waktuSelesaiWib = $transaksi->waktu_selesai?->copy()->timezone($tz);
                 $shouldDirectCheckin = (bool) ($snapshot['direct_checkin_on_pay'] ?? false)
                     && (int) $transaksi->subtotal_ruangan > 0
-                    && $transaksi->waktu_mulai !== null
-                    && $transaksi->waktu_mulai->copy()->timezone($tz)->isSameDay(now($tz));
+                    && $waktuMulaiWib !== null
+                    && $waktuSelesaiWib !== null
+                    && $waktuMulaiWib->isSameDay($nowWib)
+                    && $nowWib->greaterThanOrEqualTo($waktuMulaiWib)
+                    && $nowWib->lessThan($waktuSelesaiWib);
                 $finalTxStatus = $shouldDirectCheckin ? 'checkin' : 'terkonfirmasi';
 
                 $transaksi->forceFill([

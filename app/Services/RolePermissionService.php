@@ -240,6 +240,24 @@ class RolePermissionService
                 'urutan' => 30,
                 'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
+            [
+                'code' => 'laporan_produktivitas',
+                'module' => 'Laporan Produktivitas Akun',
+                'urutan' => 31,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_produktivitas_pdf',
+                'module' => 'Ekspor Laporan Produktivitas PDF',
+                'urutan' => 32,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_produktivitas_excel',
+                'module' => 'Ekspor Laporan Produktivitas Excel',
+                'urutan' => 33,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
+            ],
         ];
     }
 
@@ -788,6 +806,15 @@ class RolePermissionService
                 'route' => 'owner.financial',
                 'active' => 'owner.financial*',
                 'icon' => 'lucide:landmark',
+            ],
+            [
+                'modules' => ['laporan_produktivitas'],
+                'primary' => [Pengguna::PERAN_OWNER],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Laporan Produktivitas',
+                'route' => 'owner.productivity',
+                'active' => 'owner.productivity*',
+                'icon' => 'lucide:activity',
             ],
         ];
 

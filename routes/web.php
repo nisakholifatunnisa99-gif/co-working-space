@@ -27,6 +27,7 @@ use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
 use App\Http\Controllers\Owner\FinancialReportController as OwnerFinancialReportController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
 use App\Http\Controllers\Owner\OwnerController;
+use App\Http\Controllers\Owner\ProductivityReportController as OwnerProductivityReportController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -362,6 +363,15 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account'])->
     Route::get('/laporan-operasional/export/excel', [OwnerOperationalReportController::class, 'exportExcel'])
         ->middleware(['permission:ekspor_laporan_operasional_excel,R,owner,R|C|U|D|A', 'throttle:report-export'])
         ->name('operational.export.excel');
+    Route::get('/laporan-produktivitas', [OwnerProductivityReportController::class, 'index'])
+        ->middleware('permission:laporan_produktivitas,R,owner,R|C|U|D|A')
+        ->name('productivity');
+    Route::get('/laporan-produktivitas/export/pdf', [OwnerProductivityReportController::class, 'exportPdf'])
+        ->middleware(['permission:ekspor_laporan_produktivitas_pdf,R,owner,R|C|U|D|A', 'throttle:report-export'])
+        ->name('productivity.export.pdf');
+    Route::get('/laporan-produktivitas/export/excel', [OwnerProductivityReportController::class, 'exportExcel'])
+        ->middleware(['permission:ekspor_laporan_produktivitas_excel,R,owner,R|C|U|D|A', 'throttle:report-export'])
+        ->name('productivity.export.excel');
     Route::get('/laporan-keuangan', [OwnerFinancialReportController::class, 'index'])
         ->middleware('permission:laporan_keuangan,R,owner,R|C|U|D|A')
         ->name('financial');

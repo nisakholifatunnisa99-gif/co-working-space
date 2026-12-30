@@ -118,6 +118,20 @@
             get isBookingToday() {
                 return this.date === this.todayYmd;
             },
+            get canDirectCheckinToday() {
+                if (!this.isBookingToday || this.startHour === null || this.startHour === '' || !this.endHour) return false;
+                try {
+                    const parts = new Intl.DateTimeFormat('en-GB', {
+                        timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false,
+                    }).formatToParts(new Date());
+                    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+                    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+                    const nowMinutes = hour * 60 + minute;
+                    return nowMinutes >= Number(this.startHour) * 60 && nowMinutes < Number(this.endHour) * 60;
+                } catch {
+                    return false;
+                }
+            },
             get effectiveParticipants() {
                 return this.isShared ? Math.max(1, this.selectedSeatIds.length) : Math.max(1, Number(this.participants) || 1);
             },
@@ -584,7 +598,7 @@
                             uang_diterima: this.paymentMethod === 'tunai'
                                 ? (this.uangDiterimaText !== '' ? this.cashReceivedNumeric : this.totalPay)
                                 : null,
-                            direct_checkin: this.isBookingToday && this.directCheckin,
+                            direct_checkin: this.canDirectCheckinToday && this.directCheckin,
                             catatan: this.catatan,
                         }),
                     });
@@ -1176,10 +1190,13 @@
 
                             {{-- Opsi Check-in & Catatan --}}
                             <div class="pt-3 border-t border-slate-100 space-y-3">
-                                <label x-show="isBookingToday" class="flex items-center gap-2.5 rounded-xl bg-[#F4F6EE] px-3.5 py-2.5 cursor-pointer">
+                                <label x-show="canDirectCheckinToday" class="flex items-center gap-2.5 rounded-xl bg-[#F4F6EE] px-3.5 py-2.5 cursor-pointer">
                                     <input x-model="directCheckin" type="checkbox" class="rounded accent-[#1B3800] w-4 h-4">
                                     <span class="font-sans text-xs font-bold text-[#1B3800]">Langsung Check-in sekarang (tamu langsung masuk ruangan)</span>
                                 </label>
+                                <p x-show="isBookingToday && !canDirectCheckinToday" class="font-sans text-[11px] text-slate-500">
+                                    Check-in langsung hanya tersedia jika waktu booking hari ini sudah dimulai.
+                                </p>
 
                                 <div>
                                     <label class="block font-sans text-[11px] font-extrabold uppercase tracking-wider text-[#1B3800] mb-1.5">

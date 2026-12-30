@@ -803,31 +803,40 @@ class SuperAdminController extends Controller
             'jam_akhir.different' => 'Jam akhir tidak boleh sama dengan jam mulai.',
         ]);
 
-        $shift = DB::transaction(function () use ($validated, $actor, $request): ShiftKasir {
-            $created = ShiftKasir::query()->create([
+        $result = DB::transaction(function () use ($validated, $actor, $request): array {
+            $attributes = [
                 'nama_shift' => $validated['nama_shift'],
                 'jam_mulai' => $validated['jam_mulai'].':00',
                 'jam_akhir' => $validated['jam_akhir'].':00',
-            ]);
+            ];
 
-            $this->auditLog->record(
-                aksi: 'tambah_shift_kasir',
-                modul: 'pengguna',
-                pelaku: $actor,
-                tabelTarget: 'shift_kasir',
-                idTarget: (int) $created->id_shift,
-                nilaiBaru: [
-                    'nama_shift' => $created->nama_shift,
-                    'jam_mulai' => $created->jam_mulai,
-                    'jam_akhir' => $created->jam_akhir,
-                ],
-                alamatIp: $request->ip()
-            );
+            $created = ShiftKasir::query()->firstOrNew($attributes);
+            $isNew = ! $created->exists;
+            if ($isNew) {
+                $created->save();
 
-            return $created;
+                $this->auditLog->record(
+                    aksi: 'tambah_shift_kasir',
+                    modul: 'pengguna',
+                    pelaku: $actor,
+                    tabelTarget: 'shift_kasir',
+                    idTarget: (int) $created->id_shift,
+                    nilaiBaru: [
+                        'nama_shift' => $created->nama_shift,
+                        'jam_mulai' => $created->jam_mulai,
+                        'jam_akhir' => $created->jam_akhir,
+                    ],
+                    alamatIp: $request->ip()
+                );
+            }
+
+            return [$created, $isNew];
         });
 
-        $message = "Shift {$shift->nama_shift} berhasil ditambahkan.";
+        [$shift, $isNew] = $result;
+        $message = $isNew
+            ? "Shift {$shift->nama_shift} berhasil ditambahkan."
+            : "Shift {$shift->nama_shift} dengan jam tersebut sudah tersedia.";
 
         if ($request->expectsJson()) {
             return response()->json([
