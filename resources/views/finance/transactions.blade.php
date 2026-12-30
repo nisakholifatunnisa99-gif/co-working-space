@@ -288,7 +288,7 @@
             <table class="w-full text-left border-collapse min-w-[960px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5 whitespace-nowrap">Kode Transaksi</th>
+                        <th class="py-3.5 px-5 whitespace-nowrap">Nomor Pesanan</th>
                         <th class="py-3.5 px-4 whitespace-nowrap">Tanggal &amp; Waktu</th>
                         <th class="py-3.5 px-4 whitespace-nowrap">Nama Pelanggan</th>
                         <th class="py-3.5 px-4">Nama Ruangan / Pesanan</th>

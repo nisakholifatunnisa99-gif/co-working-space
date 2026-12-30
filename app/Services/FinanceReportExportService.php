@@ -175,7 +175,7 @@ class FinanceReportExportService
         // Row 11: Table Header
         $headers = [
             'A' => 'No',
-            'B' => 'Kode Transaksi',
+            'B' => 'Nomor Pesanan',
             'C' => 'Nama Ruangan / Pesanan',
             'D' => 'Pembeli',
             'E' => 'Metode Bayar',
@@ -345,7 +345,7 @@ class FinanceReportExportService
         // Row 11: Table Header
         $headers = [
             'A' => 'No',
-            'B' => 'Kode Transaksi',
+            'B' => 'Nomor Pesanan',
             'C' => 'Tanggal & Waktu',
             'D' => 'Nama Pelanggan',
             'E' => 'Nama Ruangan / Pesanan',

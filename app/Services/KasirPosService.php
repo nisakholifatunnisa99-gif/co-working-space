@@ -18,6 +18,7 @@ use App\Models\Ruangan;
 use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -33,6 +34,7 @@ class KasirPosService
         private readonly CustomerContext $customerContext,
         private readonly AuditLogService $auditLogService,
         private readonly MidtransPaymentService $midtransPaymentService,
+        private readonly OrderNumberService $orderNumberService,
     ) {}
 
     /**
@@ -449,7 +451,7 @@ class KasirPosService
 
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
-                'kode_order' => 'PAY-'.$kodeTransaksi,
+                'kode_order' => $this->orderNumberService->generatePaymentOrderId($kodeTransaksi, 'PAY'),
                 'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : ($usesMidtrans ? 'midtrans' : 'offline'),
                 'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
                 'jumlah_dibayar' => $totalBayar,
@@ -781,7 +783,7 @@ class KasirPosService
 
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
-                'kode_order' => 'PAY-'.$kodeTransaksi,
+                'kode_order' => $this->orderNumberService->generatePaymentOrderId($kodeTransaksi, 'PAY'),
                 'penyedia_pembayaran' => $totalBayar === 0 ? 'internal' : ($usesMidtrans ? 'midtrans' : 'offline'),
                 'metode_pembayaran' => $totalBayar === 0 ? 'internal_zero' : $paymentMethod,
                 'jumlah_dibayar' => $totalBayar,
@@ -1277,7 +1279,7 @@ class KasirPosService
     private function finalizeDynamicQrisCharge(Transaksi $transaksi, Pengguna $kasir): Transaksi
     {
         $transaksi->loadMissing('pembayaran');
-        $pembayaran = $transaksi->pembayaran instanceof \Illuminate\Support\Collection
+        $pembayaran = $transaksi->pembayaran instanceof Collection
             ? $transaksi->pembayaran->sortByDesc(fn ($p) => $p->id_pembayaran ?? 0)->first()
             : $transaksi->pembayaran;
 
@@ -1346,23 +1348,11 @@ class KasirPosService
 
     private function generateUniqueKodeTransaksi(string $prefix): string
     {
-        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('ymd');
-
-        do {
-            $kode = strtoupper($prefix).'-'.$datePart.'-'.strtoupper(Str::random(4));
-        } while (Transaksi::query()->where('kode_transaksi', $kode)->exists());
-
-        return $kode;
+        return $this->orderNumberService->generateOrderCode($prefix);
     }
 
     private function generateUniqueInvoiceNumber(): string
     {
-        $datePart = now(AvailabilityService::OPERATIONAL_TZ)->format('Ymd');
-
-        do {
-            $invoice = 'INV-'.$datePart.'-'.strtoupper(Str::random(5));
-        } while (Transaksi::query()->where('nomor_invoice', $invoice)->exists());
-
-        return $invoice;
+        return $this->orderNumberService->generateInvoiceNumber();
     }
 }

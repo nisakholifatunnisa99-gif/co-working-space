@@ -245,7 +245,7 @@
             <div class="px-6 sm:px-8 pt-5 pb-4">
                 <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                        <span class="block font-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">Nomor Pesanan / Kode Transaksi</span>
+                        <span class="block font-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">Nomor Pesanan</span>
                         <span class="font-mono text-base sm:text-lg font-extrabold text-[#1B3800] tracking-wider select-all">{{ $transaksi->kode_transaksi }}</span>
                     </div>
                     <div class="sm:text-right">
@@ -501,7 +501,7 @@
             drawDash();
 
             const meta = [
-                ['Kode Transaksi', d.kode],
+                ['Nomor Pesanan', d.kode],
                 ['Nomor Invoice', d.invoice],
                 ['Waktu', d.waktu],
                 ['Kasir', d.kasir],

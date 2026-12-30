@@ -46,7 +46,7 @@
         $receiptExportData = [
             'is_menu_order' => $isMenuOrder,
             'receipt_title' => $isMenuOrder ? 'Struk Pesanan' : 'Struk Booking',
-            'code_label' => $isMenuOrder ? 'KODE PESANAN' : 'KODE BOOKING',
+            'code_label' => $isMenuOrder ? 'NOMOR PESANAN' : 'KODE BOOKING',
             'kode_transaksi' => (string) $transaksi->kode_transaksi,
             'nomor_invoice' => $transaksi->nomor_invoice ? (string) $transaksi->nomor_invoice : null,
             'waktu_transaksi' => $createdText,
@@ -158,7 +158,7 @@
             <div class="relative px-5 sm:px-7 pt-5 pb-4 bg-white">
                 <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 sm:px-5 py-4 text-center">
                     <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">
-                        {{ $isMenuOrder ? 'Kode Pesanan' : 'Kode Booking' }}
+                        {{ $isMenuOrder ? 'Nomor Pesanan' : 'Kode Booking' }}
                     </p>
                     <p class="mt-1 font-mono text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-wider break-all select-all">
                         {{ $transaksi->kode_transaksi }}
@@ -187,7 +187,7 @@
                 {{-- Metadata Transaksi --}}
                 <div class="rounded-2xl bg-slate-50/80 border border-slate-200/75 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div>
-                        <span class="block text-[11px] text-slate-500">Kode Transaksi</span>
+                        <span class="block text-[11px] text-slate-500">Nomor Pesanan</span>
                         <span class="font-mono font-bold text-[#1B3800] break-all">{{ $transaksi->kode_transaksi }}</span>
                     </div>
                     <div>
@@ -412,7 +412,7 @@
                 const innerPad = 28;
 
                 const detailRows = [
-                    ['Kode Transaksi', data.kode_transaksi, true],
+                    ['Nomor Pesanan', data.kode_transaksi, true],
                     ['Nama Pemesan', data.nama_pemesan, false],
                     ['Waktu', data.waktu_transaksi || '-', false],
                 ];
