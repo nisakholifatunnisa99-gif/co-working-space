@@ -51,18 +51,6 @@ class OrderMenuController extends Controller
             ->orderBy('id_ruangan')
             ->get();
 
-        // Area Cafe: nomor meja indoor (IN-01..IN-08) & outdoor (OUT-01..OUT-04) sinkron dengan katalog QR Meja
-        $cafeTables = collect($this->tableQrService->cafeCatalog())
-            ->map(fn (array $table): array => [
-                'code' => $table['menu_code'],
-                'label' => $table['menu_label'],
-                'area' => $table['area'],
-                'zone' => $table['zone'],
-                'booked' => false,
-            ])
-            ->values()
-            ->all();
-
         // Coworking Space: seluruh ruangan aktif (Private & Shared beserta kursi aktifnya)
         $coworkRooms = $ruangans->map(fn (Ruangan $r): array => [
             'id' => (int) $r->id_ruangan,
@@ -79,10 +67,10 @@ class OrderMenuController extends Controller
         $serviceData = [
             'cafe' => [
                 'label' => 'Cafe',
-                'desc' => 'Dine-in area kafe · pilih nomor meja',
+                'desc' => 'Dine-in area kafe · Indoor / Outdoor',
                 'enabled' => true,
                 'locations' => ['Area Cafe Indoor', 'Area Cafe Outdoor'],
-                'tables' => $cafeTables,
+                'tables' => [],
             ],
             'cowork' => [
                 'label' => 'Coworking Space',
@@ -454,7 +442,7 @@ class OrderMenuController extends Controller
 
                 $pembayaran = Pembayaran::create([
                     'id_transaksi' => $transaksi->id_transaksi,
-                    'kode_order' => 'ORD-'.$kode,
+                    'kode_order' => $this->orderNumberService->generatePaymentOrderId($kode, 'ORD'),
                     'penyedia_pembayaran' => $isZeroTotal ? 'internal' : 'midtrans',
                     'metode_pembayaran' => $isZeroTotal ? 'internal_zero' : null,
                     'jumlah_dibayar' => $totalBayar,

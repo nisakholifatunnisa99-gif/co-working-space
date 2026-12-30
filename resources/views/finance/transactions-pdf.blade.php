@@ -271,7 +271,7 @@
         <thead>
             <tr>
                 <th class="text-center" style="width: 4%;">No</th>
-                <th style="width: 14%;">Kode Transaksi</th>
+                <th style="width: 14%;">Nomor Pesanan</th>
                 <th style="width: 14%;">Tanggal &amp; Waktu</th>
                 <th style="width: 14%;">Nama Pelanggan</th>
                 <th style="width: 22%;">Nama Ruangan / Pesanan</th>

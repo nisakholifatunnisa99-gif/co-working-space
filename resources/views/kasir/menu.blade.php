@@ -6,7 +6,7 @@
     $catalogItems = $catalogItems ?? [];
     $initialCategory = $initialCategory ?? 'semua';
     $initialCart = $initialCart ?? [];
-    $nextOrderCode = $nextOrderCode ?? ('KSR-'.\Carbon\Carbon::now('Asia/Jakarta')->format('ymd').'-0001');
+    $nextOrderCode = $nextOrderCode ?? '001';
     $persenPajak = (float) ($persenPajak ?? 0);
 
     $posPayload = [

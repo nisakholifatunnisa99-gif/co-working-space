@@ -510,7 +510,7 @@ class GuestOrderService
 
             Pembayaran::query()->create([
                 'id_transaksi' => $transaksi->id_transaksi,
-                'kode_order' => 'ORD-'.$kode,
+                'kode_order' => app(OrderNumberService::class)->generatePaymentOrderId($kode, 'ORD'),
                 'penyedia_pembayaran' => 'midtrans',
                 'metode_pembayaran' => null,
                 'jumlah_dibayar' => $subtotalMenu,
