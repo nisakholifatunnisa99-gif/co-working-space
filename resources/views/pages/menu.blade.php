@@ -256,7 +256,7 @@
                 this.syncUrl();
             }
         }"
-        x-init="$watch('category', () => syncUrl()); $watch('query', () => syncUrl())"
+        x-init="$watch('category', () => { syncUrl(); $nextTick(() => window.refreshPangrangoReveals && window.refreshPangrangoReveals()); }); $watch('query', () => { syncUrl(); $nextTick(() => window.refreshPangrangoReveals && window.refreshPangrangoReveals()); })"
         @scroll.window="showTop = window.scrollY > 320"
         @keydown.window="if ($event.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) { $event.preventDefault(); $refs.searchInput.focus(); }"
         class="bg-white pt-10 pb-20 sm:pt-12 sm:pb-24"
@@ -363,7 +363,7 @@
             </div>
 
             {{-- ================= GRID MENU (4 KOLOM DESKTOP) ================= --}}
-            <div x-ref="grid" class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div x-ref="grid" class="mt-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5 lg:gap-6">
                 @foreach ($menus as $idx => $item)
                     @php
                         $categoryName = is_object($item->category ?? null)
@@ -380,7 +380,8 @@
                         href="{{ route('menu.show', $item->id) }}"
                         x-show="matches(@js($categorySlug), @js(\Illuminate\Support\Str::lower($item->name . ' ' . $item->description . ' ' . $categoryName)))"
                         x-transition.opacity.duration.200ms
-                        class="menu-card bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                        class="reveal menu-card bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                        data-delay="{{ ($idx % 4) * 70 }}"
                         data-category="{{ $categorySlug }}"
                         data-category-label="{{ $categoryName }}"
                         data-search="{{ \Illuminate\Support\Str::lower($item->name . ' ' . $item->description . ' ' . $categoryName) }}"
@@ -426,7 +427,7 @@
                                 Rp {{ number_format((int) $item->price, 0, ',', '.') }}
                             </p>
 
-                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-200 shrink-0">
+                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5b8e09] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:translate-x-1 lg:group-hover:translate-x-0 transition-all duration-200 shrink-0">
                                 Detail
                                 <iconify-icon icon="lucide:arrow-right" width="14" height="14"></iconify-icon>
                             </span>

@@ -6,6 +6,7 @@ use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Ruangan;
+use App\Models\ShiftKasir;
 use App\Models\Transaksi;
 use App\Services\RolePermissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -256,9 +257,9 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
         $service = app(RolePermissionService::class);
 
-        // Pastikan 28 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
+        // Pastikan 30 modul tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
         $matrix = $service->getMatrix();
-        $this->assertCount(28, $matrix);
+        $this->assertCount(30, $matrix);
         $this->assertDatabaseHas('pengaturan_sistem', [
             'kunci_pengaturan' => RolePermissionService::SETTING_KEY,
         ]);
@@ -601,5 +602,261 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $this->flushSession()->actingAs($customer)->get(route('owner.audit'))->assertStatus(403);
         $this->flushSession()->actingAs($customer)->get(route('owner.financial.export.pdf'))->assertStatus(403);
         $this->flushSession()->actingAs($customer)->get(route('owner.operational.export.excel'))->assertStatus(403);
+    }
+
+    public function test_cross_role_grant_allows_non_customer_to_book_room_and_manage_own_transaction(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
+        $ruangan = Ruangan::query()->create([
+            'nama_ruangan' => 'Ruang Lintas Role',
+            'slug' => 'ruang-lintas-role',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 4,
+            'harga_ruangan' => 100000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+
+        // Default: admin & superadmin belum diberi pesan_ruangan_pelanggan -> createOnline ditolak
+        $this->assertFalse($admin->can('createOnline', Transaksi::class));
+        $this->assertFalse($superadmin->can('createOnline', Transaksi::class));
+
+        // Grant pesan_ruangan_pelanggan ke admin & superadmin
+        foreach (['admin', 'superadmin'] as $role) {
+            $this->flushSession()->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+                'module_code' => 'pesan_ruangan_pelanggan',
+                'role' => $role,
+                'perms' => ['C', 'R', 'U', 'D', 'A'],
+            ])->assertOk();
+        }
+
+        $this->assertTrue($admin->fresh()->can('createOnline', Transaksi::class));
+        $this->assertTrue($superadmin->fresh()->can('createOnline', Transaksi::class));
+
+        // Superadmin dapat membuat booking ruangan online & mengelola/membatalkan hold miliknya sendiri
+        $res = $this->flushSession()->actingAs($superadmin)
+            ->postJson(route('customer.spaces.store', $ruangan->id_ruangan), [
+                'date' => now('Asia/Jakarta')->addDays(4)->format('Y-m-d'),
+                'start_hour' => 10,
+                'duration' => 1,
+                'participants' => 1,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $ownTx = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+        $this->assertTrue($superadmin->fresh()->can('view', $ownTx));
+        $this->assertTrue($superadmin->fresh()->can('cancelHold', $ownTx));
+
+        // Superadmin tetap tidak boleh melihat transaksi milik pelanggan lain (anti-IDOR)
+        $customer = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $otherTx = Transaksi::query()->create([
+            'kode_transaksi' => 'PGW-OTHER-001',
+            'id_pelanggan' => $customer->id_pengguna,
+            'id_ruangan' => $ruangan->id_ruangan,
+            'sumber_transaksi' => 'online',
+            'waktu_mulai' => now('Asia/Jakarta')->addDays(5)->setTime(9, 0),
+            'waktu_selesai' => now('Asia/Jakarta')->addDays(5)->setTime(10, 0),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 100000,
+            'subtotal_menu' => 0,
+            'total_bayar' => 100000,
+            'snapshot_harga' => ['tarif' => 100000],
+            'status_transaksi' => 'menunggu_pembayaran',
+        ]);
+        $this->assertFalse($superadmin->fresh()->can('view', $otherTx));
+        $this->assertFalse($superadmin->fresh()->can('cancelHold', $otherTx));
+    }
+
+    public function test_member_points_rbac_split_kasir_history_and_unified_sidebar(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+        $owner = Pengguna::factory()->peran(Pengguna::PERAN_OWNER)->create();
+        $admin = Pengguna::factory()->peran(Pengguna::PERAN_ADMIN)->create();
+        $finance = Pengguna::factory()->peran(Pengguna::PERAN_FINANCE)->create();
+        $kasir = Pengguna::factory()->peran(Pengguna::PERAN_KASIR)->create();
+        $member = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create(['nama' => 'Member Test Poin']);
+
+        // 1. Unified sidebar Riwayat Transaksi (single entry pointing to finance.transactions)
+        foreach ([$admin, $finance, $owner, $superadmin] as $user) {
+            $homeRoute = match ($user->peran) {
+                Pengguna::PERAN_ADMIN => route('admin.dashboard'),
+                Pengguna::PERAN_FINANCE => route('finance.dashboard'),
+                Pengguna::PERAN_OWNER => route('owner.dashboard'),
+                default => route('superadmin.dashboard'),
+            };
+
+            $this->flushSession()->actingAs($user)->get($homeRoute)
+                ->assertOk()
+                ->assertSee(route('finance.transactions'), false)
+                ->assertDontSee('Riwayat Transaksi (Admin)')
+                ->assertDontSee('Riwayat Transaksi (Finance)');
+        }
+
+        // 2. Riwayat transaksi kasir terpisah dari finance/admin/owner
+        $this->flushSession()->actingAs($kasir)->get(route('kasir.transactions'))->assertOk();
+        $this->flushSession()->actingAs($kasir)->get(route('finance.transactions'))->assertStatus(403);
+
+        foreach ([$admin, $finance, $owner] as $user) {
+            $this->flushSession()->actingAs($user)->get(route('finance.transactions'))->assertOk();
+            $this->flushSession()->actingAs($user)->get(route('kasir.transactions'))->assertStatus(403);
+        }
+
+        // 3. Poin Member default access
+        foreach ([$kasir, $admin, $superadmin, $owner] as $user) {
+            $this->flushSession()->actingAs($user)->get(route('member-points.index'))
+                ->assertOk()
+                ->assertSee('Member Test Poin');
+        }
+        $this->flushSession()->actingAs($finance)->get(route('member-points.index'))->assertStatus(403);
+        $this->flushSession()->actingAs($member)->get(route('member-points.index'))->assertStatus(403);
+
+        // 4. Penyesuaian poin (tambah, tolak negatif, kurangi) & riwayat mutasi
+        $this->flushSession()->actingAs($kasir)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'add',
+                'amount' => 50,
+                'reason' => 'Bonus loyalitas uji coba',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('total_poin', 50);
+
+        $this->flushSession()->actingAs($kasir)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'subtract',
+                'amount' => 100,
+                'reason' => 'Melebihi saldo',
+            ])
+            ->assertStatus(422);
+
+        $this->flushSession()->actingAs($admin)
+            ->postJson(route('member-points.adjust', $member), [
+                'direction' => 'subtract',
+                'amount' => 20,
+                'reason' => 'Koreksi poin uji coba',
+            ])
+            ->assertOk()
+            ->assertJsonPath('total_poin', 30);
+
+        $this->flushSession()->actingAs($owner)
+            ->getJson(route('member-points.history', $member))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('member.total_poin', 30)
+            ->assertJsonCount(2, 'mutations');
+
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'penyesuaian_poin_member',
+            'modul' => 'poin_member',
+            'tabel_target' => 'poin',
+        ]);
+    }
+
+    public function test_superadmin_can_create_assign_and_delete_kasir_shifts(): void
+    {
+        $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
+
+        // 1. Halaman manajemen akun memuat daftar shift bawaan & form tambah shift
+        $this->actingAs($superadmin)
+            ->get(route('superadmin.accounts'))
+            ->assertOk()
+            ->assertSee('Shift Pagi')
+            ->assertSee('Tambah Shift');
+
+        // 2. Super Admin menambah shift kasir baru
+        $createShiftRes = $this->actingAs($superadmin)
+            ->postJson(route('superadmin.shifts.store'), [
+                'nama_shift' => 'Shift Malam',
+                'jam_mulai' => '17:00',
+                'jam_akhir' => '21:00',
+            ]);
+
+        $createShiftRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('shift.nama_shift', 'Shift Malam')
+            ->assertJsonPath('shift.jam_mulai', '17:00')
+            ->assertJsonPath('shift.jam_akhir', '21:00');
+
+        $shiftId = (int) $createShiftRes->json('shift.id');
+        $this->assertDatabaseHas('shift_kasir', [
+            'id_shift' => $shiftId,
+            'nama_shift' => 'Shift Malam',
+        ]);
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'tambah_shift_kasir',
+            'tabel_target' => 'shift_kasir',
+            'id_target' => $shiftId,
+        ]);
+
+        // 3. Super Admin membuat akun Kasir dengan shift yang baru dibuat
+        $createKasirRes = $this->actingAs($superadmin)
+            ->postJson(route('superadmin.accounts.store'), [
+                'name' => 'Barista Shift Malam',
+                'email' => 'barista.malam@example.com',
+                'phone' => '081233344455',
+                'role' => 'Kasir',
+                'shift_id' => $shiftId,
+                'status' => 'Aktif',
+                'password' => 'Rahasia123!',
+            ]);
+
+        $createKasirRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('account.role', 'Kasir')
+            ->assertJsonPath('account.shift_id', $shiftId)
+            ->assertJsonPath('account.shift_label', 'Shift Malam (17:00–21:00)');
+
+        $kasir = Pengguna::query()->findOrFail((int) $createKasirRes->json('account.id'));
+        $this->assertSame($shiftId, (int) $kasir->id_shift_kasir);
+
+        // Kasir yang login menampilkan nama shift yang ditugaskan
+        $this->flushSession()->actingAs($kasir)
+            ->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Shift Malam');
+
+        // 4. Menghapus shift melepas relasi di akun Kasir tanpa error FK dan mencatat audit
+        $this->flushSession()->actingAs($superadmin)
+            ->deleteJson(route('superadmin.shifts.destroy', ['shiftKasir' => $shiftId]))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('deleted_id', $shiftId);
+
+        $this->assertNull(ShiftKasir::query()->find($shiftId));
+        $this->assertNull($kasir->fresh()->id_shift_kasir);
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'hapus_shift_kasir',
+            'tabel_target' => 'shift_kasir',
+            'id_target' => $shiftId,
+        ]);
+
+        // 5. Super Admin menetapkan lebih dari 1 jadwal shift (kasir_shifts array) pada akun Kasir
+        $multiShiftRes = $this->flushSession()->actingAs($superadmin)
+            ->postJson(route('superadmin.accounts.store'), [
+                'name' => 'Kasir Double Shift',
+                'email' => 'kasir.double@example.com',
+                'phone' => '081277788899',
+                'role' => 'Kasir',
+                'kasir_shifts' => [
+                    ['nama_shift' => 'Shift Pagi', 'jam_mulai' => '08:00', 'jam_akhir' => '16:00'],
+                    ['nama_shift' => 'Shift Sore', 'jam_mulai' => '16:00', 'jam_akhir' => '21:00'],
+                ],
+                'status' => 'Aktif',
+                'password' => 'Rahasia123!',
+            ]);
+
+        $multiShiftRes->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonCount(2, 'account.kasir_shifts')
+            ->assertJsonPath('account.shift_label', 'Shift Pagi (08:00–16:00), Shift Sore (16:00–21:00)');
+
+        $doubleKasir = Pengguna::query()->findOrFail((int) $multiShiftRes->json('account.id'));
+        $this->assertCount(2, $doubleKasir->assignedKasirShifts());
+
+        $this->flushSession()->actingAs($doubleKasir)
+            ->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Shift Pagi &amp; Shift Sore', false);
     }
 }

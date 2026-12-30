@@ -23,7 +23,7 @@
     ];
 @endphp
 
-@section('title', 'Riwayat Transaksi Finance — Pangrango Space')
+@section('title', (auth()->user()?->peran === 'finance' ? 'Riwayat Transaksi Finance' : 'Riwayat Transaksi') . ' — Pangrango Space')
 
 @section('content')
     <script type="application/json" id="finance-transactions-config">@json($transactionsConfig)</script>
@@ -138,7 +138,7 @@
         {{-- Header & Tombol Ekspor --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
             <div>
-                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Riwayat Transaksi Finance</h1>
+                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">{{ auth()->user()?->peran === 'finance' ? 'Riwayat Transaksi Finance' : 'Riwayat Transaksi' }}</h1>
                 <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Daftar lengkap transaksi booking ruangan &amp; pesanan menu pelanggan dari database</p>
             </div>
 
@@ -285,7 +285,7 @@
 
         {{-- Tabel Transaksi --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[880px]">
+            <table class="w-full text-left border-collapse min-w-[960px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
                         <th class="py-3.5 px-5 whitespace-nowrap">Kode Transaksi</th>
@@ -294,7 +294,8 @@
                         <th class="py-3.5 px-4">Nama Ruangan / Pesanan</th>
                         <th class="py-3.5 px-4 whitespace-nowrap">Metode Bayar</th>
                         <th class="py-3.5 px-4 text-right whitespace-nowrap">Total Bayar</th>
-                        <th class="py-3.5 px-5 text-center whitespace-nowrap">Status</th>
+                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
+                        <th class="py-3.5 px-5 text-right whitespace-nowrap">Struk</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 font-body text-xs">
@@ -306,13 +307,22 @@
                             <td class="py-3.5 px-4 text-slate-700 leading-relaxed" x-text="t.room"></td>
                             <td class="py-3.5 px-4 font-sans text-[11px] font-semibold text-slate-600 whitespace-nowrap" x-text="t.method"></td>
                             <td class="py-3.5 px-4 text-right font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(t.total)"></td>
-                            <td class="py-3.5 px-5 text-center whitespace-nowrap">
+                            <td class="py-3.5 px-4 text-center whitespace-nowrap">
                                 <span :class="statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
+                            </td>
+                            <td class="py-3.5 px-5 text-right whitespace-nowrap">
+                                <a
+                                    :href="t.receipt_url"
+                                    class="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold whitespace-nowrap transition-colors"
+                                >
+                                    <iconify-icon icon="lucide:receipt" width="12" height="12" class="block"></iconify-icon>
+                                    <span>Struk</span>
+                                </a>
                             </td>
                         </tr>
                     </template>
                     <tr x-cloak x-show="filtered.length === 0">
-                        <td colspan="7" class="py-10 px-5 text-center text-slate-500">
+                        <td colspan="8" class="py-10 px-5 text-center text-slate-500">
                             <span x-show="transactions.length === 0">Belum ada riwayat transaksi di database.</span>
                             <span x-show="transactions.length > 0">Tidak ada transaksi yang cocok dengan filter pencarian.</span>
                         </td>

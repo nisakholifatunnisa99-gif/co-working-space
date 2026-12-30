@@ -615,6 +615,7 @@ class FinanceController extends Controller
                 'status' => $statusLabel,
                 'status_key' => $statusKey,
                 'is_paid' => $isPaid,
+                'receipt_url' => route('admin.orders.receipt', $trx),
             ];
         }
 

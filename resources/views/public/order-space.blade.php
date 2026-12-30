@@ -99,7 +99,7 @@
                     </div>
 
                     {{-- Card Form --}}
-                    <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                    <div class="reveal rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5" data-delay="60">
 
                         {{-- Tarif & Pax --}}
                         <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">

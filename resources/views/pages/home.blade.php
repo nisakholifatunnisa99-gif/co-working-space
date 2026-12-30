@@ -161,7 +161,7 @@
                     Temukan suasana nyaman untuk bekerja dan secangkir kopi untuk menemani harimu.
                 </p>
 
-                <div class="pg-hero-item mt-[3.5vh] grid grid-cols-2 sm:inline-flex items-center gap-3 sm:gap-4 w-full sm:w-auto max-w-[26rem] sm:max-w-none" style="animation-delay: 150ms;">
+                <div class="pg-hero-item mt-[3.5vh] grid grid-cols-1 min-[360px]:grid-cols-2 sm:inline-flex items-center gap-3 sm:gap-4 w-full sm:w-auto max-w-[26rem] sm:max-w-none" style="animation-delay: 150ms;">
                     <a
                         href="{{ url('/booking') }}"
                         class="inline-flex items-center justify-center gap-2 sm:min-w-[11rem] px-5 sm:px-6 py-[1.35vh] min-h-[2.75rem] rounded-full border border-[#94E214] bg-[#94E214] hover:bg-[#83CA10] text-[#1A3C0E] font-bold text-xs sm:text-sm shadow-lg shadow-lime-500/20 transition-all hover:scale-105 active:scale-95"
@@ -181,16 +181,16 @@
 
                 {{-- Statistik --}}
                 <div class="pg-hero-item mt-[4.5vh] flex items-center divide-x divide-white/30 text-white" style="animation-delay: 225ms;">
-                    <div class="pr-5 sm:pr-8">
-                        <p class="text-[clamp(1.35rem,2.9vh,1.875rem)] font-extrabold counter-value" data-target="{{ $stats['members'] }}" data-suffix="+">{{ $stats['members'] }}+</p>
+                    <div class="pr-4 sm:pr-8">
+                        <p class="text-[clamp(1.25rem,2.9vh,1.875rem)] font-extrabold counter-value" data-target="{{ $stats['members'] }}" data-suffix="+">{{ $stats['members'] }}+</p>
                         <p class="text-xs sm:text-sm text-slate-200 mt-0.5">Member</p>
                     </div>
-                    <div class="px-5 sm:px-8">
-                        <p class="text-[clamp(1.35rem,2.9vh,1.875rem)] font-extrabold counter-value" data-target="{{ $stats['spaces'] }}" data-suffix="+">{{ $stats['spaces'] }}+</p>
+                    <div class="px-4 sm:px-8">
+                        <p class="text-[clamp(1.25rem,2.9vh,1.875rem)] font-extrabold counter-value" data-target="{{ $stats['spaces'] }}" data-suffix="+">{{ $stats['spaces'] }}+</p>
                         <p class="text-xs sm:text-sm text-slate-200 mt-0.5">Spaces</p>
                     </div>
-                    <div class="pl-5 sm:pl-8">
-                        <p class="text-[clamp(1.35rem,2.9vh,1.875rem)] font-extrabold flex items-center gap-1.5">
+                    <div class="pl-4 sm:pl-8">
+                        <p class="text-[clamp(1.25rem,2.9vh,1.875rem)] font-extrabold flex items-center gap-1.5">
                             <iconify-icon icon="material-symbols:star" width="22" height="22" class="text-amber-400"></iconify-icon>
                             <span class="counter-value" data-target="{{ $stats['rating'] }}" data-decimal="true">{{ $stats['rating'] }}</span>
                         </p>
@@ -205,7 +205,7 @@
     <section id="fasilitas" class="bg-white">
         <div class="bg-[#1A3C0E] text-white py-[0.95vh] min-h-[2.1rem] flex items-center overflow-hidden border-y border-white/10">
             @php
-                $marqueeItems = ['CAFE & COWORKING', 'KOPI SPESIALTI', 'FLEXIBLE WORKSPACE', 'AREA KOLABORASI', 'RUANG RAPAT', 'WORK & CONNECT'];
+                $marqueeItems = ['CAFE & COWORKING', 'SPECIALTY COFFEE', 'FLEXIBLE WORKSPACE', 'COLLABORATION AREA', 'MEETING ROOM', 'WORK & CONNECT'];
             @endphp
             <div class="animate-marquee flex items-center gap-7 whitespace-nowrap">
                 @foreach (array_merge($marqueeItems, $marqueeItems) as $text)
@@ -298,7 +298,7 @@
                 </a>
             </div>
 
-            <div class="mt-[3.8vh] grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+            <div class="mt-[3.8vh] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
                 @foreach ($menus as $idx => $item)
                     <article
                         class="reveal bg-white rounded-3xl border border-slate-300 hover:border-[#94E214] overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
@@ -364,7 +364,7 @@
                 </a>
             </div>
 
-            <div class="mt-[4.2vh] grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
+            <div class="mt-[4.2vh] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
                 @foreach ($spaces as $idx => $space)
                     <article
                         class="reveal pg-dark-surface-card bg-[#F4F6EE] text-[#1B3800] rounded-3xl overflow-hidden border border-[#C3E69A]/25 shadow-[0_20px_42px_-14px_rgba(7,18,2,0.72),0_4px_12px_-4px_rgba(7,18,2,0.45)] hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"

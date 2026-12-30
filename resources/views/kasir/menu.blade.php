@@ -6,7 +6,7 @@
     $catalogItems = $catalogItems ?? [];
     $initialCategory = $initialCategory ?? 'semua';
     $initialCart = $initialCart ?? [];
-    $nextOrderCode = $nextOrderCode ?? '#KSR-0001';
+    $nextOrderCode = $nextOrderCode ?? ('KSR-'.\Carbon\Carbon::now('Asia/Jakarta')->format('ymd').'-0001');
     $persenPajak = (float) ($persenPajak ?? 0);
 
     $posPayload = [
@@ -28,7 +28,7 @@
         x-data="{
             search: '',
             activeCategory: 'semua',
-            orderCode: '#KSR-0001',
+            orderCode: '',
             persenPajak: 0,
             draftUrl: '',
             catalog: [],
@@ -41,7 +41,7 @@
                 if (!el) return;
                 const data = JSON.parse(el.textContent || '{}');
                 this.activeCategory = data.initialCategory || 'semua';
-                this.orderCode = data.orderCode || '#KSR-0001';
+                this.orderCode = data.orderCode || '';
                 this.persenPajak = Number(data.persenPajak) || 0;
                 this.draftUrl = data.draftUrl || '';
                 this.catalog = Array.isArray(data.catalog) ? data.catalog : [];
@@ -357,7 +357,7 @@
                         <span class="font-sans text-lg font-extrabold" x-text="formatRupiah(estimatedTotal)"></span>
                     </div>
                     <p class="font-body text-[11px] text-slate-400 pt-0.5">
-                        Pengaturan pelanggan/member, tukar poin, lokasi meja, dan pembayaran dilakukan di halaman Checkout.
+                        Pengaturan pelanggan/member, tukar poin, lokasi penyajian, dan pembayaran dilakukan di halaman Checkout.
                     </p>
                 </div>
 

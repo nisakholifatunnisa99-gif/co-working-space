@@ -27,12 +27,23 @@ class DashboardController extends Controller
             session(['kasir_login_at' => $loginAt->toIso8601String()]);
         }
 
+        $user = auth()->user();
+        $assignedShifts = $user?->assignedKasirShifts() ?? collect();
+
         $isMorningShift = (int) $loginAt->format('H') < 16;
-        $shiftBanner = $isMorningShift
-            ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
-            : 'SHIFT SORE · 16:00 – 21:00 WIB';
-        $shiftLabel = ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
-            . ' · Login ' . $loginAt->format('H:i') . ' WIB';
+        if ($assignedShifts->isNotEmpty()) {
+            $firstShift = $assignedShifts->first();
+            $shiftNames = $assignedShifts->pluck('nama_shift')->unique()->implode(' & ');
+            $shiftSchedules = $assignedShifts->map(fn ($s) => $s->jamMulaiRingkas().'–'.$s->jamAkhirRingkas())->implode(', ');
+            $shiftBanner = strtoupper($shiftNames).' · '.$shiftSchedules.' WIB';
+            $shiftLabel = $shiftNames.' · Login '.$loginAt->format('H:i').' WIB';
+        } else {
+            $shiftBanner = $isMorningShift
+                ? 'SHIFT PAGI · 08:00 – 16:00 WIB'
+                : 'SHIFT SORE · 16:00 – 21:00 WIB';
+            $shiftLabel = ($isMorningShift ? 'Shift Pagi' : 'Shift Sore')
+                .' · Login '.$loginAt->format('H:i').' WIB';
+        }
 
         $transactionsCount = (int) Transaksi::query()
             ->whereBetween('tanggal_dibuat', [$startOfDay, $endOfDay])
@@ -60,8 +71,6 @@ class DashboardController extends Controller
             ->where('status_transaksi', 'terkonfirmasi')
             ->whereDoesntHave('checkInOut', fn ($q) => $q->whereNotNull('waktu_check_in'))
             ->count();
-
-        $user = auth()->user();
 
         return view('kasir.dashboard', [
             'kasir' => (object) [

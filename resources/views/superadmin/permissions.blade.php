@@ -14,6 +14,54 @@
 
 @section('title', 'Manajemen Hak Akses Akun — Pangrango Space')
 
+@push('styles')
+    <style>
+        .perm-table-wrap {
+            max-height: calc(100dvh - 13.5rem);
+            overflow: auto;
+        }
+        .perm-table-wrap thead th {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background-color: #F4F6EE;
+            box-shadow: inset 0 -1px 0 #e2e8f0;
+        }
+        .perm-table-wrap thead th:first-child {
+            left: 0;
+            z-index: 30;
+        }
+        .perm-table-wrap tbody td:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 10;
+        }
+        @media (min-width: 1024px) {
+            .perm-table-wrap {
+                max-height: none;
+                overflow: visible;
+            }
+            .perm-table-wrap thead th {
+                top: var(--perm-sticky-top, 59px);
+            }
+            .perm-table-wrap thead th:first-child,
+            .perm-table-wrap tbody td:first-child {
+                position: static;
+            }
+            .perm-table-wrap thead th:first-child {
+                position: sticky;
+                border-top-left-radius: 1rem;
+            }
+            .perm-table-wrap thead th:last-child {
+                border-top-right-radius: 1rem;
+            }
+            .perm-table-wrap.is-pinned thead th {
+                box-shadow: inset 0 -1px 0 #cbd5e1, 0 8px 16px -10px rgba(27, 56, 0, 0.22);
+            }
+        }
+    </style>
+@endpush
+
 @section('content')
     <script type="application/json" id="superadmin-permissions-config">@json($permissionsConfig)</script>
 
@@ -35,7 +83,9 @@
                 beranda_admin: 'Halaman Beranda / Dashboard Admin',
                 manajemen_ruangan: 'CRUD Ruangan & Fasilitas ruangan',
                 manajemen_menu_paket: 'CRUD Menu, Kategori & Paket Menu',
-                riwayat_transaksi: 'Riwayat Transaksi Admin, Kasir & Finance',
+                riwayat_transaksi: 'Riwayat Transaksi terpadu (Admin, Finance & Owner)',
+                riwayat_transaksi_kasir: 'Riwayat Transaksi Kasir terpisah per shift (Pagi / Sore)',
+                poin_member: 'Halaman daftar, riwayat mutasi & penyesuaian Poin Member',
                 qr_code_meja: 'Halaman QR Code Meja dan Kursi',
                 riwayat_pengajuan: 'Halaman Riwayat Pengajuan perubahan Admin',
                 beranda_kasir: 'Halaman Beranda / Dashboard Kasir',
@@ -57,6 +107,7 @@
             },
             resetModalOpen: false,
             resetting: false,
+            isHeaderPinned: false,
             errorMsg: '',
             toast: '',
             init() {
@@ -69,6 +120,18 @@
                     this.updateUrl = cfg.updateUrl || '';
                     this.resetUrl = cfg.resetUrl || '';
                 }
+                const syncStickyMetrics = () => {
+                    const headerEl = document.querySelector('body > div > header');
+                    const headerH = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 59;
+                    document.documentElement.style.setProperty('--perm-sticky-top', `${headerH}px`);
+                    const wrap = this.$refs.permTableWrap;
+                    if (wrap) {
+                        this.isHeaderPinned = window.innerWidth >= 1024 && wrap.getBoundingClientRect().top <= headerH + 2;
+                    }
+                };
+                this.$nextTick(syncStickyMetrics);
+                window.addEventListener('scroll', syncStickyMetrics, { passive: true });
+                window.addEventListener('resize', syncStickyMetrics, { passive: true });
             },
             hasAccess(row, roleKey) {
                 const list = row?.perms?.[roleKey];
@@ -219,26 +282,30 @@
         </div>
 
         {{-- Tabel Matriks Centang Hak Akses --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[820px]">
+        <div
+            x-ref="permTableWrap"
+            :class="{ 'is-pinned': isHeaderPinned }"
+            class="perm-table-wrap rounded-2xl border border-slate-200 bg-white"
+        >
+            <table class="w-full text-left border-separate border-spacing-0 min-w-[820px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5 w-80">Modul / Fitur</th>
+                        <th class="py-3.5 px-5 w-80 bg-[#F4F6EE]">Modul / Fitur</th>
                         @foreach ($roleColumns as $col)
-                            <th class="py-3.5 px-3 text-center">{{ $col['label'] }}</th>
+                            <th class="py-3.5 px-3 text-center bg-[#F4F6EE]">{{ $col['label'] }}</th>
                         @endforeach
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200 font-body text-xs">
+                <tbody class="font-body text-xs">
                     <template x-for="(row, rowIdx) in matrix" :key="row.code">
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="py-3.5 px-5">
+                        <tr class="group hover:bg-slate-50/90 transition-colors">
+                            <td class="py-3.5 px-5 border-b border-slate-200 bg-white group-hover:bg-slate-50/90">
                                 <p class="font-sans text-xs font-bold text-[#1B3800]" x-text="row.module"></p>
                                 <p x-show="moduleHints[row.code]" class="mt-0.5 text-[10px] text-slate-400" x-text="moduleHints[row.code]"></p>
                             </td>
 
                             <template x-for="col in roleColumns" :key="col.key">
-                                <td class="py-3 px-3 text-center">
+                                <td class="py-3 px-3 text-center border-b border-slate-200">
                                     <label
                                         :class="isLocked(row, col.key) ? 'cursor-not-allowed opacity-75' : (savingCell !== null ? 'cursor-wait' : 'cursor-pointer')"
                                         :title="isLocked(row, col.key) ? 'Wajib aktif agar Superadmin tidak terkunci dari sistem' : `${col.label} — ${row.module}`"
@@ -272,7 +339,7 @@
                 <div x-show="resetModalOpen" x-transition.scale.95.duration.220ms @click.outside="if (!resetting) resetModalOpen = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Reset Hak Akses ke Default?</h3>
                     <p class="font-body text-xs text-slate-600 leading-relaxed">
-                        Seluruh centang hak akses pada 28 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
+                        Seluruh centang hak akses pada 30 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
                     </p>
                     <div class="flex items-center justify-end gap-2 pt-1">
                         <button @click="resetModalOpen = false" :disabled="Boolean(resetting)" type="button" class="px-4 py-2 rounded-full border border-slate-200 text-slate-600 font-sans text-xs font-bold hover:bg-slate-50 cursor-pointer">Batal</button>

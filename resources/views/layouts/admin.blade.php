@@ -62,7 +62,8 @@
             ['label' => 'Manajemen Ruangan',      'href' => route('admin.spaces'),      'active' => request()->routeIs('admin.spaces*'),                            'icon' => 'lucide:building-2',         'visible' => $canAccess('manajemen_ruangan', 'R')],
             ['label' => 'Manajemen Menu & Paket', 'href' => route('admin.menus'),       'active' => request()->routeIs('admin.menus*', 'admin.packages*'),          'icon' => 'lucide:coffee',             'visible' => $canAccess('manajemen_menu_paket', 'R')],
             ['label' => 'Manajemen Fasilitas',    'href' => route('admin.facilities'),  'active' => request()->routeIs('admin.facilities*'),                        'icon' => 'lucide:sliders-horizontal', 'visible' => $canAccess('manajemen_ruangan', 'R')],
-            ['label' => 'Riwayat Transaksi',      'href' => route('admin.orders'),      'active' => request()->routeIs('admin.orders*'),                            'icon' => 'lucide:receipt',            'badge' => $pendingOrdersBadge, 'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'Riwayat Transaksi',      'href' => route('finance.transactions'), 'active' => request()->routeIs('finance.transactions*', 'admin.orders*'),         'icon' => 'lucide:receipt',            'badge' => $pendingOrdersBadge, 'visible' => $canAccess('riwayat_transaksi', 'R')],
+            ['label' => 'Poin Member',            'href' => route('member-points.index'),  'active' => request()->routeIs('member-points.*'),                                'icon' => 'lucide:coins',              'visible' => $canAccess('poin_member', 'R')],
             ['label' => 'QR Code Meja',           'href' => route('admin.table-qr'),    'active' => request()->routeIs('admin.table-qr*'),                          'icon' => 'lucide:qr-code',            'visible' => $canAccess('qr_code_meja', 'R')],
             ['label' => 'Riwayat Pengajuan',      'href' => route('admin.submissions'), 'active' => request()->routeIs('admin.submissions*'),                       'icon' => 'lucide:history',            'visible' => $canAccess('riwayat_pengajuan', 'R')],
             ['label' => 'Ubah Password',          'href' => route('password.change'),   'active' => request()->routeIs('password.change'),                          'icon' => 'lucide:key-round',          'visible' => $canAccess('ubah_password', 'U') || $canAccess('ubah_password', 'R')],
@@ -82,10 +83,10 @@
         x-transition:leave="transition-transform duration-150 ease-in"
         x-transition:leave-start="translate-x-0"
         x-transition:leave-end="-translate-x-full"
-        class="fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 shadow-2xl flex flex-col justify-between px-4 py-6 will-change-transform print:hidden"
+        class="fixed top-0 left-0 z-50 h-dvh w-72 max-w-[85vw] bg-[#F4F6EE] border-r border-slate-200/80 shadow-2xl flex flex-col justify-between px-4 py-6 will-change-transform print:hidden"
     >
-        <div>
-            <div class="flex items-center justify-between px-2">
+        <div class="flex-1 min-h-0 flex flex-col">
+            <div class="flex items-center justify-between px-2 shrink-0">
                 <a href="{{ route('admin.dashboard') }}" wire:navigate class="flex items-center gap-3 group">
                     <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space Logo" class="w-9 h-9 object-contain">
                     <div class="leading-tight">
@@ -99,31 +100,33 @@
                 </button>
             </div>
 
-            <nav class="mt-8 space-y-1.5">
-                @foreach ($adminMenus as $nav)
-                    <a
-                        href="{{ $nav['href'] }}"
-                        wire:navigate
-                        @click="sidebarOpen = false"
-                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
-                    >
-                        <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
-                        <span class="flex-1 truncate">{{ $nav['label'] }}</span>
+            <div class="mt-6 flex-1 min-h-0 overflow-y-auto pr-1 pb-4">
+                <nav class="space-y-1.5">
+                    @foreach ($adminMenus as $nav)
+                        <a
+                            href="{{ $nav['href'] }}"
+                            wire:navigate
+                            @click="sidebarOpen = false"
+                            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 {{ $nav['active'] ? 'bg-[#1B3800] text-white font-semibold shadow-xs' : 'text-[#1B3800]/80 font-medium hover:bg-[#94DD22]/20 hover:text-[#1B3800]' }}"
+                        >
+                            <iconify-icon icon="{{ $nav['icon'] }}" width="16" height="16" class="shrink-0"></iconify-icon>
+                            <span class="flex-1 truncate">{{ $nav['label'] }}</span>
 
-                        @if (!empty($nav['badge']))
-                            <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}">
-                                {{ $nav['badge'] }}
-                            </span>
-                        @endif
-                    </a>
-                @endforeach
-            </nav>
+                            @if (!empty($nav['badge']))
+                                <span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center {{ $nav['active'] ? 'bg-[#94DD22] text-[#1B3800]' : 'bg-orange-100 text-orange-700' }}">
+                                    {{ $nav['badge'] }}
+                                </span>
+                            @endif
+                        </a>
+                    @endforeach
+                </nav>
 
-            @include('partials.extra-role-nav')
+                @include('partials.extra-role-nav')
+            </div>
         </div>
 
         {{-- Info Admin Bawah --}}
-        <div class="pt-4 border-t border-slate-200/80 px-2">
+        <div class="pt-4 border-t border-slate-200/80 px-2 shrink-0">
             <p class="font-sans text-xs font-bold text-[#1B3800]">{{ $adminName }}</p>
             <p class="font-body text-[11px] text-slate-500 mt-0.5">{{ $adminMeta }}</p>
 
@@ -138,30 +141,30 @@
     </aside>
 
     {{-- ================= KONTEN UTAMA ================= --}}
-    <div class="flex-1 min-w-0 flex flex-col bg-white">
-        <header class="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE] shadow-2xs print:hidden">
-            <div class="flex items-center gap-3">
+    <div class="flex-1 min-w-0 overflow-x-clip flex flex-col bg-white">
+        <header class="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 bg-[#F4F6EE] shadow-2xs print:hidden">
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <button
                     @click="sidebarOpen = !sidebarOpen"
                     type="button"
                     aria-label="Buka atau Tutup Menu"
                     title="Menu Navigasi (Ctrl+B)"
-                    class="group inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1B3800] border border-[#1B3800] text-white hover:bg-[#D7F59E] hover:text-[#1B3800] hover:border-[#94DD22] transition-all duration-200 shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
+                    class="group inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full bg-[#1B3800] border border-[#1B3800] text-white hover:bg-[#D7F59E] hover:text-[#1B3800] hover:border-[#94DD22] transition-all duration-200 shadow-xs hover:shadow-sm active:scale-95 cursor-pointer shrink-0"
                 >
                     <iconify-icon icon="lucide:panel-left-open" width="17" height="17" class="block text-[#94DD22] group-hover:text-[#1B3800] transition-colors"></iconify-icon>
                     <span class="hidden sm:inline font-sans text-xs font-bold">Menu</span>
                 </button>
 
-                <a href="{{ route('admin.dashboard') }}" wire:navigate class="flex items-center gap-2.5">
-                    <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain">
-                    <div class="leading-tight">
-                        <span class="block font-bold text-sm text-[#1B3800] tracking-tight">Pangrango Space</span>
+                <a href="{{ route('admin.dashboard') }}" wire:navigate class="flex items-center gap-2.5 min-w-0">
+                    <img src="{{ asset('images/logo-dark.png') }}" alt="Logo" class="w-8 h-8 object-contain shrink-0">
+                    <div class="leading-tight min-w-0">
+                        <span class="block font-bold text-sm text-[#1B3800] tracking-tight truncate">Pangrango Space</span>
                         <span class="block text-[10px] font-medium text-slate-500">Admin</span>
                     </div>
                 </a>
             </div>
 
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 shrink-0">
                 <div class="hidden sm:block text-right leading-tight">
                     <span class="block font-sans text-xs font-bold text-[#1B3800]">{{ $adminName }}</span>
                     <span class="block font-body text-[10px] text-slate-500">{{ $adminMeta }}</span>
@@ -172,7 +175,7 @@
             </div>
         </header>
 
-        <main class="flex-1 p-5 sm:p-8 lg:p-9 max-w-7xl mx-auto w-full">
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
             @yield('content')
         </main>
     </div>

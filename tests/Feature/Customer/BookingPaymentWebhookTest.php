@@ -129,15 +129,17 @@ class BookingPaymentWebhookTest extends TestCase
 
         Mail::assertSent(BookingConfirmedMail::class, fn (BookingConfirmedMail $m): bool => $m->hasTo($pelanggan->email));
 
-        // 4. Struk Booking (tanpa QR/barcode & simpan gambar PNG) & Riwayat Pesanan menampilkan status Terkonfirmasi
+        // 4. Struk Booking (tanpa QR/barcode, tanpa Cetak PDF, unduh PNG) & Riwayat Pesanan menampilkan status Terkonfirmasi
         $this->actingAs($pelanggan)
             ->get(route('customer.bookings.receipt', $transaksi))
             ->assertStatus(200)
             ->assertSee('Struk Booking')
             ->assertSee('Kode Booking')
-            ->assertSee('Simpan Gambar Struk (PNG)')
+            ->assertSee('Struk berhasil dicetak')
+            ->assertSee('Unduh Struk')
             ->assertSee($transaksi->kode_transaksi)
             ->assertSee($transaksi->nomor_invoice)
+            ->assertDontSee('Cetak Struk (PDF)')
             ->assertDontSee('eticket-qr')
             ->assertDontSee('Scan QR Check-in di Kasir')
             ->assertDontSee('Simpan PDF');
@@ -650,18 +652,19 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertRedirect($expectedReceiptUrl)
             ->assertSessionMissing('auto_print_receipt');
 
-        // Halaman struk pelanggan (meski dibuka dengan ?autoprint=1) TIDAK boleh memuat skrip window.print() otomatis
+        // Halaman struk pelanggan (meski dibuka dengan ?autoprint=1) TIDAK boleh memuat skrip cetak otomatis saat load
+        // (tombol manual "Cetak Struk" dari upstream tetap diizinkan)
         $this->actingAs($pelanggan)
             ->get($expectedReceiptUrl)
             ->assertOk()
             ->assertDontSee('data-auto-print-receipt="1"', false)
-            ->assertDontSee('window.print()', false);
+            ->assertDontSee("window.addEventListener('load'", false);
 
         $this->actingAs($pelanggan)
             ->get(route('customer.bookings.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]))
             ->assertOk()
             ->assertDontSee('data-auto-print-receipt="1"', false)
-            ->assertDontSee('window.print()', false);
+            ->assertDontSee("window.addEventListener('load'", false);
 
         // Membuka kembali halaman bayar pada transaksi yang sudah lunas langsung redirect ke struk tanpa autoprint
         $this->actingAs($pelanggan)
@@ -697,5 +700,92 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertOk()
             ->assertSee('data-auto-print-receipt="1"', false)
             ->assertSee('window.print()', false);
+    }
+
+    public function test_simulator_is_blocked_in_production_even_when_server_key_is_blank(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $pelanggan = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $ruangan = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', $ruangan->id_ruangan), [
+                'date' => now('Asia/Jakarta')->addDays(5)->format('Y-m-d'),
+                'start_hour' => 11,
+                'duration' => 1,
+                'participants' => 1,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+
+        config()->set('services.midtrans.server_key', '');
+        $originalEnv = $this->app['env'];
+        $this->app['env'] = 'production';
+
+        try {
+            $midtrans = app(MidtransPaymentService::class);
+            $this->assertFalse($midtrans->isSimulatorMode());
+            $this->assertSame('', $midtrans->activeServerKey());
+            $this->assertFalse($midtrans->verifySignature([
+                'order_id' => 'ORD-FAKE',
+                'status_code' => '200',
+                'gross_amount' => '100000.00',
+                'signature_key' => 'fake',
+            ]));
+
+            $this->actingAs($pelanggan)
+                ->withSession(['_token' => 'prod-test-token'])
+                ->post(route('customer.bookings.simulate', $transaksi), [
+                    '_token' => 'prod-test-token',
+                    'scenario' => 'settlement',
+                    'payment_type' => 'qris',
+                ])
+                ->assertStatus(403);
+
+            $this->actingAs($pelanggan)
+                ->get(route('customer.bookings.pay', $transaksi))
+                ->assertOk()
+                ->assertDontSee('Mode Sandbox Simulator');
+
+            $this->assertSame('menunggu_pembayaran', $transaksi->fresh()->status_transaksi);
+        } finally {
+            $this->app['env'] = $originalEnv;
+        }
+    }
+
+    public function test_sync_status_returns_already_final_for_paid_transaction_in_simulator_mode(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $pelanggan = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $ruangan = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+
+        config()->set('services.midtrans.server_key', '');
+
+        $res = $this->actingAs($pelanggan)
+            ->postJson(route('customer.spaces.store', $ruangan->id_ruangan), [
+                'date' => now('Asia/Jakarta')->addDays(6)->format('Y-m-d'),
+                'start_hour' => 13,
+                'duration' => 1,
+                'participants' => 1,
+                'agree_snk' => true,
+            ])->assertStatus(201);
+
+        $transaksi = Transaksi::query()->findOrFail($res->json('data.id_transaksi'));
+
+        $this->actingAs($pelanggan)
+            ->post(route('customer.bookings.simulate', $transaksi), [
+                'scenario' => 'settlement',
+                'payment_type' => 'qris',
+            ])
+            ->assertRedirect(route('customer.bookings.receipt', $transaksi));
+
+        $this->actingAs($pelanggan)
+            ->postJson(route('customer.bookings.sync-status', $transaksi))
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'code' => 'ALREADY_FINAL',
+            ]);
     }
 }

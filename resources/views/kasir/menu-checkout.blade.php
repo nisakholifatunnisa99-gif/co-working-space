@@ -51,12 +51,11 @@
 
             serviceType: 'cafe',
             cafeZone: 'indoor',
-            nomorMeja: 'IN-01',
             roomId: '',
             seatCode: '',
             catatan: '',
 
-            paymentMethod: 'qris',
+            paymentMethod: 'midtrans',
             uangDiterimaText: '',
             idempotencyKey: '',
 
@@ -98,12 +97,8 @@
                 const room = this.selectedRoom;
                 this.seatCode = room && Array.isArray(room.seats) && room.seats.length > 0 ? room.seats[0] : '';
             },
-            selectCafeTable(code, zone) {
-                this.nomorMeja = code;
-                if (zone) this.cafeZone = zone;
-            },
-            get currentTableZoneLabel() {
-                return String(this.nomorMeja).toUpperCase().startsWith('OUT-') ? 'Outdoor' : 'Indoor';
+            get cafeAreaLabel() {
+                return this.cafeZone === 'outdoor' ? 'Area Cafe Outdoor' : 'Area Cafe Indoor';
             },
             get subtotal() {
                 return this.items.reduce((sum, row) => sum + (Number(row.harga_satuan_saat_pesan) * Number(row.jumlah)), 0);
@@ -252,6 +247,93 @@
                 this.usePoints = true;
                 this.redeemPointsText = String(this.maxUsablePoints);
             },
+            async loadSnapJs(url, clientKey) {
+                if (window.snap) return true;
+                if (this._snapPromise) return this._snapPromise;
+                this._snapPromise = new Promise((resolve) => {
+                    const existing = document.querySelector('script[data-midtrans-snap]');
+                    if (existing) {
+                        existing.addEventListener('load', () => resolve(!!window.snap), { once: true });
+                        existing.addEventListener('error', () => resolve(false), { once: true });
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = url;
+                    script.setAttribute('data-client-key', clientKey || '');
+                    script.setAttribute('data-midtrans-snap', '1');
+                    script.onload = () => resolve(!!window.snap);
+                    script.onerror = () => resolve(false);
+                    document.head.appendChild(script);
+                });
+                return this._snapPromise;
+            },
+            async syncMidtransStatus(statusUrl) {
+                if (!statusUrl) return null;
+                try {
+                    const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+                    return await res.json().catch(() => null);
+                } catch (_) { return null; }
+            },
+            async openMidtransPayment(payload) {
+                const snap = payload.snap || {};
+                const token = snap.token_snap;
+                const statusUrl = payload.status_url;
+                const receiptUrl = payload.receipt_url;
+                const simulateUrl = payload.simulate_url;
+                const redirectToReceipt = () => { if (receiptUrl) window.location.href = receiptUrl; };
+
+                // Simulator mode (no real midtrans key): auto-simulate settlement then open receipt
+                if (snap.mode === 'simulator' && simulateUrl) {
+                    try {
+                        const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                        const simRes = await fetch(simulateUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
+                        const simPayload = await simRes.json().catch(() => ({}));
+                        if (simRes.ok && simPayload.ok) {
+                            window.location.href = simPayload.receipt_url || receiptUrl;
+                            return;
+                        }
+                    } catch (_) {}
+                    // fallback: poll status briefly then redirect
+                }
+
+                if (!token) {
+                    this.errorMessage = payload.message || 'Token pembayaran Midtrans tidak tersedia. Coba lagi.';
+                    return;
+                }
+
+                const loaded = await this.loadSnapJs(snap.snap_js_url, snap.client_key);
+                if (!loaded || !window.snap) {
+                    // Fallback: buka halaman transaksi agar bisa ditindaklanjuti
+                    this.errorMessage = 'Gagal memuat Midtrans Snap. Silakan coba lagi.';
+                    if (statusUrl) await this.syncMidtransStatus(statusUrl);
+                    return;
+                }
+
+                window.snap.pay(token, {
+                    onSuccess: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        window.location.href = (st && st.receipt_url) ? st.receipt_url : receiptUrl;
+                    },
+                    onPending: async () => {
+                        await this.syncMidtransStatus(statusUrl);
+                        window.location.href = receiptUrl;
+                    },
+                    onClose: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        if (st && st.paid) {
+                            window.location.href = st.receipt_url || receiptUrl;
+                            return;
+                        }
+                        // tetap arahkan ke struk/status transaksi menunggu
+                        window.location.href = receiptUrl;
+                    },
+                    onError: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        this.errorMessage = (st && st.message) ? st.message : 'Pembayaran Midtrans gagal atau dibatalkan.';
+                        if (st && st.paid) window.location.href = st.receipt_url || receiptUrl;
+                    }
+                });
+            },
             async submitCheckout() {
                 if (this.submitting || this.items.length === 0) return;
                 this.errorMessage = '';
@@ -288,7 +370,8 @@
                         body: JSON.stringify({
                             items: this.items.map((i) => ({ id: i.key, qty: i.jumlah })),
                             service_type: this.serviceType,
-                            nomor_meja: this.serviceType === 'cafe' ? this.nomorMeja : '',
+                            cafe_zone: this.serviceType === 'cafe' ? this.cafeZone : '',
+                            nomor_meja: '',
                             room_id: this.serviceType === 'cowork' ? this.roomId : null,
                             seat_code: this.serviceType === 'cowork' ? this.seatCode : '',
                             member_id: this.customerMode === 'member' && this.selectedMember ? this.selectedMember.id : null,
@@ -307,6 +390,23 @@
                     if (!response.ok || !payload.ok) {
                         this.errorMessage = payload.message || 'Gagal memproses checkout pesanan menu.';
                         this.submitting = false;
+                        return;
+                    }
+
+                    if (payload.requires_midtrans_payment && payload.pay_url) {
+                        window.location.href = payload.pay_url;
+                        return;
+                    }
+
+                    if (payload.requires_midtrans_payment) {
+                        this.submitting = false;
+                        await this.openMidtransPayment(payload);
+                        return;
+                    }
+
+                    if (payload.requires_qris_display) {
+                        this.submitting = false;
+                        this.openQrisModal(payload);
                         return;
                     }
 
@@ -330,7 +430,7 @@
                     <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
                         <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
                     </span>
-                    <span>Kembali ke Katalog Menu</span>
+                    <span>Kembali</span>
                 </a>
                 <div class="flex items-center gap-2.5 flex-wrap">
                     <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
@@ -501,7 +601,7 @@
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                     <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Lokasi Penyajian / Pengantaran</h2>
 
-                    <div class="grid grid-cols-3 gap-2">
+                    <div class="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
                         <button
                             @click="serviceType = 'cafe'"
                             :class="serviceType === 'cafe' ? 'bg-[#94DD22] border-[#83CA10] text-[#1B3800] font-extrabold shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:border-[#94DD22]'"
@@ -528,230 +628,54 @@
                         </button>
                     </div>
 
-                    {{-- Denah Meja Cafe (Sudut Pandang Arah Kasir) --}}
+                    {{-- Pilih Jenis Area Cafe (Indoor / Outdoor, tanpa denah meja) --}}
                     <div x-show="serviceType === 'cafe'" class="space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-sans text-xs font-extrabold text-[#1B3800]">
-                                Pilih Meja dari Denah Area Cafe
+                                Pilih Jenis Area Cafe
                             </span>
                             <span
                                 class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold"
-                                x-text="`Dipilih: Meja ${nomorMeja} · ${currentTableZoneLabel}`"
+                                x-text="`Dipilih: ${cafeAreaLabel}`"
                             ></span>
                         </div>
 
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                            {{-- Switcher Indoor / Outdoor --}}
-                            <div class="inline-flex items-center p-1 rounded-full bg-[#F4F6EE] border border-slate-200/80 self-start">
-                                <button
-                                    type="button"
-                                    @click="cafeZone = 'indoor'"
-                                    :class="cafeZone === 'indoor' ? 'bg-[#1B3800] text-white shadow-2xs' : 'text-[#1B3800] hover:bg-white/70'"
-                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                @click="cafeZone = 'indoor'"
+                                :class="cafeZone === 'indoor' ? 'border-[#1B3800] bg-[#F4F6EE] ring-2 ring-[#94DD22]/40' : 'border-slate-200 bg-white hover:border-[#94DD22]'"
+                                class="flex items-center gap-3 p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer"
+                            >
+                                <span
+                                    :class="cafeZone === 'indoor' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-[#F4F6EE] text-[#1B3800]'"
+                                    class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors"
                                 >
-                                    <iconify-icon icon="lucide:store" width="13" height="13" class="block"></iconify-icon>
-                                    <span>Indoor</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="cafeZone = 'outdoor'"
-                                    :class="cafeZone === 'outdoor' ? 'bg-[#1B3800] text-white shadow-2xs' : 'text-[#1B3800] hover:bg-white/70'"
-                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-sans text-xs font-bold transition-colors cursor-pointer"
+                                    <iconify-icon icon="lucide:store" width="18" height="18" class="block"></iconify-icon>
+                                </span>
+                                <div class="min-w-0">
+                                    <span class="block font-sans text-xs font-extrabold text-[#1B3800]">Indoor</span>
+                                    <span class="block font-body text-[11px] text-slate-500">Area Cafe Indoor</span>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="cafeZone = 'outdoor'"
+                                :class="cafeZone === 'outdoor' ? 'border-[#1B3800] bg-[#F4F6EE] ring-2 ring-[#94DD22]/40' : 'border-slate-200 bg-white hover:border-[#94DD22]'"
+                                class="flex items-center gap-3 p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer"
+                            >
+                                <span
+                                    :class="cafeZone === 'outdoor' ? 'bg-[#1B3800] text-[#94DD22]' : 'bg-[#F4F6EE] text-[#1B3800]'"
+                                    class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors"
                                 >
-                                    <iconify-icon icon="lucide:trees" width="13" height="13" class="block"></iconify-icon>
-                                    <span>Outdoor</span>
-                                </button>
-                            </div>
-
-                            {{-- Legenda Status Meja --}}
-                            <div class="flex flex-wrap items-center gap-3.5 font-body text-[11px] text-slate-600">
-                                <span class="inline-flex items-center gap-1.5">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-[#1B3800]"></span>
-                                    Dipilih
+                                    <iconify-icon icon="lucide:trees" width="18" height="18" class="block"></iconify-icon>
                                 </span>
-                                <span class="inline-flex items-center gap-1.5">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-white border border-slate-300"></span>
-                                    Tersedia
-                                </span>
-                                <span class="inline-flex items-center gap-1.5">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-[#FBEAD8] border border-[#ECC8A6]"></span>
-                                    Meja Kasir &amp; Bar
-                                </span>
-                            </div>
-                        </div>
-
-                        {{-- Kanvas Denah Area Cafe (Sudut Pandang Dari Arah Kasir) --}}
-                        <div class="rounded-2xl border border-[#C3E69A]/70 bg-[#F4F6EE]/80 p-4 sm:p-5 space-y-5">
-                            {{-- Baris Atas: Meja Kasir & Bar Kopi + Pintu Masuk (Orientasi Kasir) --}}
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                                <div class="sm:col-span-7 rounded-2xl border border-[#F0D3B5] bg-[#FDF1E4] px-4 py-3 flex items-center justify-between gap-3">
-                                    <div class="flex items-center gap-3 min-w-0">
-                                        <span class="w-9 h-9 rounded-xl bg-white/80 border border-[#EED0B0] text-[#7A4414] inline-flex items-center justify-center shrink-0">
-                                            <iconify-icon icon="lucide:calculator" width="17" height="17" class="block"></iconify-icon>
-                                        </span>
-                                        <div class="min-w-0">
-                                            <p class="font-sans text-xs font-extrabold text-[#5C310C] truncate">Meja Kasir &amp; Bar Kopi</p>
-                                            <p class="font-body text-[10px] text-[#8B572A] truncate">Posisi kamu &middot; pengambilan &amp; pembayaran</p>
-                                        </div>
-                                    </div>
-                                    <span class="px-2.5 py-1 rounded-full bg-white border border-[#F0D3B5] font-mono text-[10px] font-bold text-[#7A4414] shrink-0">
-                                        POS 01
-                                    </span>
+                                <div class="min-w-0">
+                                    <span class="block font-sans text-xs font-extrabold text-[#1B3800]">Outdoor</span>
+                                    <span class="block font-body text-[11px] text-slate-500">Area Cafe Outdoor</span>
                                 </div>
-
-                                <div class="sm:col-span-5 rounded-2xl border border-dashed border-slate-400/70 bg-[#EDF1E4] px-4 py-3 flex items-center justify-center gap-2 text-xs font-sans font-bold text-[#1B3800]">
-                                    <iconify-icon icon="lucide:door-open" width="16" height="16" class="text-[#1B3800] shrink-0"></iconify-icon>
-                                    <span>Pintu Masuk</span>
-                                </div>
-                            </div>
-
-                            {{-- DENAH INDOOR (IN-01 s.d. IN-07) --}}
-                            <div x-show="cafeZone === 'indoor'" class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                                {{-- Kiri: Indoor Area Jendela (IN-01 - IN-04 Bulat) --}}
-                                <div class="md:col-span-6 space-y-3">
-                                    <p class="font-sans text-[11px] font-semibold text-slate-500">Indoor &middot; Area Jendela</p>
-                                    <div class="grid grid-cols-2 gap-4 sm:gap-5 justify-items-center py-1">
-                                        @foreach (['IN-01', 'IN-02', 'IN-03', 'IN-04'] as $tbl)
-                                            <button
-                                                type="button"
-                                                @click="selectCafeTable(@js($tbl), 'indoor')"
-                                                class="group relative inline-flex flex-col items-center justify-center p-2 cursor-pointer focus:outline-none"
-                                                aria-label="Pilih Meja {{ $tbl }}"
-                                            >
-                                                {{-- Kursi Atas --}}
-                                                <span
-                                                    :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'"
-                                                    class="w-7 h-1.5 rounded-full mb-1.5 transition-colors"
-                                                ></span>
-
-                                                <div class="flex items-center">
-                                                    {{-- Kursi Kiri --}}
-                                                    <span
-                                                        :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'"
-                                                        class="w-1.5 h-7 rounded-full mr-1.5 transition-colors"
-                                                    ></span>
-
-                                                    {{-- Meja Bulat --}}
-                                                    <span
-                                                        :class="nomorMeja === @js($tbl)
-                                                            ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
-                                                            : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
-                                                        class="w-14 h-14 rounded-full border-2 font-sans text-[11px] font-extrabold inline-flex items-center justify-center transition-all"
-                                                    >
-                                                        {{ $tbl }}
-                                                    </span>
-
-                                                    {{-- Kursi Kanan --}}
-                                                    <span
-                                                        :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'"
-                                                        class="w-1.5 h-7 rounded-full ml-1.5 transition-colors"
-                                                    ></span>
-                                                </div>
-
-                                                {{-- Kursi Bawah --}}
-                                                <span
-                                                    :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'"
-                                                    class="w-7 h-1.5 rounded-full mt-1.5 transition-colors"
-                                                ></span>
-                                            </button>
-                                        @endforeach
-                                    </div>
-                                </div>
-
-                                {{-- Kanan: Indoor Area Tengah AC (IN-05, IN-06, IN-07 Persegi Panjang) --}}
-                                <div class="md:col-span-6 space-y-3">
-                                    <p class="font-sans text-[11px] font-semibold text-slate-500">Indoor &middot; Area Tengah AC</p>
-                                    <div class="space-y-4 py-1">
-                                        <div class="grid grid-cols-2 gap-4 justify-items-center">
-                                            @foreach (['IN-05', 'IN-06'] as $tbl)
-                                                <button
-                                                    type="button"
-                                                    @click="selectCafeTable(@js($tbl), 'indoor')"
-                                                    class="group inline-flex flex-col items-center cursor-pointer focus:outline-none"
-                                                    aria-label="Pilih Meja {{ $tbl }}"
-                                                >
-                                                    <div class="flex items-center gap-2 mb-1.5">
-                                                        <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                        <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    </div>
-                                                    <span
-                                                        :class="nomorMeja === @js($tbl)
-                                                            ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
-                                                            : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
-                                                        class="w-20 h-12 rounded-2xl border-2 font-sans text-xs font-extrabold inline-flex items-center justify-center transition-all"
-                                                    >
-                                                        {{ $tbl }}
-                                                    </span>
-                                                    <div class="flex items-center gap-2 mt-1.5">
-                                                        <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                        <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    </div>
-                                                </button>
-                                            @endforeach
-                                        </div>
-
-                                        <div class="flex justify-center">
-                                            <button
-                                                type="button"
-                                                @click="selectCafeTable('IN-07', 'indoor')"
-                                                class="group inline-flex flex-col items-center cursor-pointer focus:outline-none"
-                                                aria-label="Pilih Meja IN-07"
-                                            >
-                                                <div class="flex items-center gap-2 mb-1.5">
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                </div>
-                                                <span
-                                                    :class="nomorMeja === 'IN-07'
-                                                        ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
-                                                        : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
-                                                    class="w-28 h-12 rounded-2xl border-2 font-sans text-xs font-extrabold inline-flex items-center justify-center transition-all"
-                                                >
-                                                    IN-07
-                                                </span>
-                                                <div class="flex items-center gap-2 mt-1.5">
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                    <span :class="nomorMeja === 'IN-07' ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                </div>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {{-- DENAH OUTDOOR (OUT-01 s.d. OUT-03) --}}
-                            <div x-cloak x-show="cafeZone === 'outdoor'" class="space-y-3">
-                                <p class="font-sans text-[11px] font-semibold text-slate-500">Outdoor &middot; Teras Taman (Depan Jendela Kasir)</p>
-                                <div class="grid grid-cols-3 gap-4 justify-items-center py-2">
-                                    @foreach (['OUT-01', 'OUT-02', 'OUT-03'] as $tbl)
-                                        <button
-                                            type="button"
-                                            @click="selectCafeTable(@js($tbl), 'outdoor')"
-                                            class="group inline-flex flex-col items-center cursor-pointer focus:outline-none"
-                                            aria-label="Pilih Meja {{ $tbl }}"
-                                        >
-                                            <div class="flex items-center gap-2 mb-1.5">
-                                                <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                            </div>
-                                            <span
-                                                :class="nomorMeja === @js($tbl)
-                                                    ? 'bg-[#1B3800] text-white border-[#1B3800] shadow-md scale-105'
-                                                    : 'bg-white text-[#1B3800] border-slate-200 group-hover:border-[#94DD22] shadow-2xs'"
-                                                class="w-20 h-14 rounded-2xl border-2 font-sans text-xs font-extrabold inline-flex items-center justify-center transition-all"
-                                            >
-                                                {{ $tbl }}
-                                            </span>
-                                            <div class="flex items-center gap-2 mt-1.5">
-                                                <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                                <span :class="nomorMeja === @js($tbl) ? 'bg-[#3C5824]' : 'bg-[#D7DCD0] group-hover:bg-[#B8C9A4]'" class="w-4 h-1.5 rounded-full transition-colors"></span>
-                                            </div>
-                                        </button>
-                                    @endforeach
-                                </div>
-                            </div>
+                            </button>
                         </div>
                     </div>
 
@@ -794,7 +718,7 @@
             </div>
 
             {{-- Kolom Kanan: Pembayaran & Ringkasan Final --}}
-            <aside class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 sticky top-20 space-y-5 shadow-xs">
+            <aside class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-20 space-y-5 shadow-xs">
                 <h2 class="font-sans text-base font-extrabold text-[#1B3800] pb-3 border-b border-slate-100">
                      Pembayaran &amp; Ringkasan Tagihan
                 </h2>
@@ -802,23 +726,32 @@
                 <div>
                     <p class="font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</p>
                     <div class="grid grid-cols-2 gap-2">
-                        <template x-for="opt in [
-                            { value: 'qris', label: 'QRIS' },
-                            { value: 'tunai', label: 'Tunai (Cash)' },
-                            { value: 'kartu_bank', label: 'Kartu Bank' },
-                            { value: 'e_wallet', label: 'E-Wallet' }
-                        ]" :key="opt.value">
-                            <button
-                                @click="paymentMethod = opt.value"
-                                :class="paymentMethod === opt.value
-                                    ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
-                                type="button"
-                                class="py-2.5 px-3 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
-                                x-text="opt.label"
-                            ></button>
-                        </template>
+                        <button
+                            @click="paymentMethod = 'tunai'"
+                            :class="paymentMethod === 'tunai'
+                                ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                            type="button"
+                            class="py-3 px-3.5 rounded-xl border font-sans text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:banknote" width="16" height="16"></iconify-icon>
+                            <span>Cash</span>
+                        </button>
+                        <button
+                            @click="paymentMethod = 'midtrans'"
+                            :class="paymentMethod === 'midtrans'
+                                ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                            type="button"
+                            class="py-3 px-3.5 rounded-xl border font-sans text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                            <iconify-icon icon="lucide:credit-card" width="16" height="16"></iconify-icon>
+                            <span>Non Cash</span>
+                        </button>
                     </div>
+                    <p x-cloak x-show="paymentMethod === 'midtrans'" class="mt-2 font-body text-[11px] text-slate-500">
+                        Non Cash membuka Payment Gateway Midtrans Snap (seperti di halaman pelanggan).
+                    </p>
                 </div>
 
                 {{-- Kalkulator Tunai --}}
@@ -888,7 +821,7 @@
                     class="w-full py-3.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 text-[#1B3800] font-sans text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
                 >
                     <iconify-icon icon="lucide:check-circle-2" width="18" height="18" class="block"></iconify-icon>
-                    <span x-text="submitting ? 'Memproses Transaksi...' : 'Konfirmasi & Bayar Lunas'"></span>
+                    <span x-text="submitting ? 'Memproses Transaksi...' : (paymentMethod !== 'tunai' && totalPay > 0 ? 'Bayar via Midtrans' : 'Konfirmasi & Bayar Tunai')"></span>
                 </button>
             </aside>
         </div>

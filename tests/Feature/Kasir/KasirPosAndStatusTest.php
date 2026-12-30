@@ -19,6 +19,7 @@ use App\Models\Transaksi;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class KasirPosAndStatusTest extends TestCase
@@ -168,14 +169,28 @@ class KasirPosAndStatusTest extends TestCase
             LogAudit::query()->where('aksi', 'kasir_create_menu_order')->where('id_target', $trxId)->exists()
         );
 
-        // 7. Halaman struk transaksi dapat dibuka
+        // 7. Halaman struk transaksi dapat dibuka (hanya Unduh Struk, tanpa Cetak Struk/PDF & tanpa Buat Transaksi Baru)
         $this->actingAs($kasir)
             ->get(route('kasir.receipt', $trx))
             ->assertOk()
             ->assertSee($trx->kode_transaksi)
             ->assertSee('Budi Santoso')
             ->assertSee('Less ice')
-            ->assertSee('Kembalian');
+            ->assertSee('Kembalian')
+            ->assertSee('Struk berhasil dicetak')
+            ->assertSee('Unduh Struk')
+            ->assertDontSee('Cetak Struk')
+            ->assertDontSee('Buat Transaksi Baru')
+            ->assertDontSee('+ Pesan Menu')
+            ->assertDontSee('+ Pesan Ruangan');
+
+        // 8. Halaman Perubahan Status Transaksi menampilkan kolom Nomor Pesanan & Waktu
+        $this->actingAs($kasir)
+            ->get(route('kasir.status'))
+            ->assertOk()
+            ->assertSee('Nomor Pesanan &amp; Waktu', false)
+            ->assertDontSee('Kode &amp; Waktu', false)
+            ->assertDontSee('Kode &amp; Jadwal', false);
     }
 
     public function test_kasir_menu_checkout_with_registered_member_redeems_and_earns_points(): void
@@ -721,5 +736,232 @@ class KasirPosAndStatusTest extends TestCase
 
                 return false;
             });
+    }
+
+    public function test_kasir_mandatory_autoprint_unique_order_numbers_shift_filter_and_timezone(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $kasir = $this->kasir();
+        $menu = Menu::query()->where('status_tersedia', true)->where('status_persetujuan', 'disetujui')->firstOrFail();
+        $private = Ruangan::query()->where('slug', 'private-space')->firstOrFail();
+
+        // 1. Konfigurasi & sesi PostgreSQL timezone konsisten WIB (Asia/Jakarta)
+        $this->assertSame('Asia/Jakarta', config('database.connections.pgsql.timezone'));
+        $pgTz = DB::selectOne('SHOW TIMEZONE');
+        $this->assertContains($pgTz->TimeZone ?? '', ['Asia/Jakarta', 'Asia/Bangkok', '+07:00', '+07']);
+
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $expectedMenuPrefix = 'KSR-'.$nowWib->format('ymd').'-';
+        $expectedRoomPrefix = 'KSR-R-'.$nowWib->format('ymd').'-';
+
+        // 2. Pratinjau nomor pesanan otomatis sesuai urutan harian WIB
+        $menuPreview = $this->actingAs($kasir)->get(route('kasir.menu'));
+        $menuPreview->assertOk()->assertViewHas('nextOrderCode', $expectedMenuPrefix.'0001');
+
+        $roomPreview = $this->actingAs($kasir)->get(route('kasir.rooms'));
+        $roomPreview->assertOk()->assertViewHas('nextOrderCode', $expectedRoomPrefix.'0001');
+
+        // 3. Checkout menu pertama & kedua -> nomor unik berurutan + wajib cetak aktif di session
+        $res1 = $this->actingAs($kasir)->postJson(route('kasir.menu.store'), [
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+            'service_type' => 'takeaway',
+            'nama_tamu' => 'Pelanggan Satu',
+            'payment_method' => 'qris',
+        ])->assertStatus(201)->assertJsonPath('must_print', true)->assertJsonPath('auto_print', true);
+
+        $res2 = $this->actingAs($kasir)->postJson(route('kasir.menu.store'), [
+            'items' => [['id' => 'menu-'.$menu->id_menu, 'qty' => 1]],
+            'service_type' => 'takeaway',
+            'nama_tamu' => 'Pelanggan Dua',
+            'payment_method' => 'qris',
+        ])->assertStatus(201);
+
+        $this->assertSame($expectedMenuPrefix.'0001', $res1->json('kode_transaksi'));
+        $this->assertSame($expectedMenuPrefix.'0002', $res2->json('kode_transaksi'));
+
+        $trx1 = Transaksi::query()->findOrFail((int) $res1->json('id_transaksi'));
+        $diffMinutes = abs($trx1->tanggal_dibuat->copy()->timezone('Asia/Jakarta')->diffInMinutes($nowWib));
+        $this->assertLessThanOrEqual(5, $diffMinutes, 'Jam transaksi tidak boleh meleset +7 jam dari WIB.');
+
+        // 4. Checkout ruangan -> prefix KSR-R berurutan & ikut masuk antrean wajib cetak
+        $resRoom = $this->actingAs($kasir)->postJson(route('kasir.rooms.store'), [
+            'ruangan_id' => $private->id_ruangan,
+            'date' => $nowWib->copy()->addDay()->toDateString(),
+            'start_hour' => 10,
+            'duration' => 1,
+            'participants' => 2,
+            'nama_tamu' => 'Tamu Ruang',
+            'payment_method' => 'qris',
+        ])->assertStatus(201)->assertJsonPath('must_print', true);
+
+        $this->assertSame($expectedRoomPrefix.'0001', $resRoom->json('kode_transaksi'));
+
+        // 5. Halaman struk mewajibkan cetak & auto-print bahkan tanpa ?autoprint=1 selama belum dikonfirmasi
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx1))
+            ->assertOk()
+            ->assertSee('data-auto-print-receipt="1"', false)
+            ->assertSee('data-mandatory-print-banner="1"', false);
+
+        // Konfirmasi cetak menghapus ID dari kasir_pending_print_ids & mencatat log audit
+        $this->actingAs($kasir)
+            ->postJson(route('kasir.receipt.confirm-print', $trx1))
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('log_audit', [
+            'aksi' => 'kasir_confirm_receipt_print',
+            'id_target' => $trx1->id_transaksi,
+        ]);
+
+        // Setelah dikonfirmasi, buka ulang struk tidak lagi mengunci dengan auto-print wajib
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx1))
+            ->assertOk()
+            ->assertDontSee('data-auto-print-receipt="1"', false);
+
+        // 6. Filter riwayat transaksi kasir per shift (Pagi vs Sore vs Semua)
+        $targetDate = $nowWib->copy()->subDays(2)->toDateString();
+        $morningTrx = Transaksi::query()->create([
+            'kode_transaksi' => 'KSR-SHIFT-PAGI',
+            'nomor_invoice' => 'INV-SHIFT-PAGI',
+            'id_pelanggan' => $this->pelanggan()->id_pengguna,
+            'id_kasir_pencatat' => $kasir->id_pengguna,
+            'id_ruangan' => $private->id_ruangan,
+            'sumber_transaksi' => 'walkin',
+            'nama_tamu' => 'Tamu Shift Pagi',
+            'waktu_mulai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 09:00:00", 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 10:00:00", 'Asia/Jakarta'),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 0,
+            'subtotal_menu' => 25000,
+            'total_bayar' => 25000,
+            'snapshot_harga' => ['tipe_pesanan' => 'menu'],
+            'status_transaksi' => 'selesai',
+        ]);
+        DB::table('transaksi')
+            ->where('id_transaksi', $morningTrx->id_transaksi)
+            ->update(['tanggal_dibuat' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 09:30:00", 'Asia/Jakarta')->toIso8601String()]);
+
+        $eveningTrx = Transaksi::query()->create([
+            'kode_transaksi' => 'KSR-SHIFT-SORE',
+            'nomor_invoice' => 'INV-SHIFT-SORE',
+            'id_pelanggan' => $this->pelanggan()->id_pengguna,
+            'id_kasir_pencatat' => $kasir->id_pengguna,
+            'id_ruangan' => $private->id_ruangan,
+            'sumber_transaksi' => 'walkin',
+            'nama_tamu' => 'Tamu Shift Sore',
+            'waktu_mulai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 18:00:00", 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 19:00:00", 'Asia/Jakarta'),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 0,
+            'subtotal_menu' => 40000,
+            'total_bayar' => 40000,
+            'snapshot_harga' => ['tipe_pesanan' => 'menu'],
+            'status_transaksi' => 'selesai',
+        ]);
+        DB::table('transaksi')
+            ->where('id_transaksi', $eveningTrx->id_transaksi)
+            ->update(['tanggal_dibuat' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 18:15:00", 'Asia/Jakarta')->toIso8601String()]);
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'pagi']))
+            ->assertOk()
+            ->assertSee('KSR-SHIFT-PAGI')
+            ->assertDontSee('KSR-SHIFT-SORE');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'sore']))
+            ->assertOk()
+            ->assertSee('KSR-SHIFT-SORE')
+            ->assertDontSee('KSR-SHIFT-PAGI');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'semua']))
+            ->assertOk()
+            ->assertSee('KSR-SHIFT-PAGI')
+            ->assertSee('KSR-SHIFT-SORE');
+    }
+
+    public function test_kasir_transactions_shift_buttons_switch_cleanly_between_pagi_sore_and_semua(): void
+    {
+        $kasir = Pengguna::factory()->peran(Pengguna::PERAN_KASIR)->create();
+        $pelanggan = Pengguna::factory()->peran(Pengguna::PERAN_PELANGGAN)->create();
+        $private = Ruangan::query()->create([
+            'nama_ruangan' => 'Private Test Shift',
+            'slug' => 'private-test-shift',
+            'jenis_ruangan' => 'private',
+            'kapasitas' => 4,
+            'harga_ruangan' => 100000,
+            'status_persetujuan' => 'disetujui',
+            'status_aktif' => true,
+        ]);
+
+        $targetDate = Carbon::now('Asia/Jakarta')->toDateString();
+
+        $pagiTrx = Transaksi::query()->create([
+            'kode_transaksi' => 'KSR-BTN-PAGI',
+            'nomor_invoice' => 'INV-BTN-PAGI',
+            'id_pelanggan' => $pelanggan->id_pengguna,
+            'id_kasir_pencatat' => $kasir->id_pengguna,
+            'id_ruangan' => $private->id_ruangan,
+            'sumber_transaksi' => 'walkin',
+            'nama_tamu' => 'Pelanggan Pagi',
+            'waktu_mulai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 09:00:00", 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 10:00:00", 'Asia/Jakarta'),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 0,
+            'subtotal_menu' => 30000,
+            'total_bayar' => 30000,
+            'snapshot_harga' => ['tipe_pesanan' => 'menu'],
+            'status_transaksi' => 'selesai',
+        ]);
+        DB::table('transaksi')
+            ->where('id_transaksi', $pagiTrx->id_transaksi)
+            ->update(['tanggal_dibuat' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 09:30:00", 'Asia/Jakarta')->toIso8601String()]);
+
+        $soreTrx = Transaksi::query()->create([
+            'kode_transaksi' => 'KSR-BTN-SORE',
+            'nomor_invoice' => 'INV-BTN-SORE',
+            'id_pelanggan' => $pelanggan->id_pengguna,
+            'id_kasir_pencatat' => $kasir->id_pengguna,
+            'id_ruangan' => $private->id_ruangan,
+            'sumber_transaksi' => 'walkin',
+            'nama_tamu' => 'Pelanggan Sore',
+            'waktu_mulai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 17:00:00", 'Asia/Jakarta'),
+            'waktu_selesai' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 18:00:00", 'Asia/Jakarta'),
+            'jumlah_orang' => 1,
+            'subtotal_ruangan' => 0,
+            'subtotal_menu' => 45000,
+            'total_bayar' => 45000,
+            'snapshot_harga' => ['tipe_pesanan' => 'menu'],
+            'status_transaksi' => 'selesai',
+        ]);
+        DB::table('transaksi')
+            ->where('id_transaksi', $soreTrx->id_transaksi)
+            ->update(['tanggal_dibuat' => Carbon::createFromFormat('Y-m-d H:i:s', "{$targetDate} 17:15:00", 'Asia/Jakarta')->toIso8601String()]);
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'pagi']))
+            ->assertOk()
+            ->assertViewHas('selectedShift', 'pagi')
+            ->assertSee('Shift Pagi (00:00–15:59 WIB)')
+            ->assertSee('KSR-BTN-PAGI')
+            ->assertDontSee('KSR-BTN-SORE');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'sore']))
+            ->assertOk()
+            ->assertViewHas('selectedShift', 'sore')
+            ->assertSee('Shift Sore (16:00–23:59 WIB)')
+            ->assertSee('KSR-BTN-SORE')
+            ->assertDontSee('KSR-BTN-PAGI');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.transactions', ['tanggal' => $targetDate, 'shift' => 'semua']))
+            ->assertOk()
+            ->assertViewHas('selectedShift', 'semua')
+            ->assertSee('KSR-BTN-PAGI')
+            ->assertSee('KSR-BTN-SORE');
     }
 }

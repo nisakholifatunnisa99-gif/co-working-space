@@ -67,7 +67,7 @@
             directCheckin: true,
             catatan: '',
 
-            paymentMethod: 'qris',
+            paymentMethod: 'midtrans',
             uangDiterimaText: '',
             persenPajak: 0,
             pointConfig: { rupiah_per_point: 100, min_redeem: 10, max_discount_pct: 30, nominal_per_point: 10000, points_per_step: 1 },
@@ -447,6 +447,88 @@
                 this.redeemPointsText = String(this.maxUsablePoints);
                 this.refreshAvailability();
             },
+            async loadSnapJs(url, clientKey) {
+                if (window.snap) return true;
+                if (this._snapPromise) return this._snapPromise;
+                this._snapPromise = new Promise((resolve) => {
+                    const existing = document.querySelector('script[data-midtrans-snap]');
+                    if (existing) {
+                        existing.addEventListener('load', () => resolve(!!window.snap), { once: true });
+                        existing.addEventListener('error', () => resolve(false), { once: true });
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = url;
+                    script.setAttribute('data-client-key', clientKey || '');
+                    script.setAttribute('data-midtrans-snap', '1');
+                    script.onload = () => resolve(!!window.snap);
+                    script.onerror = () => resolve(false);
+                    document.head.appendChild(script);
+                });
+                return this._snapPromise;
+            },
+            async syncMidtransStatus(statusUrl) {
+                if (!statusUrl) return null;
+                try {
+                    const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+                    return await res.json().catch(() => null);
+                } catch (_) { return null; }
+            },
+            async openMidtransPayment(payload) {
+                const snap = payload.snap || {};
+                const token = snap.token_snap;
+                const statusUrl = payload.status_url;
+                const receiptUrl = payload.receipt_url;
+                const simulateUrl = payload.simulate_url;
+
+                if (snap.mode === 'simulator' && simulateUrl) {
+                    try {
+                        const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                        const simRes = await fetch(simulateUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
+                        const simPayload = await simRes.json().catch(() => ({}));
+                        if (simRes.ok && simPayload.ok) {
+                            window.location.href = simPayload.receipt_url || receiptUrl;
+                            return;
+                        }
+                    } catch (_) {}
+                }
+
+                if (!token) {
+                    this.errorMessage = payload.message || 'Token pembayaran Midtrans tidak tersedia. Coba lagi.';
+                    return;
+                }
+
+                const loaded = await this.loadSnapJs(snap.snap_js_url, snap.client_key);
+                if (!loaded || !window.snap) {
+                    this.errorMessage = 'Gagal memuat Midtrans Snap. Silakan coba lagi.';
+                    if (statusUrl) await this.syncMidtransStatus(statusUrl);
+                    return;
+                }
+
+                window.snap.pay(token, {
+                    onSuccess: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        window.location.href = (st && st.receipt_url) ? st.receipt_url : receiptUrl;
+                    },
+                    onPending: async () => {
+                        await this.syncMidtransStatus(statusUrl);
+                        window.location.href = receiptUrl;
+                    },
+                    onClose: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        if (st && st.paid) {
+                            window.location.href = st.receipt_url || receiptUrl;
+                            return;
+                        }
+                        window.location.href = receiptUrl;
+                    },
+                    onError: async () => {
+                        const st = await this.syncMidtransStatus(statusUrl);
+                        this.errorMessage = (st && st.message) ? st.message : 'Pembayaran Midtrans gagal atau dibatalkan.';
+                        if (st && st.paid) window.location.href = st.receipt_url || receiptUrl;
+                    }
+                });
+            },
             async submitRoomBooking() {
                 if (this.submitting || !this.selectedRoom) return;
                 this.errorMessage = '';
@@ -517,6 +599,23 @@
                         return;
                     }
 
+                    if (payload.requires_midtrans_payment && payload.pay_url) {
+                        window.location.href = payload.pay_url;
+                        return;
+                    }
+
+                    if (payload.requires_midtrans_payment) {
+                        this.submitting = false;
+                        await this.openMidtransPayment(payload);
+                        return;
+                    }
+
+                    if (payload.requires_qris_display) {
+                        this.submitting = false;
+                        this.openQrisModal(payload);
+                        return;
+                    }
+
                     window.location.href = payload.receipt_url;
                 } catch (e) {
                     this.errorMessage = 'Terjadi gangguan koneksi saat menyimpan transaksi ruangan.';
@@ -545,7 +644,7 @@
                     </div>
 
                     {{-- Tab Filter: Semua / Shared / Private --}}
-                    <div class="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <div class="grid grid-cols-1 min-[380px]:grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                         @foreach (['semua' => 'Semua', 'shared' => 'Shared', 'private' => 'Private'] as $key => $label)
                             <button
                                 type="button"
@@ -627,7 +726,18 @@
             <div x-cloak x-show="viewMode === 'detail' && selectedRoom" class="space-y-6">
 
                 {{-- Header Detail --}}
-                <div>
+                <div class="space-y-2.5">
+                    <button
+                        type="button"
+                        @click="backToRoomList()"
+                        class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-xs font-sans font-bold text-[#1B3800] shadow-2xs transition-all duration-200 active:scale-95 cursor-pointer"
+                    >
+                        <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
+                            <iconify-icon icon="lucide:arrow-left" width="13" height="13" class="block transition-transform duration-200 group-hover:-translate-x-0.5"></iconify-icon>
+                        </span>
+                        <span>Kembali</span>
+                    </button>
+
                     <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
                         Detail Pesanan &middot; <span x-text="selectedRoom?.name"></span>
                     </h1>
@@ -659,15 +769,6 @@
                                     </p>
                                 </div>
                             </div>
-
-                            <button
-                                type="button"
-                                @click="backToRoomList()"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 hover:border-[#1B3800] hover:bg-[#F4F6EE] font-sans text-xs font-bold text-[#1B3800] transition-colors shrink-0 cursor-pointer"
-                            >
-                                <iconify-icon icon="lucide:arrow-left" width="14" height="14"></iconify-icon>
-                                <span>Ganti Ruangan</span>
-                            </button>
                         </div>
 
                         {{-- Card Utama Form --}}
@@ -1128,23 +1229,32 @@
                         <div class="pt-3 border-t border-slate-100">
                             <span class="block font-sans text-xs font-bold text-[#1B3800] mb-2">Metode Pembayaran</span>
                             <div class="grid grid-cols-2 gap-2">
-                                <template x-for="opt in [
-                                    { value: 'qris', label: 'QRIS' },
-                                    { value: 'tunai', label: 'Tunai' },
-                                    { value: 'kartu_bank', label: 'Kartu Bank' },
-                                    { value: 'e_wallet', label: 'E-Wallet' }
-                                ]" :key="opt.value">
-                                    <button
-                                        @click="paymentMethod = opt.value"
-                                        :class="paymentMethod === opt.value
-                                            ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold'
-                                            : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
-                                        type="button"
-                                        class="py-2 rounded-xl border font-sans text-xs transition-colors cursor-pointer"
-                                        x-text="opt.label"
-                                    ></button>
-                                </template>
+                                <button
+                                    @click="paymentMethod = 'tunai'"
+                                    :class="paymentMethod === 'tunai'
+                                        ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                        : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                                    type="button"
+                                    class="py-2.5 px-3 rounded-xl border font-sans text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                    <iconify-icon icon="lucide:banknote" width="15" height="15"></iconify-icon>
+                                    <span>Cash</span>
+                                </button>
+                                <button
+                                    @click="paymentMethod = 'midtrans'"
+                                    :class="paymentMethod === 'midtrans'
+                                        ? 'bg-[#D7F59E] border-[#94DD22] text-[#1B3800] font-bold shadow-2xs'
+                                        : 'bg-white border-slate-200 text-slate-600 hover:border-[#1B3800]'"
+                                    type="button"
+                                    class="py-2.5 px-3 rounded-xl border font-sans text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                    <iconify-icon icon="lucide:credit-card" width="15" height="15"></iconify-icon>
+                                    <span>Non Cash</span>
+                                </button>
                             </div>
+                            <p x-cloak x-show="paymentMethod === 'midtrans'" class="mt-2 font-body text-[11px] text-slate-500">
+                                Non Cash membuka Payment Gateway Midtrans Snap (seperti di halaman pelanggan).
+                            </p>
                         </div>
 
                         {{-- Input Uang Tunai --}}
@@ -1211,7 +1321,7 @@
                             :disabled="submitting || startHour === null || duration <= 0 || (isShared && selectedSeatIds.length === 0) || cashInsufficient"
                             class="w-full py-3 px-5 rounded-full bg-[#1B3800] hover:bg-[#274f02] disabled:opacity-40 text-white font-sans text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
                         >
-                            <span x-text="submitting ? 'Menyimpan Booking...' : 'Pesan & Catat Pembayaran'"></span>
+                            <span x-text="submitting ? 'Menyimpan Booking...' : (paymentMethod !== 'tunai' && totalPay > 0 ? 'Bayar via Midtrans' : 'Pesan & Catat Pembayaran (Tunai)')"></span>
                             <iconify-icon icon="lucide:arrow-right" width="15" height="15"></iconify-icon>
                         </button>
                     </aside>

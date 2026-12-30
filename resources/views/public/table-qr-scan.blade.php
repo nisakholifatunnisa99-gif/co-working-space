@@ -229,7 +229,7 @@
             <div class="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
                 {{-- KOLOM KIRI: KAMERA SCANNER --}}
-                <div class="lg:col-span-6 rounded-3xl border border-[#C3E69A] bg-white p-6 shadow-xs">
+                <div class="reveal lg:col-span-6 rounded-3xl border border-[#C3E69A] bg-white p-6 shadow-xs" data-delay="0">
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5">
                             <span class="w-10 h-10 rounded-xl bg-[#1B3800] text-[#94DD22] flex items-center justify-center shrink-0">
@@ -345,7 +345,7 @@
                     </div>
 
                     {{-- Simulasi Scan Cepat (Tautan Langsung QR Meja) --}}
-                    <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+                    <div class="reveal rounded-3xl border border-slate-200 bg-white p-6 shadow-xs" data-delay="120">
                         <div class="flex items-center justify-between gap-2">
                             <div>
                                 <h2 class="font-sans text-sm sm:text-base font-extrabold text-[#1B3800]">

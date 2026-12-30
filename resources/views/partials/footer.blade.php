@@ -2,7 +2,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-white/20">
             {{-- Kolom 1: Brand --}}
-            <div class="md:col-span-5">
+            <div class="reveal md:col-span-5" data-delay="0">
                 <div class="flex items-center gap-3">
                     <img
                         src="{{ asset('images/logo-light.png') }}"
@@ -21,7 +21,7 @@
             </div>
 
             {{-- Kolom 2: Navigasi --}}
-            <div class="md:col-span-3">
+            <div class="reveal md:col-span-3" data-delay="80">
                 <h3 class="text-xs font-bold tracking-wider uppercase text-white mb-4">NAVIGASI</h3>
                 <ul class="space-y-2.5 text-sm text-slate-200">
                     <li><a href="{{ route('about') }}" class="hover:text-[#94DD22] transition-colors">&bull; About</a></li>
@@ -33,7 +33,7 @@
             </div>
 
             {{-- Kolom 3: Kontak & Jam Operasional --}}
-            <div class="md:col-span-4">
+            <div class="reveal md:col-span-4" data-delay="160">
                 <h3 class="text-xs font-bold tracking-wider uppercase text-white mb-4">KONTAK</h3>
                 <ul class="space-y-3 text-xs sm:text-sm text-slate-200">
                     <li class="flex items-start gap-2.5">

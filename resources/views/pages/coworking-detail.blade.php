@@ -250,8 +250,8 @@
                 </h2>
 
                 <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    @foreach ($bonusMenus as $bonus)
-                        <div class="pg-compact-card rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex items-center justify-between gap-4 hover:border-[#C3E69A] hover:shadow-xs transition-all">
+                    @foreach ($bonusMenus as $bonusIdx => $bonus)
+                        <div class="reveal pg-compact-card rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex items-center justify-between gap-4 hover:border-[#C3E69A] hover:shadow-xs transition-all" data-delay="{{ $bonusIdx * 80 }}">
                             <div class="flex items-center gap-3.5 min-w-0">
                                 <img
                                     src="{{ $bonus['image'] }}"
@@ -277,8 +277,8 @@
                 </h2>
 
                 <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    @foreach ($space->facilities as $facility)
-                        <div class="group rounded-2xl border border-slate-300/90 bg-white px-5 py-4 flex items-center gap-3.5 hover:border-[#94DD22] hover:bg-[#F8FAF4] transition-all duration-200">
+                    @foreach ($space->facilities as $facIdx => $facility)
+                        <div class="reveal group rounded-2xl border border-slate-300/90 bg-white px-5 py-4 flex items-center gap-3.5 hover:border-[#94DD22] hover:bg-[#F8FAF4] transition-all duration-200" data-delay="{{ ($facIdx % 3) * 80 }}">
                             <span class="pg-icon-pop w-10 h-10 rounded-xl bg-[#94DD22]/15 text-[#75b812] group-hover:bg-[#1B3800] group-hover:text-[#94DD22] flex items-center justify-center shrink-0 transition-colors">
                                 <iconify-icon icon="{{ $facility['icon'] }}" width="22" height="22"></iconify-icon>
                             </span>
@@ -289,6 +289,73 @@
                     @endforeach
                 </div>
             </div>
+
+            {{-- ================= SECTION: DENAH KURSI (SHARED SPACE) ================= --}}
+            @if (!empty($seatZones))
+                <div class="mt-12 reveal" data-delay="80">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div>
+                            <h2 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">
+                                Denah Kursi
+                            </h2>
+                            <p class="mt-1 font-body text-xs sm:text-sm text-slate-500">
+                                Tata letak kursi per zona meja pada ruangan ini. Pilih kursi saat proses pemesanan.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-xs font-body text-slate-600 shrink-0">
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-3.5 h-3.5 rounded bg-[#E2F4C7] border border-[#C3E69A]"></span>
+                                Aktif / Tersedia
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-3.5 h-3.5 rounded bg-slate-200 border border-slate-300"></span>
+                                Tidak Aktif
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        @foreach ($seatZones as $zoneIdx => $zone)
+                            <div class="reveal rounded-2xl border border-slate-200 bg-[#F8FAF4] p-4 sm:p-5 text-center space-y-3" data-delay="{{ ($zoneIdx % 2) * 80 }}">
+                                <div>
+                                    <p class="font-sans text-xs font-extrabold tracking-wider uppercase text-[#1B3800]">
+                                        {{ $zone['title'] }}
+                                    </p>
+                                    @if (!empty($zone['desk']))
+                                        <p class="mt-0.5 font-body text-[11px] text-slate-500">
+                                            {{ $zone['desk'] }}
+                                        </p>
+                                    @endif
+                                </div>
+
+                                @if (!empty($zone['top']))
+                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        @foreach ($zone['top'] as $seat)
+                                            <div class="px-2.5 py-2 rounded-xl border text-xs font-sans font-bold {{ !empty($seat['booked']) ? 'bg-slate-200 border-slate-300 text-slate-500 line-through' : 'bg-[#E2F4C7] border-[#C3E69A] text-[#1B3800]' }}">
+                                                {{ $seat['code'] }}
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+
+                                <div class="rounded-xl bg-white border border-dashed border-[#C3E69A] py-2 text-[10px] font-sans font-bold uppercase tracking-wider text-slate-400">
+                                    Meja Kerja
+                                </div>
+
+                                @if (!empty($zone['bottom']))
+                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        @foreach ($zone['bottom'] as $seat)
+                                            <div class="px-2.5 py-2 rounded-xl border text-xs font-sans font-bold {{ !empty($seat['booked']) ? 'bg-slate-200 border-slate-300 text-slate-500 line-through' : 'bg-[#E2F4C7] border-[#C3E69A] text-[#1B3800]' }}">
+                                                {{ $seat['code'] }}
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
 
             {{-- ================= SECTION: REKOMENDASI RUANGAN LAINNYA ================= --}}
             @if (count($otherSpaces) > 0)
@@ -313,12 +380,13 @@
                         </a>
                     </div>
 
-                    <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-                        @foreach ($otherSpaces as $rec)
+                    <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        @foreach ($otherSpaces as $recIdx => $rec)
                             <a
                                 href="{{ route('coworking.show', $rec->slug) }}"
                                 wire:navigate
-                                class="group rounded-3xl border border-slate-200 hover:border-[#94DD22] bg-white overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
+                                class="reveal group rounded-3xl border border-slate-200 hover:border-[#94DD22] bg-white overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
+                                data-delay="{{ $recIdx * 90 }}"
                             >
                                 <div>
                                     <div class="relative h-48 overflow-hidden bg-slate-100">

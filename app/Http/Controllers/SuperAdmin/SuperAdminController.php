@@ -8,6 +8,7 @@ use App\Models\MutasiPoin;
 use App\Models\PengaturanSistem;
 use App\Models\Pengguna;
 use App\Models\Poin;
+use App\Models\ShiftKasir;
 use App\Models\TahanPoin;
 use App\Services\AuditLogService;
 use App\Services\RolePermissionService;
@@ -59,16 +60,27 @@ class SuperAdminController extends Controller
 
         $accounts = Pengguna::query()
             ->where('email', '!=', Pengguna::WALKIN_EMAIL)
+            ->with(['shiftKasir', 'shiftKasirs'])
             ->orderBy('id_pengguna')
             ->get()
             ->map(fn (Pengguna $pengguna): array => $this->formatAccountItem($pengguna, $currentUserId))
             ->values()
             ->all();
 
+        $shifts = ShiftKasir::query()
+            ->orderBy('jam_mulai')
+            ->orderBy('id_shift')
+            ->get()
+            ->map(fn (ShiftKasir $shift): array => $this->formatShiftItem($shift))
+            ->values()
+            ->all();
+
         return view('superadmin.accounts', [
             'roles' => $roles,
             'accounts' => $accounts,
+            'shifts' => $shifts,
             'storeUrl' => route('superadmin.accounts.store'),
+            'storeShiftUrl' => route('superadmin.shifts.store'),
             'currentUserId' => $currentUserId,
         ]);
     }
@@ -82,6 +94,10 @@ class SuperAdminController extends Controller
         $rawPhone = $request->input('phone');
         $rawRole = $request->input('role');
         $rawPassword = $request->input('password');
+        $rawShiftId = $request->input('shift_id');
+        $hasShiftIdKey = $request->exists('shift_id');
+        $rawKasirShifts = $this->normalizeKasirShiftsPayload($request->input('kasir_shifts'));
+        $hasKasirShiftsKey = is_array($rawKasirShifts);
         $normalizedRole = is_string($rawRole) ? $this->normalizeAccountRole($rawRole) : $rawRole;
         $normalizedStatus = $this->normalizeAccountStatus($request->input('status', 'Aktif'));
 
@@ -92,6 +108,8 @@ class SuperAdminController extends Controller
             'role' => is_string($rawRole) ? ($normalizedRole ?? '') : $rawRole,
             'status' => $normalizedStatus,
             'password' => is_string($rawPassword) && trim($rawPassword) === '' ? '' : $rawPassword,
+            'shift_id' => $rawShiftId === '' || $rawShiftId === null ? null : $rawShiftId,
+            'kasir_shifts' => $rawKasirShifts,
         ]);
 
         $validated = $request->validate([
@@ -107,6 +125,11 @@ class SuperAdminController extends Controller
             'role' => ['required', 'string', Rule::in(Pengguna::SEMUA_PERAN)],
             'status' => ['required', 'boolean'],
             'password' => ['required', 'string', 'min:8', 'max:100'],
+            'shift_id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
+            'kasir_shifts' => ['nullable', 'array'],
+            'kasir_shifts.*.nama_shift' => ['required', 'string', 'min:2', 'max:100'],
+            'kasir_shifts.*.jam_mulai' => ['required', 'date_format:H:i'],
+            'kasir_shifts.*.jam_akhir' => ['required', 'date_format:H:i', 'different:kasir_shifts.*.jam_mulai'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'name.min' => 'Nama lengkap minimal 2 karakter.',
@@ -120,20 +143,35 @@ class SuperAdminController extends Controller
             'status.boolean' => 'Status akun tidak valid.',
             'password.required' => 'Kata sandi awal wajib diisi.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
+            'shift_id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
+            'kasir_shifts.*.nama_shift.required' => 'Nama shift wajib dipilih.',
+            'kasir_shifts.*.jam_mulai.required' => 'Jam mulai shift wajib diisi.',
+            'kasir_shifts.*.jam_mulai.date_format' => 'Format jam mulai shift harus HH:MM.',
+            'kasir_shifts.*.jam_akhir.required' => 'Jam selesai shift wajib diisi.',
+            'kasir_shifts.*.jam_akhir.date_format' => 'Format jam selesai shift harus HH:MM.',
+            'kasir_shifts.*.jam_akhir.different' => 'Jam selesai shift tidak boleh sama dengan jam mulai.',
         ]);
 
-        $created = DB::transaction(function () use ($validated, $actor, $request): Pengguna {
+        $created = DB::transaction(function () use ($validated, $hasKasirShiftsKey, $hasShiftIdKey, $actor, $request): Pengguna {
             $pengguna = Pengguna::query()->create([
                 'nama' => $validated['name'],
                 'email' => $validated['email'],
                 'no_hp' => $validated['phone'],
                 'kata_sandi' => Hash::make($validated['password']),
                 'peran' => $validated['role'],
+                'id_shift_kasir' => null,
                 'status_aktif' => (bool) $validated['status'],
                 'status_persetujuan' => Pengguna::PERSETUJUAN_DISETUJUI,
                 'id_pengaju' => $actor?->id_pengguna,
                 'email_terverifikasi_pada' => now(),
             ]);
+
+            $this->syncKasirShiftsOnUser(
+                $pengguna,
+                $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
+                $hasShiftIdKey ? ($validated['shift_id'] ?? null) : null,
+                $hasKasirShiftsKey || $hasShiftIdKey
+            );
 
             if ($pengguna->peran === Pengguna::PERAN_PELANGGAN) {
                 Poin::query()->firstOrCreate(
@@ -141,6 +179,8 @@ class SuperAdminController extends Controller
                     ['total_poin' => 0, 'poin_hutang' => 0]
                 );
             }
+
+            $pengguna->refresh()->load(['shiftKasir', 'shiftKasirs']);
 
             $this->auditLog->record(
                 aksi: 'tambah_akun',
@@ -153,6 +193,8 @@ class SuperAdminController extends Controller
                     'email' => $pengguna->email,
                     'no_hp' => $pengguna->no_hp,
                     'peran' => $pengguna->peran,
+                    'id_shift_kasir' => $pengguna->id_shift_kasir,
+                    'shifts' => $pengguna->assignedKasirShifts()->pluck('nama_shift')->values()->all(),
                     'status_aktif' => $pengguna->status_aktif,
                 ],
                 alamatIp: $request->ip()
@@ -188,6 +230,10 @@ class SuperAdminController extends Controller
         $rawPhone = $request->input('phone');
         $rawRole = $request->input('role');
         $rawPassword = $request->input('password');
+        $rawShiftId = $request->input('shift_id');
+        $shiftIdProvided = $request->exists('shift_id');
+        $rawKasirShifts = $this->normalizeKasirShiftsPayload($request->input('kasir_shifts'));
+        $hasKasirShiftsKey = is_array($rawKasirShifts);
         $normalizedRole = is_string($rawRole) ? $this->normalizeAccountRole($rawRole) : $rawRole;
         $normalizedStatus = $this->normalizeAccountStatus($request->input('status', 'Aktif'));
 
@@ -198,6 +244,8 @@ class SuperAdminController extends Controller
             'role' => is_string($rawRole) ? ($normalizedRole ?? '') : $rawRole,
             'status' => $normalizedStatus,
             'password' => is_string($rawPassword) ? (trim($rawPassword) !== '' ? $rawPassword : null) : $rawPassword,
+            'shift_id' => $rawShiftId === '' || $rawShiftId === null ? null : $rawShiftId,
+            'kasir_shifts' => $rawKasirShifts,
         ]);
 
         $validated = $request->validate([
@@ -213,6 +261,11 @@ class SuperAdminController extends Controller
             'role' => ['required', 'string', Rule::in(Pengguna::SEMUA_PERAN)],
             'status' => ['required', 'boolean'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'shift_id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
+            'kasir_shifts' => ['nullable', 'array'],
+            'kasir_shifts.*.nama_shift' => ['required', 'string', 'min:2', 'max:100'],
+            'kasir_shifts.*.jam_mulai' => ['required', 'date_format:H:i'],
+            'kasir_shifts.*.jam_akhir' => ['required', 'date_format:H:i', 'different:kasir_shifts.*.jam_mulai'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'name.min' => 'Nama lengkap minimal 2 karakter.',
@@ -225,6 +278,13 @@ class SuperAdminController extends Controller
             'status.required' => 'Status akun wajib dipilih.',
             'status.boolean' => 'Status akun tidak valid.',
             'password.min' => 'Kata sandi baru minimal 8 karakter.',
+            'shift_id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
+            'kasir_shifts.*.nama_shift.required' => 'Nama shift wajib dipilih.',
+            'kasir_shifts.*.jam_mulai.required' => 'Jam mulai shift wajib diisi.',
+            'kasir_shifts.*.jam_mulai.date_format' => 'Format jam mulai shift harus HH:MM.',
+            'kasir_shifts.*.jam_akhir.required' => 'Jam selesai shift wajib diisi.',
+            'kasir_shifts.*.jam_akhir.date_format' => 'Format jam selesai shift harus HH:MM.',
+            'kasir_shifts.*.jam_akhir.different' => 'Jam selesai shift tidak boleh sama dengan jam mulai.',
         ]);
 
         $isSelf = (int) $pengguna->id_pengguna === (int) ($actor?->id_pengguna ?? 0);
@@ -239,7 +299,7 @@ class SuperAdminController extends Controller
             return $this->accountErrorResponse($request, 'Anda tidak dapat mengubah peran akun Anda sendiri.', 422);
         }
 
-        $result = DB::transaction(function () use ($pengguna, $validated, $newRole, $newStatusAktif, $actor, $request): array {
+        $result = DB::transaction(function () use ($pengguna, $validated, $newRole, $newStatusAktif, $hasKasirShiftsKey, $shiftIdProvided, $actor, $request): array {
             /** @var Pengguna $locked */
             $locked = Pengguna::query()
                 ->where('id_pengguna', $pengguna->id_pengguna)
@@ -265,6 +325,7 @@ class SuperAdminController extends Controller
                 'email' => $locked->email,
                 'no_hp' => $locked->no_hp,
                 'peran' => $locked->peran,
+                'id_shift_kasir' => $locked->id_shift_kasir,
                 'status_aktif' => $locked->status_aktif,
                 'status_persetujuan' => $locked->status_persetujuan,
             ];
@@ -294,12 +355,21 @@ class SuperAdminController extends Controller
 
             $locked->save();
 
+            $this->syncKasirShiftsOnUser(
+                $locked,
+                $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
+                $shiftIdProvided ? ($validated['shift_id'] ?? null) : null,
+                $hasKasirShiftsKey || $shiftIdProvided
+            );
+
             if ($locked->peran === Pengguna::PERAN_PELANGGAN) {
                 Poin::query()->firstOrCreate(
                     ['id_pengguna' => $locked->id_pengguna],
                     ['total_poin' => 0, 'poin_hutang' => 0]
                 );
             }
+
+            $locked->refresh()->load(['shiftKasir', 'shiftKasirs']);
 
             $this->auditLog->record(
                 aksi: 'ubah_akun',
@@ -313,13 +383,15 @@ class SuperAdminController extends Controller
                     'email' => $locked->email,
                     'no_hp' => $locked->no_hp,
                     'peran' => $locked->peran,
+                    'id_shift_kasir' => $locked->id_shift_kasir,
+                    'shifts' => $locked->assignedKasirShifts()->pluck('nama_shift')->values()->all(),
                     'status_aktif' => $locked->status_aktif,
                     'password_diubah' => $passwordChanged,
                 ],
                 alamatIp: $request->ip()
             );
 
-            return ['ok' => true, 'user' => $locked->refresh(), 'password_changed' => $passwordChanged];
+            return ['ok' => true, 'user' => $locked, 'password_changed' => $passwordChanged];
         });
 
         if (! $result['ok']) {
@@ -703,6 +775,203 @@ class SuperAdminController extends Controller
             ->with('success', $message);
     }
 
+    public function storeKasirShift(Request $request): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        $rawName = $request->input('nama_shift');
+        $rawStart = $request->input('jam_mulai');
+        $rawEnd = $request->input('jam_akhir');
+
+        $request->merge([
+            'nama_shift' => is_string($rawName) ? trim($rawName) : $rawName,
+            'jam_mulai' => is_string($rawStart) ? substr(trim($rawStart), 0, 5) : $rawStart,
+            'jam_akhir' => is_string($rawEnd) ? substr(trim($rawEnd), 0, 5) : $rawEnd,
+        ]);
+
+        $validated = $request->validate([
+            'nama_shift' => ['required', 'string', 'min:2', 'max:100'],
+            'jam_mulai' => ['required', 'date_format:H:i'],
+            'jam_akhir' => ['required', 'date_format:H:i', 'different:jam_mulai'],
+        ], [
+            'nama_shift.required' => 'Nama shift wajib diisi.',
+            'nama_shift.min' => 'Nama shift minimal 2 karakter.',
+            'jam_mulai.required' => 'Jam mulai shift wajib diisi.',
+            'jam_mulai.date_format' => 'Format jam mulai harus HH:MM.',
+            'jam_akhir.required' => 'Jam akhir shift wajib diisi.',
+            'jam_akhir.date_format' => 'Format jam akhir harus HH:MM.',
+            'jam_akhir.different' => 'Jam akhir tidak boleh sama dengan jam mulai.',
+        ]);
+
+        $shift = DB::transaction(function () use ($validated, $actor, $request): ShiftKasir {
+            $created = ShiftKasir::query()->create([
+                'nama_shift' => $validated['nama_shift'],
+                'jam_mulai' => $validated['jam_mulai'].':00',
+                'jam_akhir' => $validated['jam_akhir'].':00',
+            ]);
+
+            $this->auditLog->record(
+                aksi: 'tambah_shift_kasir',
+                modul: 'pengguna',
+                pelaku: $actor,
+                tabelTarget: 'shift_kasir',
+                idTarget: (int) $created->id_shift,
+                nilaiBaru: [
+                    'nama_shift' => $created->nama_shift,
+                    'jam_mulai' => $created->jam_mulai,
+                    'jam_akhir' => $created->jam_akhir,
+                ],
+                alamatIp: $request->ip()
+            );
+
+            return $created;
+        });
+
+        $message = "Shift {$shift->nama_shift} berhasil ditambahkan.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'shift' => $this->formatShiftItem($shift),
+            ], 201);
+        }
+
+        return redirect()->route('superadmin.accounts')->with('success', $message);
+    }
+
+    public function destroyKasirShift(Request $request, ShiftKasir $shiftKasir): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        $deleted = DB::transaction(function () use ($shiftKasir, $actor, $request): array {
+            $id = (int) $shiftKasir->id_shift;
+            $oldValues = [
+                'nama_shift' => $shiftKasir->nama_shift,
+                'jam_mulai' => $shiftKasir->jam_mulai,
+                'jam_akhir' => $shiftKasir->jam_akhir,
+            ];
+
+            Pengguna::query()
+                ->where('id_shift_kasir', $id)
+                ->update(['id_shift_kasir' => null]);
+
+            $shiftKasir->delete();
+
+            $this->auditLog->record(
+                aksi: 'hapus_shift_kasir',
+                modul: 'pengguna',
+                pelaku: $actor,
+                tabelTarget: 'shift_kasir',
+                idTarget: $id,
+                nilaiLama: $oldValues,
+                alamatIp: $request->ip()
+            );
+
+            return ['id' => $id, 'name' => (string) $oldValues['nama_shift']];
+        });
+
+        $message = "Shift {$deleted['name']} berhasil dihapus.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'deleted_id' => $deleted['id'],
+            ]);
+        }
+
+        return redirect()->route('superadmin.accounts')->with('success', $message);
+    }
+
+    /**
+     * @param  list<array{nama_shift: string, jam_mulai: string, jam_akhir: string}>|null  $kasirShifts
+     */
+    private function syncKasirShiftsOnUser(
+        Pengguna $pengguna,
+        ?array $kasirShifts,
+        mixed $legacyShiftId,
+        bool $hasExplicitShiftInput
+    ): void {
+        if ($pengguna->peran !== Pengguna::PERAN_KASIR) {
+            $pengguna->shiftKasirs()->detach();
+            if ($pengguna->id_shift_kasir !== null) {
+                $pengguna->forceFill(['id_shift_kasir' => null])->save();
+            }
+
+            return;
+        }
+
+        if ($kasirShifts !== null) {
+            $syncData = [];
+            $firstShiftId = null;
+            $order = 1;
+
+            foreach ($kasirShifts as $row) {
+                $shift = ShiftKasir::query()->firstOrCreate([
+                    'nama_shift' => $row['nama_shift'],
+                    'jam_mulai' => $row['jam_mulai'].':00',
+                    'jam_akhir' => $row['jam_akhir'].':00',
+                ]);
+
+                if ($firstShiftId === null) {
+                    $firstShiftId = (int) $shift->id_shift;
+                }
+
+                $syncData[(int) $shift->id_shift] = ['urutan' => $order++];
+            }
+
+            $pengguna->shiftKasirs()->sync($syncData);
+            $pengguna->forceFill(['id_shift_kasir' => $firstShiftId])->save();
+
+            return;
+        }
+
+        if ($hasExplicitShiftInput) {
+            $shiftId = $legacyShiftId !== null && $legacyShiftId !== '' ? (int) $legacyShiftId : null;
+            $pengguna->shiftKasirs()->sync($shiftId !== null ? [$shiftId => ['urutan' => 1]] : []);
+            $pengguna->forceFill(['id_shift_kasir' => $shiftId])->save();
+        }
+    }
+
+    /**
+     * @return list<array{nama_shift: string, jam_mulai: string, jam_akhir: string}>|null
+     */
+    private function normalizeKasirShiftsPayload(mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        return array_values(array_map(static function ($row): array {
+            $arr = is_array($row) ? $row : [];
+
+            return [
+                'nama_shift' => is_string($arr['nama_shift'] ?? null) ? trim($arr['nama_shift']) : '',
+                'jam_mulai' => is_string($arr['jam_mulai'] ?? null) ? trim($arr['jam_mulai']) : '',
+                'jam_akhir' => is_string($arr['jam_akhir'] ?? null) ? trim($arr['jam_akhir']) : '',
+            ];
+        }, $raw));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatShiftItem(ShiftKasir $shift): array
+    {
+        $start = $shift->jamMulaiRingkas();
+        $end = $shift->jamAkhirRingkas();
+
+        return [
+            'id' => (int) $shift->id_shift,
+            'nama_shift' => (string) $shift->nama_shift,
+            'jam_mulai' => $start,
+            'jam_akhir' => $end,
+            'time_label' => "{$start} – {$end} WIB",
+            'delete_url' => route('superadmin.shifts.destroy', ['shiftKasir' => $shift->id_shift]),
+        ];
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -717,6 +986,19 @@ class SuperAdminController extends Controller
             default => 'Customer',
         };
 
+        $assignedShifts = $pengguna->assignedKasirShifts();
+        $firstShift = $assignedShifts->first();
+        $kasirShifts = $assignedShifts->map(fn (ShiftKasir $s): array => [
+            'id' => (int) $s->id_shift,
+            'nama_shift' => (string) $s->nama_shift,
+            'jam_mulai' => $s->jamMulaiRingkas(),
+            'jam_akhir' => $s->jamAkhirRingkas(),
+        ])->values()->all();
+
+        $shiftLabel = $assignedShifts->map(
+            fn (ShiftKasir $s): string => "{$s->nama_shift} ({$s->jamMulaiRingkas()}–{$s->jamAkhirRingkas()})"
+        )->implode(', ');
+
         return [
             'id' => (int) $pengguna->id_pengguna,
             'name' => (string) $pengguna->nama,
@@ -724,6 +1006,9 @@ class SuperAdminController extends Controller
             'phone' => (string) ($pengguna->no_hp ?? ''),
             'role' => $roleLabel,
             'role_key' => (string) $pengguna->peran,
+            'shift_id' => $firstShift ? (int) $firstShift->id_shift : null,
+            'shift_label' => $shiftLabel,
+            'kasir_shifts' => $kasirShifts,
             'status' => $pengguna->status_aktif ? 'Aktif' : 'Nonaktif',
             'approval' => (string) $pengguna->status_persetujuan,
             'is_self' => (int) $pengguna->id_pengguna === $currentUserId,

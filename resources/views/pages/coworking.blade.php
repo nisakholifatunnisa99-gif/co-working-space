@@ -82,12 +82,12 @@
             </div>
 
             {{-- ================= GRID 3 KARTU RUANG COWORKING ================= --}}
-            <div class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-7">
+            <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
                 @foreach ($spaces as $idx => $space)
                     <a
                         href="{{ route('coworking.show', $space->id) }}"
-                        class="space-card-animate bg-white rounded-3xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
-                        style="animation-delay: {{ $idx * 100 }}ms;"
+                        class="reveal bg-white rounded-3xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group"
+                        data-delay="{{ $idx * 100 }}"
                     >
                         <div>
                             {{-- Foto Ruangan --}}

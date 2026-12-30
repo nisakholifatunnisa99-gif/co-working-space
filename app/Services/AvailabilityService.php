@@ -321,7 +321,7 @@ class AvailabilityService
                 $query->whereIn('status_transaksi', ['terkonfirmasi', 'checkin'])
                     ->orWhere(function ($holdQuery): void {
                         $holdQuery->where('status_transaksi', 'menunggu_pembayaran')
-                            ->where('batas_waktu_bayar', '>', now()->toIso8601String());
+                            ->where('batas_waktu_bayar', '>', now(self::OPERATIONAL_TZ)->toIso8601String());
                     });
             });
     }

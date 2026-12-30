@@ -76,7 +76,7 @@
             </div>
 
             <a
-                href="{{ route('admin.orders') }}"
+                href="{{ route('finance.transactions') }}"
                 wire:navigate
                 class="w-full sm:w-auto text-center lg:self-center px-6 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold transition-all shrink-0"
             >

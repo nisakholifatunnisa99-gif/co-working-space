@@ -98,6 +98,8 @@
                         this.notes = cfg.menuDraft.notes || '';
                     }
                 }
+                this.$watch('category', () => this.$nextTick(() => window.refreshPangrangoReveals?.()));
+                this.$watch('search', () => this.$nextTick(() => window.refreshPangrangoReveals?.()));
             },
             get isTableLocked() {
                 return Boolean(this.lockedTable && this.lockedTable.locked);
@@ -516,7 +518,7 @@
 
                     {{-- GRID MENU --}}
                     <div x-ref="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                        @foreach ($menus as $item)
+                        @foreach ($menus as $idx => $item)
                             @php
                                 $catSlug = $item->category_slug ?? \Illuminate\Support\Str::slug($item->category);
                                 $searchStr = \Illuminate\Support\Str::lower($item->name.' '.$item->description.' '.$item->category);
@@ -526,7 +528,8 @@
                             <article
                                 x-show="matches(@js($catSlug), @js($searchStr))"
                                 x-transition.opacity.duration.200ms
-                                class="bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group"
+                                class="reveal bg-white rounded-2xl border border-slate-300 hover:border-[#94DD22] overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group"
+                                data-delay="{{ ($idx % 4) * 50 }}"
                                 data-category="{{ $catSlug }}"
                                 data-search="{{ $searchStr }}"
                             >
@@ -594,7 +597,7 @@
                 </div>
 
                 {{-- KOLOM KANAN (4/12): KERANJANG STICKY --}}
-                <aside class="xl:col-span-4 xl:sticky xl:top-24">
+                <aside class="xl:col-span-4 xl:sticky xl:top-24 reveal" data-delay="90">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
                         <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
                             <div class="min-w-0">

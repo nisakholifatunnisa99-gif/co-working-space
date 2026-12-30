@@ -5,26 +5,26 @@
     :class="scrolled ? 'bg-white shadow-sm border-b border-slate-200/70' : 'bg-white'"
     class="sticky top-0 z-50 transition-shadow duration-200"
 >
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[clamp(3.75rem,7.8vh,5rem)] flex items-center justify-between">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[clamp(3.75rem,7.8vh,5rem)] flex items-center justify-between gap-3">
         {{-- Logo --}}
-        <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-3 group">
+        <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2.5 sm:gap-3 group min-w-0">
             <img
                 src="{{ asset('images/logo-dark.png') }}"
                 alt="Pangrango Space Logo"
-                class="w-10 h-10 object-contain transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105"
+                class="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105"
             >
-            <div class="leading-tight">
-                <span class="block font-bold text-lg text-[#17361F] tracking-tight">
+            <div class="leading-tight min-w-0">
+                <span class="block font-bold text-base sm:text-lg text-[#17361F] tracking-tight truncate">
                     Pangrango Space
                 </span>
-                <span class="block text-xs font-medium text-slate-600">
+                <span class="block text-[11px] sm:text-xs font-medium text-slate-600 truncate">
                     Coffee &amp; Work
                 </span>
             </div>
         </a>
 
-        {{-- Navigasi Desktop --}}
-        <nav class="hidden md:flex items-center gap-8">
+        {{-- Navigasi Desktop & Tablet --}}
+        <nav class="hidden md:flex items-center gap-5 lg:gap-7 xl:gap-8 shrink-0">
             @php
     $isMenuRoute = request()->routeIs('menu');
     $isCoworkingRoute = request()->routeIs('coworking');
@@ -45,7 +45,7 @@
                 <a
                     href="{{ $link['href'] }}"
                     @if (!str_starts_with($link['href'], '#')) wire:navigate @endif
-                    class="text-sm font-semibold relative py-1 group transition-colors {{ $link['active'] ? 'text-[#1B3800]' : 'text-slate-700 hover:text-[#1B3800]' }}"
+                    class="text-xs lg:text-sm font-semibold relative py-1 group transition-colors whitespace-nowrap {{ $link['active'] ? 'text-[#1B3800]' : 'text-slate-700 hover:text-[#1B3800]' }}"
                 >
                     {{ $link['label'] }}
                     <span class="absolute bottom-0 left-0 h-0.5 bg-[#94DD22] transition-all duration-300 {{ $link['active'] ? 'w-full' : 'w-0 group-hover:w-full' }}"></span>
@@ -54,22 +54,22 @@
         </nav>
 
         {{-- Tombol Daftar & Masuk / User Auth + Hamburger Mobile --}}
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 sm:gap-2.5 lg:gap-3 shrink-0">
             @auth
                 <a
                     href="{{ route(auth()->user()->dashboardRouteName()) }}"
                     title="Buka Dashboard"
-                    class="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
+                    class="hidden sm:inline-flex items-center justify-center gap-1.5 lg:gap-2 px-3.5 lg:px-5 py-2 lg:py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-xs lg:text-sm shadow-sm transition-all hover:scale-105 active:scale-95 max-w-[11rem]"
                 >
                     <iconify-icon icon="lucide:layout-dashboard" width="15" height="15" class="block shrink-0"></iconify-icon>
-                    <span>{{ auth()->user()->nama }}</span>
+                    <span class="truncate">{{ auth()->user()->nama }}</span>
                 </a>
                 <form action="{{ route('logout') }}" method="POST" class="hidden sm:inline-flex">
                     @csrf
                     <button
                         type="submit"
                         title="Keluar Akun"
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white hover:border-red-600 font-bold text-xs transition-all cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3.5 lg:px-4 py-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white hover:border-red-600 font-bold text-xs transition-all cursor-pointer"
                     >
                         <iconify-icon icon="lucide:log-out" width="14" height="14" class="block shrink-0"></iconify-icon>
                         <span>Keluar</span>
@@ -79,14 +79,14 @@
                 <a
                     href="{{ Route::has('register') ? route('register', ['clear_draft' => 1]) : url('/register') }}"
                     wire:navigate
-                    class="hidden sm:inline-flex items-center justify-center px-6 py-2 rounded-full border border-[#1B3800] text-[#1B3800] hover:bg-[#1B3800]/5 font-bold text-sm transition-all hover:scale-105 active:scale-95"
+                    class="hidden sm:inline-flex items-center justify-center px-4 lg:px-6 py-2 rounded-full border border-[#1B3800] text-[#1B3800] hover:bg-[#1B3800]/5 font-bold text-xs lg:text-sm transition-all hover:scale-105 active:scale-95"
                 >
                     Daftar
                 </a>
                 <a
                     href="{{ Route::has('login') ? route('login', ['clear_draft' => 1]) : url('/login') }}"
                     wire:navigate
-                    class="hidden sm:inline-flex items-center justify-center px-7 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
+                    class="hidden sm:inline-flex items-center justify-center px-5 lg:px-7 py-2 lg:py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-bold text-xs lg:text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
                 >
                     Masuk
                 </a>
@@ -115,11 +115,11 @@
             <a href="{{ route('faq') }}" wire:navigate class="py-2 px-3 rounded-lg text-sm font-semibold {{ $isFaqRoute ? 'bg-lime-50 text-[#1B3800]' : 'text-slate-700 hover:bg-lime-50 hover:text-[#1B3800]' }}">FAQ</a>
 
             @auth
-                <div class="mt-2 grid grid-cols-2 gap-2">
+                <div class="mt-2 grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                     <a
                         href="{{ route(auth()->user()->dashboardRouteName()) }}"
                         wire:navigate
-                        class="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
+                        class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-[#94DD22] text-[#1B3800] font-bold text-sm"
                     >
                         <iconify-icon icon="lucide:layout-dashboard" width="15" height="15" class="block shrink-0"></iconify-icon>
                         <span class="truncate">{{ auth()->user()->nama }}</span>
@@ -128,7 +128,7 @@
                         @csrf
                         <button
                             type="submit"
-                            class="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full border border-red-200 bg-red-50 text-red-600 font-bold text-sm cursor-pointer"
+                            class="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full border border-red-200 bg-red-50 text-red-600 font-bold text-sm cursor-pointer"
                         >
                             <iconify-icon icon="lucide:log-out" width="15" height="15" class="block shrink-0"></iconify-icon>
                             <span>Keluar</span>
@@ -136,7 +136,7 @@
                     </form>
                 </div>
             @else
-                <div class="mt-2 grid grid-cols-2 gap-2">
+                <div class="mt-2 grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                     <a
                         href="{{ Route::has('register') ? route('register', ['clear_draft' => 1]) : url('/register') }}"
                         wire:navigate

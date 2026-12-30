@@ -131,7 +131,7 @@
                 <aside class="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-24 space-y-5">
 
                     {{-- Card Daftar Isi --}}
-                    <div class="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+                    <div class="reveal rounded-3xl border border-slate-200/90 bg-white p-5 shadow-2xs">
                         <h2 class="font-sans text-sm font-extrabold text-[#1B3800] pb-3 border-b border-slate-200/80">
                             Daftar Isi
                         </h2>
@@ -154,7 +154,7 @@
                     </div>
 
                     {{-- Card Butuh Penjelasan? --}}
-                    <div class="rounded-3xl bg-[#1B3800] p-5 text-white shadow-sm space-y-4">
+                    <div class="reveal rounded-3xl bg-[#1B3800] p-5 text-white shadow-sm space-y-4" data-delay="80">
                         <div class="flex items-center gap-3">
                             <span class="w-10 h-10 rounded-full bg-[#94DD22] text-[#1B3800] inline-flex items-center justify-center shrink-0">
                                 <iconify-icon icon="lucide:headset" width="18" height="18" class="block"></iconify-icon>
@@ -177,10 +177,11 @@
 
                 {{-- KOLOM KANAN: 6 KARTU SYARAT & KETENTUAN --}}
                 <div class="lg:col-span-8 xl:col-span-9 space-y-5">
-                    @foreach ($sections as $sec)
+                    @foreach ($sections as $secIdx => $sec)
                         <article
                             id="{{ $sec['id'] }}"
-                            class="scroll-mt-24 rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-2xs space-y-4"
+                            class="reveal scroll-mt-24 rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-2xs space-y-4"
+                            data-delay="{{ ($secIdx % 3) * 70 }}"
                         >
                             <div class="flex items-center gap-3.5">
                                 <span class="w-8 h-8 rounded-full bg-[#1B3800] text-[#94DD22] font-sans text-xs font-extrabold inline-flex items-center justify-center shrink-0">

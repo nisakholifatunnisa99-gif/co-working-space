@@ -11,6 +11,7 @@ use App\Models\Poin;
 use App\Models\RiwayatStatusTransaksi;
 use App\Models\TahanPoin;
 use App\Models\Transaksi;
+use App\Services\AvailabilityService;
 use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
 use App\Services\TableQrService;
@@ -41,7 +42,7 @@ class BookingPaymentController extends Controller
         if (
             $transaksi->status_transaksi === 'menunggu_pembayaran'
             && $transaksi->batas_waktu_bayar !== null
-            && $transaksi->batas_waktu_bayar->lte(now())
+            && $transaksi->batas_waktu_bayar->lte(now(AvailabilityService::OPERATIONAL_TZ))
         ) {
             DB::transaction(function () use ($transaksi): void {
                 $locked = Transaksi::query()
@@ -68,7 +69,7 @@ class BookingPaymentController extends Controller
                         'status_sesudahnya' => 'kedaluwarsa',
                         'id_pelaku' => $locked->id_pelanggan,
                         'alasan' => 'Batas waktu pembayaran 15 menit telah berakhir',
-                        'waktu_kejadian' => now(),
+                        'waktu_kejadian' => now(AvailabilityService::OPERATIONAL_TZ),
                     ]);
                 }
             });
@@ -379,7 +380,7 @@ class BookingPaymentController extends Controller
     {
         Gate::authorize('view', $transaksi);
 
-        if (! $this->midtransService->isSimulatorMode() && ! app()->environment(['local', 'testing'])) {
+        if (! app()->environment(['local', 'testing'])) {
             abort(403, 'Mode Sandbox Simulator tidak aktif pada lingkungan produksi.');
         }
 

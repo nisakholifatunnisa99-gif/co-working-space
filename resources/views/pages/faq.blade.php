@@ -270,11 +270,11 @@
     </section>
 
     {{-- ================= SECTION 2: KATEGORI & ACCORDION FAQ ================= --}}
-    <section class="bg-white pt-10 pb-14 sm:pt-12 sm:pb-16">
+    <section class="bg-white pt-10 pb-14 sm:pt-12 sm:pb-16" x-init="$watch('tab', () => $nextTick(() => window.refreshPangrangoReveals && window.refreshPangrangoReveals())); $watch('query', () => $nextTick(() => window.refreshPangrangoReveals && window.refreshPangrangoReveals()))">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- Tab Kategori --}}
-            <div class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4" role="tablist">
+            <div class="reveal flex flex-wrap items-center justify-center gap-2.5 sm:gap-4" role="tablist">
                 @foreach ($faqCategories as $slug => $category)
                     <button
                         type="button"
@@ -292,7 +292,7 @@
             </div>
 
             {{-- Judul Kategori Aktif / Hasil Pencarian --}}
-            <div class="mt-10 flex items-center justify-between gap-4 pb-3 border-b border-slate-200/80">
+            <div class="reveal mt-10 flex items-center justify-between gap-4 pb-3 border-b border-slate-200/80" data-delay="60">
                 <div>
                     <h2
                         x-text="isSearching ? `Hasil pencarian &quot;${query.trim()}&quot;` : tabLabel"
@@ -324,7 +324,8 @@
                             :class="openId === @js($itemKey)
                                 ? 'border-[#C3E69A] bg-[#F8FAF4]/90 shadow-2xs'
                                 : 'border-slate-200/90 bg-white hover:border-slate-300'"
-                            class="faq-animate rounded-2xl border transition-colors duration-200"
+                            class="reveal faq-animate rounded-2xl border transition-colors duration-200"
+                            data-delay="{{ ($idx % 4) * 60 }}"
                             data-category="{{ $slug }}"
                             data-search="{{ \Illuminate\Support\Str::lower($item['q'] . ' ' . $item['a']) }}"
                         >

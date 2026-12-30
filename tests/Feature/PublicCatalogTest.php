@@ -146,7 +146,7 @@ class PublicCatalogTest extends TestCase
         $this->get(route('coworking.show', $approvedRoom->id_ruangan))
             ->assertStatus(200)
             ->assertSee('Studio Kreatif DB')
-            ->assertSee('Rp 175.000');
+            ->assertSee('Rp175.000');
 
         // Ruangan belum disetujui harus 404
         $this->get(route('coworking.show', 'ruang-pending-owner'))->assertStatus(404);
