@@ -85,6 +85,19 @@ class SuperAdminController extends Controller
         ]);
     }
 
+    public function kasirShifts(): View
+    {
+        $shifts = ShiftKasir::query()
+            ->orderBy('jam_mulai')
+            ->orderBy('id_shift')
+            ->get()
+            ->map(fn (ShiftKasir $shift): array => $this->formatShiftItem($shift));
+
+        return view('superadmin.shifts', [
+            'shifts' => $shifts,
+        ]);
+    }
+
     public function storeAccount(Request $request): JsonResponse|RedirectResponse
     {
         $actor = $request->user();
@@ -850,7 +863,7 @@ class SuperAdminController extends Controller
             ], 201);
         }
 
-        return redirect()->route('superadmin.accounts')->with('success', $message);
+        return redirect()->route('superadmin.shifts.index')->with('success', $message);
     }
 
     public function updateKasirShift(Request $request, ShiftKasir $shiftKasir): JsonResponse|RedirectResponse
@@ -930,7 +943,7 @@ class SuperAdminController extends Controller
             ]);
         }
 
-        return redirect()->route('superadmin.accounts')->with('success', $message);
+        return redirect()->route('superadmin.shifts.index')->with('success', $message);
     }
 
     public function destroyKasirShift(Request $request, ShiftKasir $shiftKasir): JsonResponse|RedirectResponse
@@ -978,7 +991,7 @@ class SuperAdminController extends Controller
             ]);
         }
 
-        return redirect()->route('superadmin.accounts')->with('success', $message);
+        return redirect()->route('superadmin.shifts.index')->with('success', $message);
     }
 
     /**

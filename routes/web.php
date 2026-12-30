@@ -325,6 +325,7 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account'])->
 Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account', 'role:superadmin'])->group(function () {
     Route::get('/', [SuperAdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/akun', [SuperAdminController::class, 'accounts'])->name('accounts');
+    Route::get('/shift-kasir', [SuperAdminController::class, 'kasirShifts'])->name('shifts.index');
     Route::post('/akun', [SuperAdminController::class, 'storeAccount'])->name('accounts.store');
     Route::put('/akun/{pengguna}', [SuperAdminController::class, 'updateAccount'])->name('accounts.update');
     Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])->name('accounts.destroy');

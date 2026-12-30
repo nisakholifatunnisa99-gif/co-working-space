@@ -53,6 +53,7 @@
         $superAdminMenus = array_values(array_filter([
             ['label' => 'Beranda',             'href' => route('superadmin.dashboard'),   'active' => request()->routeIs('superadmin.dashboard'),   'icon' => 'lucide:home',         'visible' => true],
             ['label' => 'Manajemen Akun',      'href' => route('superadmin.accounts'),    'active' => request()->routeIs('superadmin.accounts*'),    'icon' => 'lucide:user-cog',     'visible' => true],
+            ['label' => 'Manajemen Shift',     'href' => route('superadmin.shifts.index'), 'active' => request()->routeIs('superadmin.shifts.*'), 'icon' => 'lucide:calendar-clock', 'visible' => true],
             ['label' => 'Manajemen Hak Akses', 'href' => route('superadmin.permissions'), 'active' => request()->routeIs('superadmin.permissions*'), 'icon' => 'lucide:shield-check', 'visible' => true],
             ['label' => 'Poin dan Pajak',      'href' => route('superadmin.settings'),    'active' => request()->routeIs('superadmin.settings*'),    'icon' => 'lucide:percent',      'visible' => true],
             ['label' => 'Poin Member',         'href' => route('member-points.index'),    'active' => request()->routeIs('member-points.*'),          'icon' => 'lucide:coins',        'visible' => $canAccess('poin_member', 'R')],

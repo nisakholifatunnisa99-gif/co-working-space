@@ -213,7 +213,7 @@
             },
             async deleteShift(shift) {
                 if (!shift?.delete_url || this.shiftDeletingId !== null) return;
-                if (!confirm(`Hapus shift "${shift.nama_shift}" (${shift.time_label})? Akun Kasir yang memakai shift ini akan dilepaskan.`)) return;
+                if (!confirm(`Hapus shift ${shift.nama_shift} (${shift.time_label})? Akun Kasir yang memakai shift ini akan dilepaskan.`)) return;
                 this.shiftError = '';
                 this.shiftDeletingId = shift.id;
                 try {
