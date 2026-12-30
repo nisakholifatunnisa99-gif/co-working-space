@@ -169,20 +169,26 @@ class KasirPosAndStatusTest extends TestCase
             LogAudit::query()->where('aksi', 'kasir_create_menu_order')->where('id_target', $trxId)->exists()
         );
 
-        // 7. Halaman struk transaksi dapat dibuka (hanya Unduh Struk, tanpa Cetak Struk/PDF & tanpa Buat Transaksi Baru)
+        // 7. Halaman struk transaksi dapat dibuka (tanpa Unduh Struk, alert struk tampil 1x setelah bayar lalu tidak muncul lagi saat dibuka ulang)
         $this->actingAs($kasir)
             ->get(route('kasir.receipt', $trx))
             ->assertOk()
+            ->assertSee($trx->orderNumber())
             ->assertSee($trx->kode_transaksi)
             ->assertSee('Budi Santoso')
             ->assertSee('Less ice')
             ->assertSee('Kembalian')
             ->assertSee('Struk berhasil dicetak')
-            ->assertSee('Unduh Struk')
+            ->assertDontSee('Unduh Struk')
             ->assertDontSee('Cetak Struk')
             ->assertDontSee('Buat Transaksi Baru')
             ->assertDontSee('+ Pesan Menu')
             ->assertDontSee('+ Pesan Ruangan');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx))
+            ->assertOk()
+            ->assertDontSee('Struk berhasil dicetak');
 
         // 8. Halaman Perubahan Status Transaksi menampilkan kolom Nomor Pesanan & Waktu
         $this->actingAs($kasir)

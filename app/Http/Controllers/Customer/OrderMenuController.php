@@ -553,6 +553,7 @@ class OrderMenuController extends Controller
             $snap = $this->midtransService->ensureSnapToken($pembayaran, $transaksi);
         } else {
             $this->tableQrService->clearLock($request);
+            $this->context->armOneTimeCustomerReceiptAlert($request, $transaksi);
         }
 
         $notes = [];

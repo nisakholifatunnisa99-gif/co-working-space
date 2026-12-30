@@ -168,9 +168,12 @@
 
     {{-- Section 1: Rincian Transaksi --}}
     <section class="space-y-3">
-        <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Rincian Transaksi</h2>
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Rincian Transaksi</h2>
+            @include('partials.view-mode-toggle', ['model' => 'txViewMode', 'label' => 'Tampilan rincian transaksi'])
+        </div>
 
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="txViewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -203,24 +206,50 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid Rincian Transaksi --}}
+        <div x-cloak x-show="txViewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <template x-for="t in paginatedTransactions" :key="`card-tx-${t.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="font-mono text-xs font-bold text-[#1B3800]" x-text="t.code"></span>
+                        <span class="font-mono text-[11px] text-slate-400" x-text="t.paid_at"></span>
+                    </div>
+                    <div>
+                        <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="t.room"></p>
+                        <p class="text-xs text-slate-600 mt-0.5" x-text="t.buyer"></p>
+                    </div>
+                    <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold" x-text="t.method"></span>
+                        <span class="font-mono text-sm font-extrabold text-[#1B3800]" x-text="formatRupiah(t.amount)"></span>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="paginatedTransactions.length === 0" class="sm:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-8 px-6 text-center text-xs text-slate-400">
+                <span x-text="transactions.length === 0 ? 'Belum ada transaksi pembayaran di database.' : 'Tidak ada transaksi pada rentang tanggal/pencarian ini.'"></span>
+            </div>
+        </div>
+
         {{-- Pagination Transaksi --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filteredTransactions.length} transaksi)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </section>
 
     {{-- Section 2: Rincian Refund --}}
     <section class="space-y-3">
-        <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Rincian Refund</h2>
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Rincian Refund</h2>
+            @include('partials.view-mode-toggle', ['model' => 'refundViewMode', 'label' => 'Tampilan rincian refund'])
+        </div>
 
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="refundViewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -266,15 +295,49 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid Rincian Refund --}}
+        <div x-cloak x-show="refundViewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <template x-for="r in paginatedRefunds" :key="`card-rf-${r.id || r.refund_code || r.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <span class="font-mono text-xs font-bold text-[#1B3800]" x-text="r.refund_code || r.code"></span>
+                            <span x-show="r.refund_code && r.code && r.refund_code !== r.code" class="block font-mono text-[10px] text-slate-400" x-text="r.code"></span>
+                        </div>
+                        <span
+                            :class="{
+                                'bg-[#D7F59E] text-[#1B3800]': r.status_key === 'disetujui' || r.status_key === 'berhasil',
+                                'bg-red-100 text-red-700': r.status_key === 'ditolak' || r.status_key === 'gagal',
+                                'bg-orange-100 text-orange-700': r.status_key !== 'disetujui' && r.status_key !== 'berhasil' && r.status_key !== 'ditolak' && r.status_key !== 'gagal'
+                            }"
+                            class="px-3 py-0.5 rounded-full text-[11px] font-bold shrink-0"
+                            x-text="r.status"
+                        ></span>
+                    </div>
+                    <div>
+                        <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="r.room"></p>
+                        <p class="text-xs text-slate-600 mt-0.5" x-text="r.customer"></p>
+                    </div>
+                    <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11px] text-slate-500" x-text="r.date_label"></span>
+                        <span class="font-mono text-sm font-extrabold text-red-600" x-text="formatRupiah(r.amount)"></span>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="paginatedRefunds.length === 0" class="sm:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-8 px-6 text-center text-xs text-slate-400">
+                <span x-text="refunds.length === 0 ? 'Belum ada data refund di database.' : 'Tidak ada data refund pada rentang tanggal/pencarian ini.'"></span>
+            </div>
+        </div>
+
         {{-- Pagination Refund --}}
         <div x-show="filteredRefunds.length > perPage" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${refundPage} dari ${refundTotalPages} (${filteredRefunds.length} pengajuan)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (refundPage > 1) refundPage--" :disabled="refundPage === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (refundPage > 1) refundPage--" :disabled="refundPage === 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in refundTotalPages" :key="p">
-                    <button @click="refundPage = p" :class="refundPage === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="refundPage = p" :class="refundPage === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (refundPage < refundTotalPages) refundPage++" :disabled="refundPage === refundTotalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (refundPage < refundTotalPages) refundPage++" :disabled="refundPage === refundTotalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </section>
@@ -283,6 +346,8 @@
 <script>
     function unifiedFinancialReport() {
         return {
+            txViewMode: 'table',
+            refundViewMode: 'table',
             search: '',
             dateStart: '',
             dateEnd: '',

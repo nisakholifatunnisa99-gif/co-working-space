@@ -30,6 +30,7 @@
     <div
         x-data="{
             search: '',
+            viewMode: 'table',
             page: 1,
             perPage: 5,
             members: [],
@@ -223,22 +224,25 @@
                     </p>
                 </div>
 
-                <div class="relative w-full sm:w-72 shrink-0">
-                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                        <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
-                    </span>
-                    <input
-                        x-model="search"
-                        @input="page = 1"
-                        type="search"
-                        placeholder="Cari nama, email, atau nomor HP..."
-                        class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#94DD22]"
-                    >
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+                    <div class="relative flex-1 sm:w-72">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                            <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
+                        </span>
+                        <input
+                            x-model="search"
+                            @input="page = 1"
+                            type="search"
+                            placeholder="Cari nama, email, atau nomor HP..."
+                            class="w-full pl-9 pr-4 py-2 rounded-full border border-slate-200 bg-[#F8FAF4] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
+                    @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar member'])
                 </div>
             </div>
 
             {{-- Tabel Member --}}
-            <div class="overflow-x-auto border-t border-slate-200/80">
+            <div x-show="viewMode === 'table'" class="overflow-x-auto border-t border-slate-200/80">
                 <table class="w-full text-left border-collapse min-w-[700px]">
                     <thead>
                         <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -279,16 +283,46 @@
                 </table>
             </div>
 
+            {{-- Mode Kartu Grid Member --}}
+            <div x-cloak x-show="viewMode === 'grid'" class="border-t border-slate-200/80 p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <template x-for="(m, idx) in paginated" :key="`card-${m.id}`">
+                    <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 flex flex-col justify-between gap-3 hover:border-[#C3E69A] transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <span class="text-[10px] font-mono font-bold text-slate-400" x-text="`#${(Math.min(page, totalPages) - 1) * perPage + idx + 1}`"></span>
+                                <h3 class="font-sans text-sm font-extrabold text-[#1B3800] truncate" x-text="m.name"></h3>
+                                <p class="text-[11px] text-slate-500 truncate mt-0.5" x-text="m.email"></p>
+                                <p class="font-mono text-[11px] text-slate-600 mt-0.5" x-text="m.phone"></p>
+                            </div>
+                            <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold shrink-0" x-text="`${formatNumber(m.total_poin)} Poin`"></span>
+                        </div>
+                        <div class="pt-3 border-t border-slate-200/70 flex justify-end">
+                            <button
+                                @click="openHistory(m)"
+                                type="button"
+                                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                            >
+                                <iconify-icon icon="lucide:eye" width="13" height="13" class="block"></iconify-icon>
+                                <span>Detail</span>
+                            </button>
+                        </div>
+                    </article>
+                </template>
+                <div x-cloak x-show="paginated.length === 0" class="sm:col-span-2 xl:col-span-3 py-10 px-6 text-center text-xs text-slate-400">
+                    Belum ada data member pelanggan yang cocok.
+                </div>
+            </div>
+
             {{-- Footer Pagination --}}
             <div class="bg-[#E5ECDA]/75 border-t border-slate-200/80 px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
                 <span x-text="rangeSummaryText"></span>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
                     <button
                         @click="if (page > 1) page--"
                         :disabled="page <= 1"
                         type="button"
-                        class="px-3.5 py-1.5 rounded-full bg-white/90 border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-white transition-colors"
+                        class="h-8 px-3.5 rounded-full bg-white/90 border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-white transition-colors"
                     >
                         Sebelumnya
                     </button>
@@ -297,7 +331,7 @@
                             @click="page = p"
                             :class="Math.min(page, totalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
                             type="button"
-                            class="w-7 h-7 rounded-full border font-bold text-[11px] cursor-pointer transition-colors"
+                            class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold text-[11px] inline-flex items-center justify-center cursor-pointer transition-colors"
                             x-text="p"
                         ></button>
                     </template>
@@ -305,7 +339,7 @@
                         @click="if (page < totalPages) page++"
                         :disabled="page >= totalPages"
                         type="button"
-                        class="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-[#F4F6EE] transition-colors"
+                        class="h-8 px-3.5 rounded-full bg-white border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer hover:bg-[#F4F6EE] transition-colors"
                     >
                         Berikutnya
                     </button>

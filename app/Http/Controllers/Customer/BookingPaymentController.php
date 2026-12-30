@@ -12,6 +12,7 @@ use App\Models\RiwayatStatusTransaksi;
 use App\Models\TahanPoin;
 use App\Models\Transaksi;
 use App\Services\AvailabilityService;
+use App\Services\CustomerContext;
 use App\Services\MidtransPaymentService;
 use App\Services\PricingService;
 use App\Services\TableQrService;
@@ -95,6 +96,7 @@ class BookingPaymentController extends Controller
 
         if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
             $this->tableQrService->clearLock($request);
+            app(CustomerContext::class)->armOneTimeCustomerReceiptAlert($request, $transaksi);
 
             return redirect()
                 ->route('customer.bookings.receipt', $transaksi);
@@ -449,6 +451,7 @@ class BookingPaymentController extends Controller
 
         if ($isConfirmed) {
             $this->tableQrService->clearLock($request);
+            app(CustomerContext::class)->armOneTimeCustomerReceiptAlert($request, $transaksi);
 
             return redirect()
                 ->route('customer.bookings.receipt', $transaksi)
@@ -485,6 +488,7 @@ class BookingPaymentController extends Controller
 
         if ($isConfirmed) {
             $this->tableQrService->clearLock($request);
+            app(CustomerContext::class)->armOneTimeCustomerReceiptAlert($request, $transaksi);
             $result['receipt_url'] = route('customer.bookings.receipt', $transaksi);
             $result['auto_print'] = false;
         }
@@ -516,10 +520,12 @@ class BookingPaymentController extends Controller
 
         $transaksi->load(['ruangan', 'pelanggan', 'detailKursi.kursi', 'detailMenu', 'pembayaran']);
         $request->session()->forget('auto_print_receipt');
+        $showPrintedAlert = app(CustomerContext::class)->consumeOneTimeCustomerReceiptAlert($request, $transaksi);
 
         return view('customer.booking-receipt', [
             'transaksi' => $transaksi,
             'pembayaran' => $transaksi->pembayaran->sortByDesc('id_pembayaran')->first(),
+            'showPrintedAlert' => $showPrintedAlert,
         ]);
     }
 }

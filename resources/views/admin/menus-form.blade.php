@@ -24,7 +24,6 @@
         ? number_format((int) preg_replace('/\D+/', '', (string) $val), 0, ',', '.')
         : '';
     $currentPrice = $formatDot(old('harga', $currentItem?->harga ?? ''));
-    $currentPromoPrice = $formatDot(old('harga_promo', $currentItem?->harga_promo ?? ''));
     $currentAvailable = old('status_tersedia', $currentItem ? ($currentItem->status_tersedia ? '1' : '0') : '1');
     $currentFeatured = (bool) old('tampil_beranda', $currentItem?->tampil_beranda ?? false);
 
@@ -283,27 +282,6 @@
                                     <option value="1" @selected($currentAvailable === '1')>Aktif</option>
                                     <option value="0" @selected($currentAvailable === '0')>Nonaktif</option>
                                 </select>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label for="menu_harga_promo" class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">
-                                Harga Promo (Rp) <span class="font-normal text-slate-500">(opsional)</span>
-                            </label>
-                            <div class="relative">
-                                <span class="absolute inset-y-0 left-4 flex items-center text-xs font-bold text-[#1B3800]">Rp</span>
-                                <input
-                                    id="menu_harga_promo"
-                                    name="harga_promo"
-                                    type="text"
-                                    inputmode="numeric"
-                                    autocomplete="off"
-                                    data-rupiah-input
-                                    :disabled="type !== 'menu'"
-                                    value="{{ $formType === 'menu' ? $currentPromoPrice : '' }}"
-                                    placeholder="Kosongkan jika tanpa promo"
-                                    class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-200 bg-[#F8FAF4] text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#94DD22]"
-                                >
                             </div>
                         </div>
 

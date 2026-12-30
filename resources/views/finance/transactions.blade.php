@@ -33,6 +33,7 @@
             dateStart: '',
             dateEnd: '',
             statusFilter: 'semua',
+            viewMode: 'table',
             search: '',
             errorMsg: '',
             page: 1,
@@ -262,7 +263,7 @@
                     <option value="no_show">No Show</option>
                 </select>
             </div>
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
                 <input
                     x-model="search"
@@ -272,19 +273,20 @@
                     class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                 >
             </div>
-            <div class="sm:col-span-1">
+            <div class="sm:col-span-2 flex items-center justify-end gap-2">
                 <button
                     @click="resetFilters()"
                     type="button"
-                    class="w-full px-3 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-xs font-bold text-slate-600 transition-colors cursor-pointer"
+                    class="px-3.5 py-2 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-xs font-bold text-slate-600 transition-colors cursor-pointer"
                 >
                     Reset
                 </button>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat transaksi'])
             </div>
         </div>
 
         {{-- Tabel Transaksi --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[960px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -331,15 +333,51 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid Transaksi --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="t in paginated" :key="`card-${t.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="font-mono text-xs font-extrabold text-[#1B3800]" x-text="t.code"></p>
+                                <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="t.date_label"></p>
+                            </div>
+                            <span :class="statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="t.status"></span>
+                        </div>
+                        <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="t.customer"></p>
+                        <p class="rounded-xl bg-[#F4F6EE]/80 px-3 py-2 text-xs text-slate-700 leading-relaxed" x-text="t.room"></p>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <span class="block text-[10px] font-semibold uppercase tracking-wide text-slate-400" x-text="t.method"></span>
+                            <span class="font-mono text-sm font-extrabold text-[#1B3800]" x-text="formatRupiah(t.total)"></span>
+                        </div>
+                        <a
+                            :href="t.receipt_url"
+                            class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold whitespace-nowrap transition-all active:scale-95"
+                        >
+                            <iconify-icon icon="lucide:receipt" width="13" height="13" class="block"></iconify-icon>
+                            <span>Struk</span>
+                        </a>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="filtered.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-5 text-center text-xs text-slate-500">
+                <span x-show="transactions.length === 0">Belum ada riwayat transaksi di database.</span>
+                <span x-show="transactions.length > 0">Tidak ada transaksi yang cocok dengan filter pencarian.</span>
+            </div>
+        </div>
+
         {{-- Pagination --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filtered.length} transaksi)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </div>

@@ -140,7 +140,6 @@
 
         <div class="pt-4 border-t border-slate-200/80 px-2 shrink-0">
             <p class="font-sans text-xs font-bold text-[#1B3800]">{{ $kasirName }}</p>
-            <p class="font-body text-[11px] text-slate-500 mt-0.5">{{ $kasirMeta }}</p>
 
             <form action="{{ route('logout') }}" method="POST" class="mt-3">
                 @csrf

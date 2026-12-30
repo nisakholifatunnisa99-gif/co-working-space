@@ -220,10 +220,11 @@
                         class="px-3.5 py-1.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 font-sans text-[11px] font-bold text-[#1B3800]"
                         x-text="`Periode: ${activePeriodBadge}`"
                     ></span>
+                    @include('partials.view-mode-toggle', ['model' => 'roomViewMode', 'label' => 'Tampilan penggunaan ruangan'])
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
+            <div x-show="roomViewMode === 'table'" class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[680px]">
                     <thead>
                         <tr class="bg-[#F4F6EE]/85 text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/70">
@@ -266,6 +267,41 @@
                     </tbody>
                 </table>
             </div>
+
+            {{-- Mode Kartu Grid Penggunaan Ruangan --}}
+            <div x-cloak x-show="roomViewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <template x-for="(row, idx) in filtered" :key="`card-room-${row.room_id}`">
+                    <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 space-y-3 hover:border-[#C3E69A] transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="font-mono text-[10px] font-bold text-slate-400" x-text="`#${idx + 1}`"></span>
+                                <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="row.room"></h3>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-3 py-2">
+                                <span class="block text-[10px] text-slate-500">Total Booking</span>
+                                <span class="font-sans font-extrabold text-[#1B3800]" x-text="formatNumber(row.booking)"></span>
+                            </div>
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-3 py-2">
+                                <span class="block text-[10px] text-slate-500">Check-in</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formatNumber(row.checkin)"></span>
+                            </div>
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-3 py-2">
+                                <span class="block text-[10px] text-slate-500">Check-out</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formatNumber(row.checkout)"></span>
+                            </div>
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-3 py-2">
+                                <span class="block text-[10px] text-slate-500">No Show</span>
+                                <span class="font-sans font-extrabold text-red-600" x-text="formatNumber(row.no_show)"></span>
+                            </div>
+                        </div>
+                    </article>
+                </template>
+                <div x-cloak x-show="filtered.length === 0" class="sm:col-span-2 lg:col-span-3 py-10 px-6 text-center text-xs text-slate-400">
+                    <span x-text="masterRooms.length === 0 ? 'Belum ada data ruangan operasional di database.' : 'Tidak ada data ruangan yang cocok dengan filter.'"></span>
+                </div>
+            </div>
         </section>
 
         {{-- ================= TABEL 2: LAPORAN AKTIVITAS PENGUNJUNG ================= --}}
@@ -276,12 +312,15 @@
                     <p class="mt-0.5 font-body text-xs text-slate-500">Pantau pelanggan baru dan pelanggan yang kembali menggunakan layanan Pangrango Space.</p>
                 </div>
 
-                <span class="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 font-sans text-[11px] font-bold text-[#1B3800] shrink-0">
-                    Layanan: Coworking Space &amp; Cafe
-                </span>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <span class="px-3.5 py-1.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 font-sans text-[11px] font-bold text-[#1B3800]">
+                        Layanan: Coworking Space &amp; Cafe
+                    </span>
+                    @include('partials.view-mode-toggle', ['model' => 'visitorViewMode', 'label' => 'Tampilan aktivitas pengunjung'])
+                </div>
             </div>
 
-            <div class="overflow-x-auto">
+            <div x-show="visitorViewMode === 'table'" class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[620px]">
                     <thead>
                         <tr class="bg-[#F4F6EE]/85 text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/70">
@@ -313,6 +352,26 @@
                 </table>
             </div>
 
+            {{-- Mode Kartu Grid Pengunjung --}}
+            <div x-cloak x-show="visitorViewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <template x-for="(v, vIdx) in paginatedVisitors" :key="`card-v-${v.visitor_key}`">
+                    <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 space-y-2.5 hover:border-[#C3E69A] transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="font-mono text-[10px] font-bold text-slate-400" x-text="`#${(visitorPage - 1) * visitorPerPage + vIdx + 1}`"></span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-extrabold" x-text="`${v.visits_count}× Kunjungan`"></span>
+                        </div>
+                        <div>
+                            <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="v.name"></h3>
+                            <p class="mt-0.5 font-body text-[11px] text-slate-500" x-text="v.service_label"></p>
+                        </div>
+                        <p class="pt-2 border-t border-slate-200/70 font-body text-[11px] text-slate-500" x-text="`Terakhir: ${v.last_visit_label}`"></p>
+                    </article>
+                </template>
+                <div x-cloak x-show="visitors.length === 0" class="sm:col-span-2 lg:col-span-3 py-10 px-6 text-center text-xs text-slate-400">
+                    Belum ada aktivitas pengunjung pada periode yang dipilih.
+                </div>
+            </div>
+
             <div x-cloak x-show="visitorTotalPages > 1" class="px-5 py-3.5 border-t border-slate-100 bg-[#F9FAF6] flex items-center justify-between gap-3 text-xs text-slate-600">
                 <span x-text="`Halaman ${visitorPage} dari ${visitorTotalPages} (${visitors.length} pengunjung)`"></span>
                 <div class="flex items-center gap-2">
@@ -340,6 +399,8 @@
     <script>
         function ownerOperationalReport() {
             return {
+                roomViewMode: 'table',
+                visitorViewMode: 'table',
                 dateStart: '',
                 dateEnd: '',
                 search: '',

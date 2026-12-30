@@ -119,7 +119,7 @@
                     Riwayat Pesanan (Ruangan &amp; Menu)
                 </h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk booking.
+                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau lihat struk booking.
                 </p>
             </div>
 
@@ -263,10 +263,10 @@
                 <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#C3E69A]">
                     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                         <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-mono text-[11px] font-bold text-[#1B3800]">
-                                    <span>No. Pesanan:</span>
-                                    <span x-text="order.code"></span>
+                            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#F4F6EE] border border-[#C3E69A] font-mono text-xs sm:text-sm font-extrabold text-[#1B3800]">
+                                    <span class="font-sans text-[11px] font-bold text-slate-600">No. Pesanan:</span>
+                                    <span x-text="order.order_number" class="tracking-tight"></span>
                                 </span>
                                 <span class="font-body text-[11px] text-slate-500" x-text="`${order.type_label} · ${order.date_label} · ${order.time_label}`"></span>
                             </div>
@@ -323,12 +323,12 @@
 
                                 <template x-if="order.can_view_receipt && order.receipt_url">
                                     <a
-                                        :href="`${order.receipt_url}?auto_print=1`"
+                                        :href="order.receipt_url"
                                         target="_blank"
-                                        class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                                        class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] active:scale-95 text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
                                     >
-                                        <iconify-icon icon="lucide:printer" width="14" height="14"></iconify-icon>
-                                        <span>Cetak Struk</span>
+                                        <iconify-icon icon="lucide:file-text" width="14" height="14"></iconify-icon>
+                                        <span>Lihat Struk</span>
                                     </a>
                                 </template>
                             </div>
@@ -353,13 +353,19 @@
                     </div>
 
                     <div x-cloak x-show="order.expanded" x-transition class="mt-4">
-                        <div class="rounded-2xl bg-[#F4F6EE] p-4 space-y-1.5 font-body text-xs text-[#333333]">
-                            <template x-for="(value, label) in order.details" :key="label">
-                                <p class="leading-relaxed">
-                                    <span class="font-bold text-[#1B3800]" x-text="`${label}:`"></span>
-                                    <span x-text="value"></span>
-                                </p>
-                            </template>
+                        <div class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-4 space-y-2.5 font-body text-xs text-[#333333]">
+                            <div class="pb-2.5 border-b border-[#C3E69A]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                <span class="font-sans text-[11px] font-bold uppercase tracking-wider text-[#5b8e09]">Nomor Pesanan</span>
+                                <span class="font-mono text-base sm:text-lg font-extrabold text-[#1B3800] tracking-tight" x-text="order.order_number"></span>
+                            </div>
+                            <div class="space-y-1.5">
+                                <template x-for="(value, label) in order.details" :key="label">
+                                    <p x-show="label !== 'Nomor Pesanan'" class="leading-relaxed">
+                                        <span class="font-bold text-[#1B3800]" x-text="`${label}:`"></span>
+                                        <span x-text="value"></span>
+                                    </p>
+                                </template>
+                            </div>
                         </div>
                     </div>
                 </div>

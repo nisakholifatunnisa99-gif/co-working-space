@@ -310,12 +310,15 @@ class KasirController extends Controller
                 ->with('success', "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran Non Cash melalui Midtrans.");
         }
 
+        $this->armOneTimeReceiptAlert($request, $transaksi);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
                 'requires_qris_display' => false,
                 'message' => "Transaksi menu {$transaksi->kode_transaksi} berhasil disimpan dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
+                'order_number' => $transaksi->orderNumber(),
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
                 'nomor_invoice' => (string) $transaksi->nomor_invoice,
                 'total_bayar' => (int) $transaksi->total_bayar,
@@ -693,11 +696,14 @@ class KasirController extends Controller
         }
 
         if ($request->expectsJson()) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+
             return response()->json([
                 'ok' => true,
                 'requires_qris_display' => false,
                 'message' => "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
+                'order_number' => $transaksi->orderNumber(),
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
                 'nomor_invoice' => (string) $transaksi->nomor_invoice,
                 'status_transaksi' => (string) $transaksi->status_transaksi,
@@ -709,17 +715,44 @@ class KasirController extends Controller
             ], 201);
         }
 
+        $this->armOneTimeReceiptAlert($request, $transaksi);
+
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
             ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
+    private function armOneTimeReceiptAlert(Request $request, Transaksi $transaksi): void
+    {
+        $shownKey = 'kasir_receipt_alert_shown_'.$transaksi->id_transaksi;
+        if (! $request->session()->has($shownKey)) {
+            $request->session()->put('kasir_receipt_alert_pending_'.$transaksi->id_transaksi, true);
+        }
+    }
+
+    private function consumeOneTimeReceiptAlert(Request $request, Transaksi $transaksi, bool $triggerFromRequest): bool
+    {
+        $pendingKey = 'kasir_receipt_alert_pending_'.$transaksi->id_transaksi;
+        $shownKey = 'kasir_receipt_alert_shown_'.$transaksi->id_transaksi;
+
+        $pending = (bool) $request->session()->pull($pendingKey, false);
+        if (! $pending || $request->session()->has($shownKey)) {
+            return false;
+        }
+
+        $request->session()->put($shownKey, true);
+
+        return true;
+    }
+
     public function receipt(Request $request, Transaksi $transaksi): View
     {
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
-        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
+        $sessionAutoPrint = (bool) $request->session()->pull('auto_print_receipt', false);
+        $autoPrint = $request->boolean('autoprint') || $sessionAutoPrint;
+        $showPrintedAlert = $this->consumeOneTimeReceiptAlert($request, $transaksi, $autoPrint);
 
         $transaksi->load([
             'pelanggan',
@@ -759,6 +792,7 @@ class KasirController extends Controller
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
             'autoPrint' => $autoPrint,
+            'showPrintedAlert' => $showPrintedAlert,
         ]);
     }
 
@@ -874,6 +908,7 @@ class KasirController extends Controller
 
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $dt ? $dt->translatedFormat('d M Y, H:i').' WIB' : '-',
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Walk-in Tamu')),
@@ -940,6 +975,7 @@ class KasirController extends Controller
 
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $dt ? $dt->translatedFormat('d M Y, H:i').' WIB' : '-',
                 'date' => $dt ? $dt->format('Y-m-d') : '',
@@ -989,6 +1025,7 @@ class KasirController extends Controller
 
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $timeLabel,
                 'date' => $mulai ? $mulai->format('Y-m-d') : '',
@@ -1620,6 +1657,8 @@ class KasirController extends Controller
         }
 
         if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+
             return redirect()
                 ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
                 ->with('auto_print_receipt', true)
@@ -1672,11 +1711,15 @@ class KasirController extends Controller
             || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
 
         $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
         $result['status_transaksi'] = (string) $transaksi->status_transaksi;
         $result['status_pembayaran'] = (string) ($latestPayment?->status_pembayaran ?? 'menunggu');
         $result['paid'] = $isConfirmed;
 
         if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
             $result['receipt_url'] = $receiptUrl;
         }
 
@@ -1752,6 +1795,9 @@ class KasirController extends Controller
             || in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true);
 
         $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -1820,6 +1866,10 @@ class KasirController extends Controller
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
             || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
 
+        if ($paid) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
+
         return response()->json([
             'ok' => true,
             'id_transaksi' => (int) $transaksi->id_transaksi,
@@ -1863,6 +1913,10 @@ class KasirController extends Controller
             : $transaksi->pembayaran;
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
             || $latestPayment?->status_pembayaran === 'lunas';
+
+        if ($paid) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
 
         return response()->json([
             'ok' => $paid,

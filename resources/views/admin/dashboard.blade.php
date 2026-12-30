@@ -270,23 +270,26 @@
         {{-- Section 4: Pengajuan Perubahan Terbaru & Performa Produk Teratas --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {{-- Pengajuan Perubahan Terbaru --}}
-            <section class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-                <div class="flex items-start justify-between gap-3">
+            <section x-data="{ viewMode: 'table' }" class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Pengajuan Perubahan Terbaru</h3>
                         <p class="mt-0.5 font-body text-xs text-slate-500">Status usulan perubahan menu, paket, dan ruangan ke Owner</p>
                     </div>
-                    <a
-                        href="{{ route('admin.submissions') }}"
-                        wire:navigate
-                        class="inline-flex items-center gap-1 font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] transition-colors shrink-0"
-                    >
-                        <span>Lihat Riwayat</span>
-                        <iconify-icon icon="lucide:arrow-right" width="14" height="14" class="block"></iconify-icon>
-                    </a>
+                    <div class="flex items-center gap-2.5 ml-auto">
+                        @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan pengajuan perubahan'])
+                        <a
+                            href="{{ route('admin.submissions') }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1 font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] transition-colors shrink-0"
+                        >
+                            <span>Lihat Riwayat</span>
+                            <iconify-icon icon="lucide:arrow-right" width="14" height="14" class="block"></iconify-icon>
+                        </a>
+                    </div>
                 </div>
 
-                <div class="overflow-x-auto">
+                <div x-show="viewMode === 'table'" class="overflow-x-auto">
                     <table class="w-full text-left border-collapse min-w-[460px]">
                         <thead>
                             <tr class="border-b border-slate-200 text-slate-500 font-sans text-[11px] font-semibold">
@@ -330,6 +333,31 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+
+                {{-- Mode Kartu Grid --}}
+                <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    @forelse ($recentSubmissions as $sub)
+                        @php
+                            $subBadge = match ($sub['status_raw'] ?? $sub['status']) {
+                                'disetujui', 'Disetujui' => 'bg-[#D7F59E] text-[#1B3800]',
+                                'ditolak', 'Ditolak' => 'bg-red-100 text-red-700',
+                                default => 'bg-orange-100 text-amber-800',
+                            };
+                        @endphp
+                        <div class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-mono text-[11px] font-bold text-[#1B3800]">{{ $sub['id'] }}</span>
+                                <span class="px-2.5 py-0.5 rounded-full font-sans text-[11px] font-bold {{ $subBadge }}">{{ $sub['status'] }}</span>
+                            </div>
+                            <p class="font-sans text-xs font-bold text-[#1B3800] leading-snug">{{ $sub['summary'] }}</p>
+                            <p class="font-body text-[11px] text-slate-500">{{ $sub['date'] }}</p>
+                        </div>
+                    @empty
+                        <div class="sm:col-span-2 py-8 text-center text-xs text-slate-500">
+                            Belum ada pengajuan perubahan data ke Owner.
+                        </div>
+                    @endforelse
                 </div>
             </section>
 

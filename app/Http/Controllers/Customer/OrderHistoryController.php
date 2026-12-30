@@ -109,7 +109,8 @@ class OrderHistoryController extends Controller
                 ->implode(' + ');
 
             $details = [
-                'Nomor Pesanan' => $tx->kode_transaksi,
+                'Nomor Pesanan' => $tx->orderNumber(),
+                'Kode Transaksi' => $tx->kode_transaksi,
             ];
             if ($isMenuOnly) {
                 $lokasi = $tx->snapshot_harga['lokasi_antar'] ?? ($tx->ruangan?->nama_ruangan ?? 'Area Cafe');
@@ -216,6 +217,7 @@ class OrderHistoryController extends Controller
                 'id' => $tx->id_transaksi,
                 'type' => $isMenuOnly ? 'menu' : 'ruangan',
                 'type_label' => $isMenuOnly ? 'Pesanan Menu' : 'Pesanan Ruangan',
+                'order_number' => $tx->orderNumber(),
                 'code' => $tx->kode_transaksi,
                 'invoice' => $tx->nomor_invoice,
                 'date' => $mulaiWib?->toDateString() ?? '',
@@ -227,6 +229,7 @@ class OrderHistoryController extends Controller
                     ? ($menuTitle !== '' ? $menuTitle : 'Pesanan Menu')
                     : ($tx->ruangan?->nama_ruangan ?? 'Ruangan Coworking'),
                 'search_blob' => strtolower(implode(' ', array_filter([
+                    $tx->orderNumber(),
                     $tx->kode_transaksi,
                     $tx->nomor_invoice,
                     $tx->ruangan?->nama_ruangan,

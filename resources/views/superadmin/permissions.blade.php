@@ -18,7 +18,10 @@
     <style>
         .perm-table-wrap {
             max-height: calc(100dvh - 13.5rem);
-            overflow: auto;
+            overflow-x: auto;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
         }
         .perm-table-wrap thead th {
             position: sticky;
@@ -26,15 +29,6 @@
             z-index: 20;
             background-color: #F4F6EE;
             box-shadow: inset 0 -1px 0 #e2e8f0;
-        }
-        .perm-table-wrap thead th:first-child {
-            left: 0;
-            z-index: 30;
-        }
-        .perm-table-wrap tbody td:first-child {
-            position: sticky;
-            left: 0;
-            z-index: 10;
         }
         @media (min-width: 1024px) {
             .perm-table-wrap {
@@ -44,12 +38,7 @@
             .perm-table-wrap thead th {
                 top: var(--perm-sticky-top, 59px);
             }
-            .perm-table-wrap thead th:first-child,
-            .perm-table-wrap tbody td:first-child {
-                position: static;
-            }
             .perm-table-wrap thead th:first-child {
-                position: sticky;
                 border-top-left-radius: 1rem;
             }
             .perm-table-wrap thead th:last-child {
@@ -108,6 +97,7 @@
             resetModalOpen: false,
             resetting: false,
             isHeaderPinned: false,
+            viewMode: 'table',
             errorMsg: '',
             toast: '',
             init() {
@@ -267,30 +257,40 @@
         <div x-cloak x-show="errorMsg !== ''" class="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
 
         {{-- Keterangan Centang --}}
-        <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600">
-            <span class="font-sans font-bold text-[#1B3800]">Keterangan:</span>
-            <span class="inline-flex items-center gap-2">
-                <span class="w-4 h-4 rounded bg-[#1B3800] text-[#94DD22] inline-flex items-center justify-center">
-                    <iconify-icon icon="lucide:check" width="12" height="12" class="block"></iconify-icon>
+        <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <span class="font-sans font-bold text-[#1B3800]">Keterangan:</span>
+                <span class="inline-flex items-center gap-2">
+                    <span class="w-4 h-4 rounded bg-[#1B3800] text-[#94DD22] inline-flex items-center justify-center">
+                        <iconify-icon icon="lucide:check" width="12" height="12" class="block"></iconify-icon>
+                    </span>
+                    Memiliki Akses
                 </span>
-                Memiliki Akses
-            </span>
-            <span class="inline-flex items-center gap-2">
-                <span class="w-4 h-4 rounded border border-slate-300 bg-white inline-flex items-center justify-center"></span>
-                Tidak Memiliki Akses
-            </span>
+                <span class="inline-flex items-center gap-2">
+                    <span class="w-4 h-4 rounded border border-slate-300 bg-white inline-flex items-center justify-center"></span>
+                    Tidak Memiliki Akses
+                </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5 ml-auto">
+                <span x-show="viewMode === 'table'" class="lg:hidden inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5b8e09]">
+                    <iconify-icon icon="lucide:move-horizontal" width="14" height="14" class="block shrink-0"></iconify-icon>
+                    <span>Geser tabel ke samping untuk melihat kolom role</span>
+                </span>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan matriks hak akses'])
+            </div>
         </div>
 
         {{-- Tabel Matriks Centang Hak Akses --}}
         <div
+            x-show="viewMode === 'table'"
             x-ref="permTableWrap"
             :class="{ 'is-pinned': isHeaderPinned }"
-            class="perm-table-wrap rounded-2xl border border-slate-200 bg-white"
+            class="perm-table-wrap w-full max-w-full rounded-2xl border border-slate-200 bg-white"
         >
-            <table class="w-full text-left border-separate border-spacing-0 min-w-[820px]">
+            <table class="w-full text-left border-separate border-spacing-0 min-w-[760px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
-                        <th class="py-3.5 px-5 w-80 bg-[#F4F6EE]">Modul / Fitur</th>
+                        <th class="py-3.5 px-4 sm:px-5 w-48 sm:w-64 lg:w-80 bg-[#F4F6EE]">Modul / Fitur</th>
                         @foreach ($roleColumns as $col)
                             <th class="py-3.5 px-3 text-center bg-[#F4F6EE]">{{ $col['label'] }}</th>
                         @endforeach
@@ -331,6 +331,38 @@
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mode Kartu Grid Hak Akses (Sangat nyaman di Mobile) --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="(row, rowIdx) in matrix" :key="`card-${row.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3 shadow-2xs hover:border-[#C3E69A] transition-colors">
+                    <div>
+                        <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="row.module"></h3>
+                        <p x-show="moduleHints[row.code]" class="mt-0.5 font-body text-[11px] text-slate-400" x-text="moduleHints[row.code]"></p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                        <template x-for="col in roleColumns" :key="`card-chk-${row.code}-${col.key}`">
+                            <label
+                                :class="isLocked(row, col.key) ? 'cursor-not-allowed opacity-75' : (savingCell !== null ? 'cursor-wait' : 'cursor-pointer hover:bg-[#F4F6EE]')"
+                                class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 bg-[#F9FAF6]/70 text-xs transition-colors"
+                            >
+                                <span class="font-sans font-bold text-[#1B3800] truncate" x-text="col.label"></span>
+                                <input
+                                    type="checkbox"
+                                    :checked="hasAccess(row, col.key)"
+                                    :disabled="isLocked(row, col.key) || savingCell !== null"
+                                    @change="toggleAccess(rowIdx, col.key, col.label, $event.target.checked)"
+                                    class="w-4 h-4 accent-[#1B3800] rounded shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                            </label>
+                        </template>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="matrix.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-5 text-center text-xs text-slate-400">
+                Belum ada data hak akses di database.
+            </div>
         </div>
 
         {{-- Modal Konfirmasi Reset Default --}}

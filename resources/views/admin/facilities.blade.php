@@ -69,19 +69,22 @@
 
             {{-- Kolom Kiri: Search + Tabel Ringkas --}}
             <div class="{{ ($canCreateFacility || $canUpdateFacility) ? 'lg:col-span-8' : 'lg:col-span-12' }} space-y-3.5">
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
-                        <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
-                    </span>
-                    <input
-                        x-model="search"
-                        type="search"
-                        placeholder="Cari nama atau deskripsi fasilitas..."
-                        class="w-full pl-9 pr-4 py-2.5 rounded-full bg-white border border-slate-200 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22]"
-                    >
+                <div class="flex items-center gap-2.5">
+                    <div class="relative flex-1">
+                        <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+                            <iconify-icon icon="lucide:search" width="15" height="15" class="block"></iconify-icon>
+                        </span>
+                        <input
+                            x-model="search"
+                            type="search"
+                            placeholder="Cari nama atau deskripsi fasilitas..."
+                            class="w-full pl-9 pr-4 py-2.5 rounded-full bg-white border border-slate-200 text-xs text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22]"
+                        >
+                    </div>
+                    @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar fasilitas'])
                 </div>
 
-                <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+                <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
                     <table x-show="filtered.length > 0" class="w-full text-left border-collapse min-w-[560px]">
                         <thead>
                             <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -123,7 +126,7 @@
                                                 <button
                                                     @click="startEdit(fac)"
                                                     type="button"
-                                                    class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer transition-colors"
+                                                    class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] hover:border-[#1B3800]/40 active:bg-[#D7F59E] active:border-[#1B3800] active:scale-95 font-sans text-[11px] font-bold text-[#1B3800] cursor-pointer transition-all duration-150"
                                                 >
                                                     Edit
                                                 </button>
@@ -132,7 +135,7 @@
                                                 <button
                                                     @click="deleteItem = fac"
                                                     type="button"
-                                                    class="px-3 py-1 rounded-full border border-red-200 hover:bg-red-50 font-sans text-[11px] font-bold text-red-600 cursor-pointer transition-colors"
+                                                    class="px-3 py-1 rounded-full border border-red-200 hover:bg-red-50 hover:border-red-300 active:bg-red-100 active:border-red-400 active:scale-95 font-sans text-[11px] font-bold text-red-600 cursor-pointer transition-all duration-150"
                                                 >
                                                     Hapus
                                                 </button>
@@ -148,6 +151,62 @@
                     </table>
 
                     <div x-cloak x-show="filtered.length === 0" class="p-8 text-center font-body text-xs text-slate-500">
+                        <span x-text="facilities.length === 0 ? 'Belum ada data fasilitas di database.' : 'Tidak ada fasilitas yang cocok dengan pencarian.'"></span>
+                    </div>
+                </div>
+
+                {{-- Mode Kartu Grid Fasilitas --}}
+                <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <template x-for="fac in filtered" :key="`card-${fac.id}`">
+                        <article
+                            :class="editingId === fac.id ? 'border-[#94DD22] bg-[#EEFAD9]/60' : 'border-slate-200 bg-white hover:border-[#C3E69A]'"
+                            class="rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors shadow-2xs"
+                        >
+                            <div class="flex items-start gap-3">
+                                <div class="w-11 h-11 rounded-xl bg-[#F4F6EE] border border-[#C3E69A]/70 text-[#1B3800] flex items-center justify-center overflow-hidden shrink-0">
+                                    <template x-if="fac.is_image_logo && fac.logo_url">
+                                        <img :src="fac.logo_url" :alt="fac.name" class="w-full h-full object-cover">
+                                    </template>
+                                    <template x-if="!fac.is_image_logo">
+                                        <span x-html="iconSvg(fac.icon)"></span>
+                                    </template>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-sans text-sm font-extrabold text-[#1B3800] leading-snug" x-text="fac.name"></p>
+                                    <span
+                                        class="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold"
+                                        x-text="`${fac.rooms_count || 0} Ruangan`"
+                                    ></span>
+                                    <p class="mt-2 font-body text-xs text-slate-600 leading-relaxed" x-text="fac.desc"></p>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                                @if ($canUpdateFacility)
+                                    <button
+                                        @click="startEdit(fac)"
+                                        type="button"
+                                        class="flex-1 py-2 px-3 rounded-full border border-slate-200 hover:bg-[#F4F6EE] hover:border-[#1B3800]/40 active:bg-[#D7F59E] active:border-[#1B3800] active:scale-95 font-sans text-xs font-bold text-[#1B3800] cursor-pointer transition-all duration-150"
+                                    >
+                                        Edit
+                                    </button>
+                                @endif
+                                @if ($canDeleteFacility)
+                                    <button
+                                        @click="deleteItem = fac"
+                                        type="button"
+                                        class="px-4 py-2 rounded-full border border-red-200 hover:bg-red-50 hover:border-red-300 active:bg-red-100 active:border-red-400 active:scale-95 font-sans text-xs font-bold text-red-600 cursor-pointer transition-all duration-150"
+                                    >
+                                        Hapus
+                                    </button>
+                                @endif
+                                @if (! $canUpdateFacility && ! $canDeleteFacility)
+                                    <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                @endif
+                            </div>
+                        </article>
+                    </template>
+                    <div x-cloak x-show="filtered.length === 0" class="sm:col-span-2 rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center font-body text-xs text-slate-500">
                         <span x-text="facilities.length === 0 ? 'Belum ada data fasilitas di database.' : 'Tidak ada fasilitas yang cocok dengan pencarian.'"></span>
                     </div>
                 </div>
@@ -320,6 +379,7 @@
         function adminFacilities() {
             return {
                 search: '',
+                viewMode: 'table',
                 storeUrl: '',
                 facilities: [],
                 editingId: null,

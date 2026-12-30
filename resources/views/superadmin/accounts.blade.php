@@ -24,6 +24,7 @@
     <div
         x-data="{
             search: '',
+            viewMode: 'table',
             roleFilter: 'all',
             accounts: [],
             shifts: [],
@@ -317,25 +318,28 @@
                 >
             </div>
 
-            <div class="relative w-full sm:w-52 shrink-0">
-                <select
-                    x-model="roleFilter"
-                    aria-label="Filter Role"
-                    class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
-                >
-                    <option value="all">Semua Role</option>
-                    @foreach ($roles as $role)
-                        <option value="{{ $role }}">{{ $role }}</option>
-                    @endforeach
-                </select>
-                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
-                    <iconify-icon icon="lucide:chevron-down" width="15" height="15" class="block"></iconify-icon>
-                </span>
+            <div class="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
+                <div class="relative flex-1 sm:w-52">
+                    <select
+                        x-model="roleFilter"
+                        aria-label="Filter Role"
+                        class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
+                    >
+                        <option value="all">Semua Role</option>
+                        @foreach ($roles as $role)
+                            <option value="{{ $role }}">{{ $role }}</option>
+                        @endforeach
+                    </select>
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
+                        <iconify-icon icon="lucide:chevron-down" width="15" height="15" class="block"></iconify-icon>
+                    </span>
+                </div>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar akun'])
             </div>
         </div>
 
         {{-- Tabel Daftar Akun --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[680px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -405,6 +409,62 @@
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mode Kartu Grid Daftar Akun --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="acc in filteredAccounts" :key="`card-${acc.id}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="acc.name"></h3>
+                                    <span x-show="acc.is_self" class="px-2 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold">Anda</span>
+                                </div>
+                                <p class="font-body text-[11px] text-slate-500 truncate mt-0.5" x-text="acc.phone ? `${acc.email} · ${acc.phone}` : acc.email"></p>
+                            </div>
+                            <span
+                                :class="acc.status === 'Aktif' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-100 text-slate-500'"
+                                class="px-3 py-0.5 rounded-full text-[11px] font-bold shrink-0"
+                                x-text="acc.status"
+                            ></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold" x-text="acc.role"></span>
+                            <template x-for="(s, sIdx) in (acc.kasir_shifts || [])" :key="`card-badge-${acc.id}-${sIdx}`">
+                                <span
+                                    x-show="acc.role === 'Kasir'"
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] text-[10px] font-semibold text-[#1B3800]"
+                                    x-text="`${s.nama_shift} (${s.jam_mulai}–${s.jam_akhir})`"
+                                ></span>
+                            </template>
+                        </div>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center gap-2">
+                        <button
+                            @click="openEdit(acc)"
+                            type="button"
+                            class="flex-1 py-2 px-4 rounded-full border border-slate-200 hover:bg-[#F4F6EE] active:bg-[#D7F59E] active:scale-95 text-[#1B3800] font-sans text-xs font-bold transition-all cursor-pointer"
+                        >
+                            Edit
+                        </button>
+                        <button
+                            @click="openDelete(acc)"
+                            :disabled="acc.is_self"
+                            :title="acc.is_self ? 'Akun sendiri tidak dapat dihapus' : 'Hapus akun'"
+                            type="button"
+                            class="px-4 py-2 rounded-full border border-red-200 hover:bg-red-50 active:bg-red-100 active:scale-95 text-red-600 font-sans text-xs font-bold transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                            Hapus
+                        </button>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="filteredAccounts.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-6 text-center text-xs text-slate-400">
+                <span x-show="accounts.length === 0">Belum ada data akun pengguna di database.</span>
+                <span x-show="accounts.length > 0">Tidak ada akun yang cocok dengan filter pencarian.</span>
+            </div>
         </div>
 
         {{-- Modal Tambah / Edit Akun --}}

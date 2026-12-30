@@ -19,6 +19,7 @@
     <div
         x-data="{
             tab: @js($activeTab),
+            viewMode: 'table',
             search: '',
             category: 'all',
             status: 'all',
@@ -112,23 +113,26 @@
 
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
                 @if ($canCreateCategory)
-                    <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer">
+                    <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] active:scale-95 text-[#1B3800] font-sans text-xs font-extrabold transition-all cursor-pointer">
                         + Tambah Kategori
                     </button>
                 @endif
                 @if ($canCreateMenu)
-                    <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-xs font-extrabold">
+                    <a href="{{ route('admin.menus.create', ['type' => 'menu']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] active:scale-95 text-[#1B3800] font-sans text-xs font-extrabold transition-all">
                         + Tambah Menu
                     </a>
-                    <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-extrabold">
+                    <a href="{{ route('admin.menus.create', ['type' => 'paket']) }}" class="w-full sm:w-auto text-center px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] active:scale-95 text-white font-sans text-xs font-extrabold transition-all">
                         + Tambah Paket
                     </a>
                 @endif
+                <div class="col-span-2 sm:col-span-1 flex justify-end">
+                    @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan menu dan paket'])
+                </div>
             </div>
         </div>
 
         {{-- Tabel Menu / Paket --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[650px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -167,10 +171,10 @@
                             </td>
                             <td class="py-3.5 px-5 space-x-1.5 whitespace-nowrap">
                                 @if ($canUpdateMenu)
-                                    <a :href="item.edit_url" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-xs font-bold text-[#1B3800]">Edit</a>
+                                    <a :href="item.edit_url" class="inline-block px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] hover:border-[#1B3800]/40 active:bg-[#D7F59E] active:border-[#1B3800] active:scale-95 text-xs font-bold text-[#1B3800] transition-all duration-150">Edit</a>
                                 @endif
                                 @if ($canDeleteMenu)
-                                    <button @click="deleteItem = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 text-xs font-bold text-red-600 cursor-pointer">Hapus</button>
+                                    <button @click="deleteItem = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 hover:border-red-300 active:bg-red-100 active:border-red-400 active:scale-95 text-xs font-bold text-red-600 transition-all duration-150 cursor-pointer">Hapus</button>
                                 @endif
                                 @if (! $canUpdateMenu && ! $canDeleteMenu)
                                     <span class="text-[11px] text-slate-400">Hanya Lihat</span>
@@ -187,15 +191,61 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid Menu / Paket --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <template x-for="item in paginated" :key="`card-${tab}-${item.id}`">
+                <article class="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between shadow-2xs hover:border-[#C3E69A] transition-colors">
+                    <div>
+                        <div class="relative aspect-[16/9] bg-[#F4F6EE] overflow-hidden">
+                            <img :src="item.image" :alt="item.name" class="w-full h-full object-cover">
+                            <span
+                                :class="{
+                                    'bg-[#D7F59E] text-[#1B3800]': item.status === 'Tersedia',
+                                    'bg-amber-100 text-amber-800': item.status === 'Menunggu Owner' || item.status === 'Menunggu Edit Owner' || item.status === 'Menunggu Hapus Owner',
+                                    'bg-red-100 text-red-700': item.status === 'Ditolak',
+                                    'bg-slate-200 text-slate-600': item.status === 'Habis'
+                                }"
+                                class="absolute top-3 right-3 px-3 py-1 rounded-full text-[11px] font-bold shadow-2xs"
+                                x-text="item.status"
+                            ></span>
+                        </div>
+                        <div class="p-4 space-y-1.5">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[10px] font-bold" x-text="item.category"></span>
+                            <h3 class="font-sans text-base font-extrabold text-[#1B3800] leading-snug" x-text="item.name"></h3>
+                            <p x-show="item.items_summary" class="text-[11px] text-slate-500 leading-relaxed" x-text="item.items_summary"></p>
+                            <div class="pt-1 flex items-baseline gap-2">
+                                <span class="font-mono text-base font-extrabold text-[#1B3800]" x-text="formatRupiah(item.price)"></span>
+                                <span x-show="item.promo_price !== null && item.promo_price < item.original_price" class="font-mono text-[11px] text-slate-400 line-through" x-text="formatRupiah(item.original_price)"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center gap-2">
+                        @if ($canUpdateMenu)
+                            <a :href="item.edit_url" class="flex-1 text-center py-2 px-3 rounded-full border border-slate-200 hover:bg-[#F4F6EE] hover:border-[#1B3800]/40 active:bg-[#D7F59E] active:border-[#1B3800] active:scale-95 text-xs font-bold text-[#1B3800] transition-all duration-150">Edit</a>
+                        @endif
+                        @if ($canDeleteMenu)
+                            <button @click="deleteItem = item" type="button" class="px-4 py-2 rounded-full border border-red-200 hover:bg-red-50 hover:border-red-300 active:bg-red-100 active:border-red-400 active:scale-95 text-xs font-bold text-red-600 transition-all duration-150 cursor-pointer">Hapus</button>
+                        @endif
+                        @if (! $canUpdateMenu && ! $canDeleteMenu)
+                            <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                        @endif
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="filtered.length === 0" class="sm:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-5 text-center text-xs text-slate-500">
+                Belum ada data yang cocok dengan filter.
+            </div>
+        </div>
+
         {{-- Pagination --}}
         <div x-show="filtered.length > 0" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filtered.length} item)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
 

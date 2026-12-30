@@ -47,6 +47,7 @@
             'is_menu_order' => $isMenuOrder,
             'receipt_title' => $isMenuOrder ? 'Struk Pesanan' : 'Struk Booking',
             'code_label' => $isMenuOrder ? 'KODE PESANAN' : 'KODE BOOKING',
+            'nomor_pesanan' => $transaksi->orderNumber(),
             'kode_transaksi' => (string) $transaksi->kode_transaksi,
             'nomor_invoice' => $transaksi->nomor_invoice ? (string) $transaksi->nomor_invoice : null,
             'waktu_transaksi' => $createdText,
@@ -86,23 +87,25 @@
 
     <script type="application/json" id="receipt-export-data">@json($receiptExportData)</script>
 
-    {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" --}}
-    <div
-        id="receipt-printed-alert"
-        role="alert"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 transition-opacity duration-200 print:hidden"
-    >
-        <div class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5">
-            <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
-                <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12"/>
-                </svg>
+    {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" (hanya tampil 1x setelah bayar) --}}
+    @if (!empty($showPrintedAlert))
+        <div
+            id="receipt-printed-alert"
+            role="alert"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 transition-opacity duration-200 print:hidden"
+        >
+            <div class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5">
+                <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
+                    <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                </div>
+                <p class="text-base font-bold text-[#1B3800]" style="font-family:'Plus Jakarta Sans',sans-serif;">
+                    Struk berhasil dicetak
+                </p>
             </div>
-            <p class="text-base font-bold text-[#1B3800]" style="font-family:'Plus Jakarta Sans',sans-serif;">
-                Struk berhasil dicetak
-            </p>
         </div>
-    </div>
+    @endif
 
     <div class="max-w-lg mx-auto space-y-4">
         {{-- Baris Tombol Kembali di Atas & Badge Struk Tercetak --}}
@@ -154,16 +157,20 @@
                 </div>
             </div>
 
-            {{-- Kotak Kode Tiket + Perforasi --}}
+            {{-- Kotak Nomor Pesanan & Kode Tiket + Perforasi --}}
             <div class="relative px-5 sm:px-7 pt-5 pb-4 bg-white">
                 <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 sm:px-5 py-4 text-center">
                     <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">
-                        {{ $isMenuOrder ? 'Kode Pesanan' : 'Kode Booking' }}
+                        Nomor Pesanan
                     </p>
-                    <p class="mt-1 font-mono text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-wider break-all select-all">
-                        {{ $transaksi->kode_transaksi }}
+                    <p class="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-wider select-all">
+                        {{ $transaksi->orderNumber() }}
                     </p>
-                    <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-600">
+                    <p class="mt-1.5 text-[11px] font-semibold text-slate-500">
+                        <span>{{ $isMenuOrder ? 'Kode Pesanan' : 'Kode Booking' }}:</span>
+                        <span class="font-mono font-bold text-[#1B3800] break-all select-all">{{ $transaksi->kode_transaksi }}</span>
+                    </p>
+                    <div class="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-600">
                         @if ($transaksi->nomor_invoice)
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-600 break-all">
                                 Invoice: {{ $transaksi->nomor_invoice }}
@@ -186,6 +193,10 @@
             <div class="px-5 sm:px-7 py-5 space-y-5">
                 {{-- Metadata Transaksi --}}
                 <div class="rounded-2xl bg-slate-50/80 border border-slate-200/75 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <span class="block text-[11px] text-slate-500">Nomor Pesanan</span>
+                        <span class="font-mono font-extrabold text-[#1B3800]">{{ $transaksi->orderNumber() }}</span>
+                    </div>
                     <div>
                         <span class="block text-[11px] text-slate-500">Kode Transaksi</span>
                         <span class="font-mono font-bold text-[#1B3800] break-all">{{ $transaksi->kode_transaksi }}</span>
@@ -412,6 +423,7 @@
                 const innerPad = 28;
 
                 const detailRows = [
+                    ['Nomor Pesanan', data.nomor_pesanan || '-', true],
                     ['Kode Transaksi', data.kode_transaksi, true],
                     ['Nama Pemesan', data.nama_pemesan, false],
                     ['Waktu', data.waktu_transaksi || '-', false],

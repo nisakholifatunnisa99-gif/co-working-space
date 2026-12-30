@@ -66,6 +66,11 @@ class Transaksi extends Model
         ];
     }
 
+    public function orderNumber(): string
+    {
+        return str_pad((string) $this->id_transaksi, 3, '0', STR_PAD_LEFT);
+    }
+
     public function pelanggan(): BelongsTo
     {
         return $this->belongsTo(Pengguna::class, 'id_pelanggan', 'id_pengguna');

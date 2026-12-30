@@ -129,7 +129,7 @@ class BookingPaymentWebhookTest extends TestCase
 
         Mail::assertSent(BookingConfirmedMail::class, fn (BookingConfirmedMail $m): bool => $m->hasTo($pelanggan->email));
 
-        // 4. Struk Booking (tanpa QR/barcode, tanpa Cetak PDF, unduh PNG) & Riwayat Pesanan menampilkan status Terkonfirmasi
+        // 4. Struk Booking (tanpa QR/barcode, tanpa Cetak PDF, unduh PNG; alert struk hanya tampil 1x setelah bayar)
         $this->actingAs($pelanggan)
             ->get(route('customer.bookings.receipt', $transaksi))
             ->assertStatus(200)
@@ -137,12 +137,18 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertSee('Kode Booking')
             ->assertSee('Struk berhasil dicetak')
             ->assertSee('Unduh Struk')
+            ->assertSee($transaksi->orderNumber())
             ->assertSee($transaksi->kode_transaksi)
             ->assertSee($transaksi->nomor_invoice)
             ->assertDontSee('Cetak Struk (PDF)')
             ->assertDontSee('eticket-qr')
             ->assertDontSee('Scan QR Check-in di Kasir')
             ->assertDontSee('Simpan PDF');
+
+        $this->actingAs($pelanggan)
+            ->get(route('customer.bookings.receipt', $transaksi))
+            ->assertStatus(200)
+            ->assertDontSee('Struk berhasil dicetak');
 
         $this->actingAs($pelanggan)
             ->get(route('customer.orders'))
