@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -21,15 +22,28 @@ return new class extends Migration
 
         DB::statement('CREATE INDEX IF NOT EXISTS idx_pengguna_shift_kasir_user ON pengguna_shift_kasir (id_pengguna, urutan)');
 
-        $hasMalam = DB::table('shift_kasir')->where('nama_shift', 'Shift Malam')->exists();
-        if (! $hasMalam) {
-            DB::table('shift_kasir')->insert([
+        $endColumn = Schema::hasColumn('shift_kasir', 'jam_selesai') ? 'jam_selesai' : 'jam_akhir';
+        $malam = DB::table('shift_kasir')->where('nama_shift', 'Shift Malam')->first();
+        if (! $malam) {
+            $row = [
                 'nama_shift' => 'Shift Malam',
                 'jam_mulai' => '21:00:00',
-                'jam_akhir' => '06:00:00',
+                $endColumn => '06:00:00',
                 'tanggal_dibuat' => now(),
                 'tanggal_diubah' => now(),
-            ]);
+            ];
+            if (Schema::hasColumn('shift_kasir', 'warna')) {
+                $row['warna'] = 'blue';
+            }
+            if (Schema::hasColumn('shift_kasir', 'status_aktif')) {
+                $row['status_aktif'] = true;
+            }
+
+            DB::table('shift_kasir')->insert($row);
+        } elseif (empty($malam->{$endColumn})) {
+            DB::table('shift_kasir')
+                ->where('id_shift', $malam->id_shift)
+                ->update([$endColumn => '06:00:00']);
         }
 
         $existingAssigned = DB::table('pengguna')

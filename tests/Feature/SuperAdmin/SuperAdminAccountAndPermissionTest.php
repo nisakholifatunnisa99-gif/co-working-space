@@ -782,6 +782,7 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $this->assertDatabaseHas('shift_kasir', [
             'id_shift' => $shiftId,
             'nama_shift' => 'Shift Malam',
+            ShiftKasir::endTimeColumn() => '21:00:00',
         ]);
         $this->assertDatabaseHas('log_audit', [
             'aksi' => 'tambah_shift_kasir',

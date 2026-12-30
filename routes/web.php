@@ -329,6 +329,7 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.ac
     Route::put('/akun/{pengguna}', [SuperAdminController::class, 'updateAccount'])->name('accounts.update');
     Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])->name('accounts.destroy');
     Route::post('/shift-kasir', [SuperAdminController::class, 'storeKasirShift'])->name('shifts.store');
+    Route::put('/shift-kasir/{shiftKasir}', [SuperAdminController::class, 'updateKasirShift'])->name('shifts.update');
     Route::delete('/shift-kasir/{shiftKasir}', [SuperAdminController::class, 'destroyKasirShift'])->name('shifts.destroy');
     Route::get('/hak-akses', [SuperAdminController::class, 'permissions'])->name('permissions');
     Route::put('/hak-akses', [SuperAdminController::class, 'updatePermissions'])->name('permissions.update');

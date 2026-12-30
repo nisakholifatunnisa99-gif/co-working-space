@@ -127,6 +127,7 @@ class SuperAdminController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:100'],
             'shift_id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
             'kasir_shifts' => ['nullable', 'array'],
+            'kasir_shifts.*.id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
             'kasir_shifts.*.nama_shift' => ['required', 'string', 'min:2', 'max:100'],
             'kasir_shifts.*.jam_mulai' => ['required', 'date_format:H:i'],
             'kasir_shifts.*.jam_akhir' => ['required', 'date_format:H:i', 'different:kasir_shifts.*.jam_mulai'],
@@ -144,6 +145,7 @@ class SuperAdminController extends Controller
             'password.required' => 'Kata sandi awal wajib diisi.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'shift_id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
+            'kasir_shifts.*.id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
             'kasir_shifts.*.nama_shift.required' => 'Nama shift wajib dipilih.',
             'kasir_shifts.*.jam_mulai.required' => 'Jam mulai shift wajib diisi.',
             'kasir_shifts.*.jam_mulai.date_format' => 'Format jam mulai shift harus HH:MM.',
@@ -263,6 +265,7 @@ class SuperAdminController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
             'shift_id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
             'kasir_shifts' => ['nullable', 'array'],
+            'kasir_shifts.*.id' => ['nullable', 'integer', Rule::exists('shift_kasir', 'id_shift')],
             'kasir_shifts.*.nama_shift' => ['required', 'string', 'min:2', 'max:100'],
             'kasir_shifts.*.jam_mulai' => ['required', 'date_format:H:i'],
             'kasir_shifts.*.jam_akhir' => ['required', 'date_format:H:i', 'different:kasir_shifts.*.jam_mulai'],
@@ -279,6 +282,7 @@ class SuperAdminController extends Controller
             'status.boolean' => 'Status akun tidak valid.',
             'password.min' => 'Kata sandi baru minimal 8 karakter.',
             'shift_id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
+            'kasir_shifts.*.id.exists' => 'Shift kasir yang dipilih tidak ditemukan.',
             'kasir_shifts.*.nama_shift.required' => 'Nama shift wajib dipilih.',
             'kasir_shifts.*.jam_mulai.required' => 'Jam mulai shift wajib diisi.',
             'kasir_shifts.*.jam_mulai.date_format' => 'Format jam mulai shift harus HH:MM.',
@@ -804,11 +808,11 @@ class SuperAdminController extends Controller
         ]);
 
         $result = DB::transaction(function () use ($validated, $actor, $request): array {
-            $attributes = [
-                'nama_shift' => $validated['nama_shift'],
-                'jam_mulai' => $validated['jam_mulai'].':00',
-                'jam_akhir' => $validated['jam_akhir'].':00',
-            ];
+            $attributes = ShiftKasir::uniqueAttributes(
+                $validated['nama_shift'],
+                $validated['jam_mulai'].':00',
+                $validated['jam_akhir'].':00'
+            );
 
             $created = ShiftKasir::query()->firstOrNew($attributes);
             $isNew = ! $created->exists;
@@ -849,6 +853,86 @@ class SuperAdminController extends Controller
         return redirect()->route('superadmin.accounts')->with('success', $message);
     }
 
+    public function updateKasirShift(Request $request, ShiftKasir $shiftKasir): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+
+        $rawName = $request->input('nama_shift');
+        $rawStart = $request->input('jam_mulai');
+        $rawEnd = $request->input('jam_akhir');
+
+        $request->merge([
+            'nama_shift' => is_string($rawName) ? trim($rawName) : $rawName,
+            'jam_mulai' => is_string($rawStart) ? substr(trim($rawStart), 0, 5) : $rawStart,
+            'jam_akhir' => is_string($rawEnd) ? substr(trim($rawEnd), 0, 5) : $rawEnd,
+        ]);
+
+        $validated = $request->validate([
+            'nama_shift' => ['required', 'string', 'min:2', 'max:100'],
+            'jam_mulai' => ['required', 'date_format:H:i'],
+            'jam_akhir' => ['required', 'date_format:H:i', 'different:jam_mulai'],
+        ], [
+            'nama_shift.required' => 'Nama shift wajib diisi.',
+            'nama_shift.min' => 'Nama shift minimal 2 karakter.',
+            'jam_mulai.required' => 'Jam mulai shift wajib diisi.',
+            'jam_mulai.date_format' => 'Format jam mulai harus HH:MM.',
+            'jam_akhir.required' => 'Jam akhir shift wajib diisi.',
+            'jam_akhir.date_format' => 'Format jam akhir harus HH:MM.',
+            'jam_akhir.different' => 'Jam akhir tidak boleh sama dengan jam mulai.',
+        ]);
+
+        $attributes = ShiftKasir::uniqueAttributes(
+            $validated['nama_shift'],
+            $validated['jam_mulai'].':00',
+            $validated['jam_akhir'].':00'
+        );
+
+        $duplicate = ShiftKasir::query()
+            ->where($attributes)
+            ->where('id_shift', '!=', $shiftKasir->id_shift)
+            ->exists();
+
+        if ($duplicate) {
+            return $this->shiftErrorResponse(
+                $request,
+                'Shift dengan nama dan jam tersebut sudah tersedia.'
+            );
+        }
+
+        $oldValues = [
+            'nama_shift' => (string) $shiftKasir->nama_shift,
+            'jam_mulai' => (string) $shiftKasir->jam_mulai,
+            'jam_akhir' => (string) $shiftKasir->jam_akhir,
+        ];
+
+        DB::transaction(function () use ($shiftKasir, $attributes, $oldValues, $actor, $request): void {
+            $shiftKasir->update($attributes);
+
+            $this->auditLog->record(
+                aksi: 'ubah_shift_kasir',
+                modul: 'pengguna',
+                pelaku: $actor,
+                tabelTarget: 'shift_kasir',
+                idTarget: (int) $shiftKasir->id_shift,
+                nilaiLama: $oldValues,
+                nilaiBaru: $attributes,
+                alamatIp: $request->ip()
+            );
+        });
+
+        $message = "Shift {$shiftKasir->nama_shift} berhasil diperbarui.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'shift' => $this->formatShiftItem($shiftKasir),
+            ]);
+        }
+
+        return redirect()->route('superadmin.accounts')->with('success', $message);
+    }
+
     public function destroyKasirShift(Request $request, ShiftKasir $shiftKasir): JsonResponse|RedirectResponse
     {
         $actor = $request->user();
@@ -864,6 +948,10 @@ class SuperAdminController extends Controller
             Pengguna::query()
                 ->where('id_shift_kasir', $id)
                 ->update(['id_shift_kasir' => null]);
+
+            DB::table('pengguna_shift_kasir')
+                ->where('id_shift', $id)
+                ->delete();
 
             $shiftKasir->delete();
 
@@ -917,11 +1005,15 @@ class SuperAdminController extends Controller
             $order = 1;
 
             foreach ($kasirShifts as $row) {
-                $shift = ShiftKasir::query()->firstOrCreate([
-                    'nama_shift' => $row['nama_shift'],
-                    'jam_mulai' => $row['jam_mulai'].':00',
-                    'jam_akhir' => $row['jam_akhir'].':00',
-                ]);
+                $shift = ! empty($row['id'])
+                    ? ShiftKasir::query()->findOrFail((int) $row['id'])
+                    : ShiftKasir::query()->firstOrCreate(
+                        ShiftKasir::uniqueAttributes(
+                            $row['nama_shift'],
+                            $row['jam_mulai'].':00',
+                            $row['jam_akhir'].':00'
+                        )
+                    );
 
                 if ($firstShiftId === null) {
                     $firstShiftId = (int) $shift->id_shift;
@@ -956,9 +1048,10 @@ class SuperAdminController extends Controller
             $arr = is_array($row) ? $row : [];
 
             return [
+                'id' => isset($arr['id']) && $arr['id'] !== '' ? (int) $arr['id'] : null,
                 'nama_shift' => is_string($arr['nama_shift'] ?? null) ? trim($arr['nama_shift']) : '',
-                'jam_mulai' => is_string($arr['jam_mulai'] ?? null) ? trim($arr['jam_mulai']) : '',
-                'jam_akhir' => is_string($arr['jam_akhir'] ?? null) ? trim($arr['jam_akhir']) : '',
+                'jam_mulai' => is_string($arr['jam_mulai'] ?? null) ? substr(trim($arr['jam_mulai']), 0, 5) : '',
+                'jam_akhir' => is_string($arr['jam_akhir'] ?? null) ? substr(trim($arr['jam_akhir']), 0, 5) : '',
             ];
         }, $raw));
     }
@@ -977,6 +1070,7 @@ class SuperAdminController extends Controller
             'jam_mulai' => $start,
             'jam_akhir' => $end,
             'time_label' => "{$start} – {$end} WIB",
+            'update_url' => route('superadmin.shifts.update', ['shiftKasir' => $shift->id_shift]),
             'delete_url' => route('superadmin.shifts.destroy', ['shiftKasir' => $shift->id_shift]),
         ];
     }
@@ -1076,6 +1170,18 @@ class SuperAdminController extends Controller
             ->count();
 
         return $count === 0;
+    }
+
+    private function shiftErrorResponse(Request $request, string $message, int $status = 422): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => false,
+                'message' => $message,
+            ], $status);
+        }
+
+        return redirect()->route('superadmin.accounts')->with('error', $message);
     }
 
     private function accountErrorResponse(Request $request, string $message, int $status): JsonResponse|RedirectResponse

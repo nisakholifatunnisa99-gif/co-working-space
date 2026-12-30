@@ -8,16 +8,24 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement(<<<'SQL'
-            CREATE TABLE IF NOT EXISTS shift_kasir (
-                id_shift BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                nama_shift VARCHAR(100) NOT NULL,
-                jam_mulai TIME NOT NULL,
-                jam_akhir TIME NOT NULL,
-                tanggal_dibuat TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                tanggal_diubah TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )
-        SQL);
+        if (! Schema::hasTable('shift_kasir')) {
+            DB::statement(<<<'SQL'
+                CREATE TABLE shift_kasir (
+                    id_shift BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    nama_shift VARCHAR(100) NOT NULL,
+                    jam_mulai TIME NOT NULL,
+                    jam_selesai TIME NOT NULL,
+                    warna VARCHAR(30) NOT NULL DEFAULT 'lime',
+                    status_aktif BOOLEAN NOT NULL DEFAULT TRUE,
+                    tanggal_dibuat TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    tanggal_diubah TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            SQL);
+        } elseif (! Schema::hasColumn('shift_kasir', 'jam_selesai')) {
+            // Skema lama memakai `jam_akhir`; samakan ke `jam_selesai` tanpa mengubah data.
+            DB::statement('ALTER TABLE shift_kasir ADD COLUMN IF NOT EXISTS jam_selesai TIME NULL');
+            DB::statement('UPDATE shift_kasir SET jam_selesai = jam_akhir WHERE jam_selesai IS NULL');
+        }
 
         if (! Schema::hasColumn('pengguna', 'id_shift_kasir')) {
             DB::statement(<<<'SQL'
@@ -28,26 +36,36 @@ return new class extends Migration
 
         DB::statement('CREATE INDEX IF NOT EXISTS idx_pengguna_shift_kasir ON pengguna (id_shift_kasir)');
 
+        $endColumn = Schema::hasColumn('shift_kasir', 'jam_selesai') ? 'jam_selesai' : 'jam_akhir';
         $defaultShifts = [
-            [
-                'nama_shift' => 'Shift Pagi',
-                'jam_mulai' => '08:00:00',
-                'jam_akhir' => '16:00:00',
-                'tanggal_dibuat' => now(),
-                'tanggal_diubah' => now(),
-            ],
-            [
-                'nama_shift' => 'Shift Sore',
-                'jam_mulai' => '16:00:00',
-                'jam_akhir' => '21:00:00',
-                'tanggal_dibuat' => now(),
-                'tanggal_diubah' => now(),
-            ],
+            'Shift Pagi' => ['08:00:00', '16:00:00', 'lime'],
+            'Shift Sore' => ['16:00:00', '21:00:00', 'amber'],
         ];
 
-        foreach ($defaultShifts as $shift) {
-            if (! DB::table('shift_kasir')->where('nama_shift', $shift['nama_shift'])->exists()) {
-                DB::table('shift_kasir')->insert($shift);
+        foreach ($defaultShifts as $nama => [$mulai, $selesai, $warna]) {
+            $existing = DB::table('shift_kasir')->where('nama_shift', $nama)->first();
+
+            if (! $existing) {
+                $row = [
+                    'nama_shift' => $nama,
+                    'jam_mulai' => $mulai,
+                    $endColumn => $selesai,
+                    'tanggal_dibuat' => now(),
+                    'tanggal_diubah' => now(),
+                ];
+                if (Schema::hasColumn('shift_kasir', 'warna')) {
+                    $row['warna'] = $warna;
+                }
+                if (Schema::hasColumn('shift_kasir', 'status_aktif')) {
+                    $row['status_aktif'] = true;
+                }
+
+                DB::table('shift_kasir')->insert($row);
+            } elseif (empty($existing->{$endColumn})) {
+                // Perbaiki baris lama yang jam selesainya kosong/null.
+                DB::table('shift_kasir')
+                    ->where('id_shift', $existing->id_shift)
+                    ->update([$endColumn => $selesai]);
             }
         }
     }
