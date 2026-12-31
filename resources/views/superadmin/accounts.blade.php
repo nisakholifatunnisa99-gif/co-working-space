@@ -30,6 +30,10 @@
             shifts: [],
             storeUrl: '',
             storeShiftUrl: '',
+            shiftForm: { id: null, nama_shift: '', jam_mulai: '08:00', jam_akhir: '16:00' },
+            shiftSubmitting: false,
+            shiftDeletingId: null,
+            shiftError: '',
             currentUserId: 0,
             modalOpen: false,
             deleteModalOpen: false,
@@ -39,11 +43,6 @@
             modalError: '',
             deleteError: '',
             toast: '',
-            shiftPresets: [
-                { nama_shift: 'Shift Pagi', jam_mulai: '08:00', jam_akhir: '16:00' },
-                { nama_shift: 'Shift Sore', jam_mulai: '16:00', jam_akhir: '21:00' },
-                { nama_shift: 'Shift Malam', jam_mulai: '21:00', jam_akhir: '05:00' },
-            ],
             form: { id: null, name: '', email: '', phone: '', role: 'Admin', kasir_shifts: [], status: 'Aktif', password: '', update_url: '', is_self: false },
             init() {
                 const el = document.getElementById('superadmin-accounts-config');
@@ -60,56 +59,42 @@
                 }
                 this.$watch('form.role', (nextRole) => {
                     if (nextRole === 'Kasir' && (!Array.isArray(this.form.kasir_shifts) || this.form.kasir_shifts.length === 0)) {
-                        this.form.kasir_shifts = [{ ...this.shiftPresets[0] }];
+                        const first = this.availableShifts[0];
+                        this.form.kasir_shifts = first ? [this.shiftRowFromMaster(first)] : [];
                     }
                 });
             },
             get isKasirRole() {
                 return this.form.role === 'Kasir';
             },
-            get availableKasirShifts() {
-                const map = new Map();
-                for (const preset of this.shiftPresets) {
-                    map.set(preset.nama_shift.toLowerCase(), { ...preset });
-                }
-                for (const dbShift of (this.shifts || [])) {
-                    const key = String(dbShift.nama_shift || '').toLowerCase();
-                    if (key && !map.has(key)) {
-                        map.set(key, {
-                            nama_shift: dbShift.nama_shift,
-                            jam_mulai: String(dbShift.jam_mulai || '08:00').slice(0, 5),
-                            jam_akhir: String(dbShift.jam_akhir || '16:00').slice(0, 5),
-                        });
-                    }
-                }
-                for (const selected of (this.form.kasir_shifts || [])) {
-                    const key = String(selected.nama_shift || '').toLowerCase();
-                    if (key && !map.has(key)) {
-                        map.set(key, {
-                            nama_shift: selected.nama_shift,
-                            jam_mulai: String(selected.jam_mulai || '08:00').slice(0, 5),
-                            jam_akhir: String(selected.jam_akhir || '16:00').slice(0, 5),
-                        });
-                    }
-                }
-                return Array.from(map.values());
+            get isEditingShift() {
+                return this.shiftForm.id !== null;
+            },
+            get availableShifts() {
+                return [...(this.shifts || [])].sort((a, b) =>
+                    (a.jam_mulai || '').localeCompare(b.jam_mulai || '') || Number(a.id) - Number(b.id)
+                );
             },
             isShiftSelected(shift) {
-                const target = String(shift?.nama_shift || '').toLowerCase();
-                return (this.form.kasir_shifts || []).some((s) => String(s.nama_shift || '').toLowerCase() === target);
+                const targetId = Number(shift?.id || 0);
+                const targetName = String(shift?.nama_shift || '').toLowerCase();
+                return (this.form.kasir_shifts || []).some((s) =>
+                    (targetId > 0 && Number(s.id || 0) === targetId) ||
+                    (targetName !== '' && String(s.nama_shift || '').toLowerCase() === targetName)
+                );
             },
             toggleKasirShift(shift) {
-                const target = String(shift?.nama_shift || '').toLowerCase();
+                const targetId = Number(shift?.id || 0);
+                const targetName = String(shift?.nama_shift || '').toLowerCase();
                 const current = Array.isArray(this.form.kasir_shifts) ? [...this.form.kasir_shifts] : [];
-                const idx = current.findIndex((s) => String(s.nama_shift || '').toLowerCase() === target);
+                const idx = current.findIndex((s) =>
+                    (targetId > 0 && Number(s.id || 0) === targetId) ||
+                    (targetName !== '' && String(s.nama_shift || '').toLowerCase() === targetName)
+                );
                 if (idx >= 0) {
                     current.splice(idx, 1);
                 } else {
-                    current.push({
-                        nama_shift: shift.nama_shift,
-                        jam_mulai: String(shift.jam_mulai || '08:00').slice(0, 5),
-                        jam_akhir: String(shift.jam_akhir || '16:00').slice(0, 5),
-                    });
+                    current.push(this.shiftRowFromMaster(shift));
                 }
                 this.form.kasir_shifts = current;
             },
@@ -119,6 +104,166 @@
                     (this.roleFilter === 'all' || a.role === this.roleFilter) &&
                     (!q || `${a.name} ${a.email} ${a.phone || ''} ${a.role} ${a.shift_label || ''}`.toLowerCase().includes(q))
                 );
+            },
+            shiftRowFromMaster(shift) {
+                return {
+                    id: Number(shift.id),
+                    nama_shift: shift.nama_shift,
+                    jam_mulai: shift.jam_mulai,
+                    jam_akhir: shift.jam_akhir
+                };
+            },
+            buildShiftLabel(rows) {
+                return (rows || []).map((s) => `${s.nama_shift} (${s.jam_mulai}–${s.jam_akhir})`).join(', ');
+            },
+            syncAccountsForShifts() {
+                this.accounts = (this.accounts || []).map((acc) => {
+                    if (acc.role !== 'Kasir') return acc;
+                    const rows = (acc.kasir_shifts || [])
+                        .map((s) => this.shifts.find((m) => Number(m.id) === Number(s.id)))
+                        .filter(Boolean)
+                        .map((s) => this.shiftRowFromMaster(s));
+                    return {
+                        ...acc,
+                        kasir_shifts: rows,
+                        shift_id: rows.length > 0 ? rows[0].id : null,
+                        shift_label: this.buildShiftLabel(rows)
+                    };
+                });
+                if (this.modalOpen && this.isKasirRole) {
+                    this.form.kasir_shifts = (this.form.kasir_shifts || [])
+                        .map((s) => this.shifts.find((m) => Number(m.id) === Number(s.id)))
+                        .filter(Boolean)
+                        .map((s) => this.shiftRowFromMaster(s));
+                }
+            },
+            addShiftRow() {
+                const usedIds = (this.form.kasir_shifts || []).map((s) => Number(s.id));
+                const next = this.availableShifts.find((s) => !usedIds.includes(Number(s.id)));
+                if (next) {
+                    this.form.kasir_shifts.push(this.shiftRowFromMaster(next));
+                }
+            },
+            removeShiftRow(idx) {
+                this.form.kasir_shifts.splice(idx, 1);
+            },
+            applySelectedShift(idx) {
+                const row = this.form.kasir_shifts[idx];
+                if (!row || !row.id) return;
+                const master = this.shifts.find((s) => Number(s.id) === Number(row.id));
+                if (master) {
+                    this.form.kasir_shifts[idx] = this.shiftRowFromMaster(master);
+                }
+            },
+            startCreateShift() {
+                this.shiftError = '';
+                this.shiftForm = { id: null, nama_shift: '', jam_mulai: '08:00', jam_akhir: '16:00' };
+            },
+            startEditShift(shift) {
+                this.shiftError = '';
+                this.shiftForm = {
+                    id: Number(shift.id),
+                    nama_shift: shift.nama_shift,
+                    jam_mulai: shift.jam_mulai,
+                    jam_akhir: shift.jam_akhir
+                };
+                const el = document.getElementById('kelola-shift-kasir');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            },
+            async saveShift() {
+                if (this.shiftSubmitting) return;
+                this.shiftError = '';
+                const s = this.shiftForm;
+                const name = (s.nama_shift || '').trim();
+                if (name.length < 2) {
+                    this.shiftError = 'Nama shift minimal 2 karakter.';
+                    return;
+                }
+                if (!s.jam_mulai || !s.jam_akhir) {
+                    this.shiftError = 'Lengkapi Jam Mulai dan Jam Selesai.';
+                    return;
+                }
+                if (s.jam_mulai === s.jam_akhir) {
+                    this.shiftError = 'Jam selesai tidak boleh sama dengan jam mulai.';
+                    return;
+                }
+
+                const isEdit = this.isEditingShift;
+                const master = isEdit ? this.shifts.find((m) => Number(m.id) === Number(s.id)) : null;
+                const url = isEdit ? (master?.update_url || '') : this.storeShiftUrl;
+                if (!url) {
+                    this.shiftError = 'Data shift tidak ditemukan. Muat ulang halaman dan coba lagi.';
+                    return;
+                }
+
+                this.shiftSubmitting = true;
+                try {
+                    const res = await fetch(url, {
+                        method: isEdit ? 'PUT' : 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                        },
+                        body: JSON.stringify({
+                            nama_shift: name,
+                            jam_mulai: s.jam_mulai,
+                            jam_akhir: s.jam_akhir,
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) {
+                        const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                        this.shiftError = firstErr || data.message || 'Gagal menyimpan shift kasir.';
+                        return;
+                    }
+                    if (data.shift) {
+                        const idx = this.shifts.findIndex((m) => Number(m.id) === Number(data.shift.id));
+                        if (idx !== -1) {
+                            this.shifts.splice(idx, 1, data.shift);
+                        } else {
+                            this.shifts.push(data.shift);
+                        }
+                        this.shifts = this.availableShifts;
+                        this.syncAccountsForShifts();
+                    }
+                    this.startCreateShift();
+                    this.showToast(data.message || (isEdit ? 'Shift kasir berhasil diperbarui.' : 'Shift kasir berhasil ditambahkan.'));
+                } catch (e) {
+                    this.shiftError = 'Terjadi kesalahan jaringan saat menyimpan shift kasir.';
+                } finally {
+                    this.shiftSubmitting = false;
+                }
+            },
+            async deleteShift(shift) {
+                if (!shift?.delete_url || this.shiftDeletingId !== null) return;
+                if (!confirm(`Hapus shift ${shift.nama_shift} (${shift.time_label})? Akun Kasir yang memakai shift ini akan dilepaskan.`)) return;
+                this.shiftError = '';
+                this.shiftDeletingId = shift.id;
+                try {
+                    const res = await fetch(shift.delete_url, {
+                        method: 'DELETE',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                        }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || (data.ok === false)) {
+                        this.shiftError = data.message || 'Gagal menghapus shift kasir.';
+                        return;
+                    }
+                    this.shifts = this.shifts.filter((s) => Number(s.id) !== Number(shift.id));
+                    if (this.isEditingShift && Number(this.shiftForm.id) === Number(shift.id)) {
+                        this.startCreateShift();
+                    }
+                    this.syncAccountsForShifts();
+                    this.showToast(data.message || 'Shift kasir berhasil dihapus.');
+                } catch (e) {
+                    this.shiftError = 'Terjadi kesalahan jaringan saat menghapus shift kasir.';
+                } finally {
+                    this.shiftDeletingId = null;
+                }
             },
             openCreate() {
                 this.modalError = '';
@@ -138,13 +283,13 @@
             },
             openEdit(acc) {
                 this.modalError = '';
+                const fromMaster = (s) => {
+                    const master = this.shifts.find((m) => Number(m.id) === Number(s.id));
+                    return master ? this.shiftRowFromMaster(master) : null;
+                };
                 const existingShifts = Array.isArray(acc.kasir_shifts) && acc.kasir_shifts.length > 0
-                    ? acc.kasir_shifts.map((s) => ({
-                        nama_shift: s.nama_shift || 'Shift Pagi',
-                        jam_mulai: s.jam_mulai || '08:00',
-                        jam_akhir: s.jam_akhir || '16:00'
-                    }))
-                    : (acc.role === 'Kasir' ? [{ ...this.shiftPresets[0] }] : []);
+                    ? acc.kasir_shifts.map(fromMaster).filter(Boolean)
+                    : (acc.role === 'Kasir' && this.availableShifts[0] ? [this.shiftRowFromMaster(this.availableShifts[0])] : []);
 
                 this.form = {
                     id: acc.id,
@@ -192,8 +337,8 @@
                 if (this.isKasirRole) {
                     for (let i = 0; i < this.form.kasir_shifts.length; i++) {
                         const s = this.form.kasir_shifts[i];
-                        if (!s.nama_shift || !s.jam_mulai || !s.jam_akhir) {
-                            this.modalError = `Lengkapi data Shift #${i + 1} terlebih dahulu.`;
+                        if (!s.id || !s.nama_shift || !s.jam_mulai || !s.jam_akhir) {
+                            this.modalError = `Pilih Shift #${i + 1} dari daftar master shift terlebih dahulu.`;
                             return;
                         }
                         if (s.jam_mulai === s.jam_akhir) {
@@ -212,7 +357,12 @@
                     email: this.form.email.trim(),
                     phone: this.form.phone.trim(),
                     role: this.form.role,
-                    kasir_shifts: this.isKasirRole ? this.form.kasir_shifts : [],
+                    kasir_shifts: this.isKasirRole ? this.form.kasir_shifts.map((s) => ({
+                        id: s.id,
+                        nama_shift: s.nama_shift,
+                        jam_mulai: s.jam_mulai,
+                        jam_akhir: s.jam_akhir
+                    })) : [],
                     status: this.form.status,
                     password: this.form.password
                 };
@@ -338,24 +488,22 @@
                 >
             </div>
 
-            <div class="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
-                <div class="relative flex-1 sm:w-52">
-                    <select
-                        x-model="roleFilter"
-                        aria-label="Filter Role"
-                        class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
-                    >
-                        <option value="all">Semua Role</option>
-                        @foreach ($roles as $role)
-                            <option value="{{ $role }}">{{ $role }}</option>
-                        @endforeach
-                    </select>
-                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
-                        <iconify-icon icon="lucide:chevron-down" width="15" height="15" class="block"></iconify-icon>
-                    </span>
-                </div>
-                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar akun'])
+            <div class="relative w-full sm:w-52 shrink-0">
+                <select
+                    x-model="roleFilter"
+                    aria-label="Filter Role"
+                    class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
+                >
+                    <option value="all">Semua Role</option>
+                    @foreach ($roles as $role)
+                        <option value="{{ $role }}">{{ $role }}</option>
+                    @endforeach
+                </select>
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
+                    <iconify-icon icon="lucide:chevron-down" width="15" height="15" class="block"></iconify-icon>
+                </span>
             </div>
+            @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan daftar akun'])
         </div>
 
         {{-- Tabel Daftar Akun --}}
@@ -442,7 +590,7 @@
                                     <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="acc.name"></h3>
                                     <span x-show="acc.is_self" class="px-2 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-extrabold">Anda</span>
                                 </div>
-                                <p class="font-body text-[11px] text-slate-500 truncate mt-0.5" x-text="acc.phone ? `${acc.email} · ${acc.phone}` : acc.email"></p>
+                                <p class="font-body text-[11px] text-slate-500 truncate mt-0.5" x-text="acc.phone ? `${acc.email} ? ${acc.phone}` : acc.email"></p>
                             </div>
                             <span
                                 :class="acc.status === 'Aktif' ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-100 text-slate-500'"
@@ -456,7 +604,7 @@
                                 <span
                                     x-show="acc.role === 'Kasir'"
                                     class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] text-[10px] font-semibold text-[#1B3800]"
-                                    x-text="`${s.nama_shift} (${s.jam_mulai}–${s.jam_akhir})`"
+                                    x-text="`${s.nama_shift} (${s.jam_mulai}?${s.jam_akhir})`"
                                 ></span>
                             </template>
                         </div>
@@ -484,6 +632,122 @@
             <div x-cloak x-show="filteredAccounts.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-6 text-center text-xs text-slate-400">
                 <span x-show="accounts.length === 0">Belum ada data akun pengguna di database.</span>
                 <span x-show="accounts.length > 0">Tidak ada akun yang cocok dengan filter pencarian.</span>
+            </div>
+        </div>
+
+        {{-- Kelola Shift Kasir --}}
+        <div id="kelola-shift-kasir" class="rounded-2xl border border-[#C3E69A] bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-sans text-sm font-extrabold text-[#1B3800]">Kelola Shift Kasir</h2>
+                    <p class="mt-0.5 font-body text-[11px] text-slate-500">
+                        Input, edit, atau hapus master shift (Nama Shift, Jam Mulai, Jam Selesai). Shift yang tersedia akan muncul saat menambah atau mengedit akun ber-role Kasir.
+                    </p>
+                </div>
+                <span class="font-sans text-[11px] font-bold text-[#1B3800] bg-[#F4F6EE] rounded-full px-3 py-1 self-start sm:self-auto" x-text="`${shifts.length} shift tersedia`"></span>
+            </div>
+
+            <div x-cloak x-show="shiftError !== ''" class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 font-body text-xs font-semibold text-red-700" x-text="shiftError"></div>
+
+            <div class="rounded-2xl border border-slate-200 bg-[#F8FAF4] p-3.5 sm:p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-sans text-xs font-extrabold text-[#1B3800]" x-text="isEditingShift ? `Edit Shift #${shiftForm.id}` : 'Tambah Shift Baru'"></h3>
+                    <button
+                        x-cloak x-show="isEditingShift"
+                        @click="startCreateShift()"
+                        :disabled="shiftSubmitting"
+                        type="button"
+                        class="font-sans text-[11px] font-bold text-slate-500 hover:text-[#1B3800] underline cursor-pointer"
+                    >
+                        Batal Edit
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                    <div class="sm:col-span-2">
+                        <label class="block font-sans text-[11px] font-bold uppercase tracking-wider text-[#1B3800] mb-1">Nama Shift <span class="text-red-600">*</span></label>
+                        <input
+                            x-model="shiftForm.nama_shift"
+                            type="text"
+                            placeholder="Contoh: Shift Pagi"
+                            maxlength="100"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
+                    <div>
+                        <label class="block font-sans text-[11px] font-bold uppercase tracking-wider text-[#1B3800] mb-1">Jam Mulai <span class="text-red-600">*</span></label>
+                        <input
+                            x-model="shiftForm.jam_mulai"
+                            type="time"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
+                    <div>
+                        <label class="block font-sans text-[11px] font-bold uppercase tracking-wider text-[#1B3800] mb-1">Jam Selesai <span class="text-red-600">*</span></label>
+                        <input
+                            x-model="shiftForm.jam_akhir"
+                            type="time"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
+                        >
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button
+                        @click="saveShift()"
+                        :disabled="shiftSubmitting"
+                        type="button"
+                        class="px-4 py-2 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <span x-text="shiftSubmitting ? 'Menyimpan...' : (isEditingShift ? 'Simpan Perubahan' : '+ Simpan Shift')"></span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200">
+                <table class="w-full text-left border-collapse min-w-[540px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold uppercase tracking-wider">
+                            <th class="py-2.5 px-4">Nama Shift</th>
+                            <th class="py-2.5 px-4">Jam Mulai</th>
+                            <th class="py-2.5 px-4">Jam Selesai</th>
+                            <th class="py-2.5 px-4 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-body text-xs">
+                        <template x-for="shift in availableShifts" :key="`master-shift-${shift.id}`">
+                            <tr :class="isEditingShift && Number(shiftForm.id) === Number(shift.id) ? 'bg-[#F4F9EC]' : 'bg-white'">
+                                <td class="py-2.5 px-4 font-sans font-bold text-[#1B3800]" x-text="shift.nama_shift"></td>
+                                <td class="py-2.5 px-4 text-slate-600" x-text="shift.jam_mulai"></td>
+                                <td class="py-2.5 px-4 text-slate-600" x-text="shift.jam_akhir"></td>
+                                <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button
+                                            @click="startEditShift(shift)"
+                                            type="button"
+                                            class="px-3 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-bold transition-colors cursor-pointer"
+                                        >
+                                            Edit
+                                        </button>
+                                        <button
+                                            @click="deleteShift(shift)"
+                                            :disabled="shiftDeletingId === shift.id"
+                                            type="button"
+                                            class="px-3 py-1 rounded-full border border-red-200 hover:bg-red-50 text-red-600 font-sans text-[11px] font-bold transition-colors disabled:opacity-40 cursor-pointer"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="shifts.length === 0">
+                            <td colspan="4" class="py-8 px-4 text-center text-slate-400">
+                                Belum ada master shift. Tambahkan shift baru menggunakan form di atas.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -600,7 +864,7 @@
                             </div>
 
                             <div class="space-y-2.5">
-                                <template x-for="shiftOpt in availableKasirShifts" :key="shiftOpt.nama_shift">
+                                <template x-for="shiftOpt in availableShifts" :key="shiftOpt.id || shiftOpt.nama_shift">
                                     <button
                                         type="button"
                                         @click="toggleKasirShift(shiftOpt)"
@@ -627,6 +891,10 @@
                                         ></span>
                                     </button>
                                 </template>
+
+                                <div x-cloak x-show="availableShifts.length === 0" class="rounded-xl border border-dashed border-amber-300 bg-amber-50 py-4 px-3 text-center text-[11px] text-amber-800">
+                                    Belum ada master shift. Tambahkan shift terlebih dahulu di panel <strong>Kelola Shift Kasir</strong> di atas.
+                                </div>
                             </div>
                         </div>
 

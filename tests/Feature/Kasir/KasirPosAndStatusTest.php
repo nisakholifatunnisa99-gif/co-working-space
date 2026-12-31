@@ -555,13 +555,14 @@ class KasirPosAndStatusTest extends TestCase
 
         $trx = Transaksi::query()->findOrFail((int) $orderRes->json('id_transaksi'));
 
-        // Tandai Telah Disajikan
+        // Tandai Selesai (Telah Disajikan)
         $this->actingAs($kasir)
             ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'disajikan'])
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Telah Disajikan',
+                'status' => 'Selesai (Telah Disajikan)',
+                'status_key' => 'telah_disajikan',
                 'status_transaksi' => 'selesai',
             ]);
 
@@ -574,13 +575,14 @@ class KasirPosAndStatusTest extends TestCase
             LogAudit::query()->where('aksi', 'kasir_update_menu_status')->where('id_target', $trx->id_transaksi)->exists()
         );
 
-        // Kembalikan ke Sedang Disiapkan
+        // Kembalikan ke Disiapkan
         $this->actingAs($kasir)
             ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'diproses'])
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Sedang Disiapkan',
+                'status' => 'Disiapkan',
+                'status_key' => 'disiapkan',
                 'status_transaksi' => 'terkonfirmasi',
             ]);
 
@@ -646,7 +648,8 @@ class KasirPosAndStatusTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Check-out',
+                'status' => 'Selesai (Check-out)',
+                'status_key' => 'check_out',
                 'status_transaksi' => 'selesai',
             ]);
 
@@ -677,7 +680,8 @@ class KasirPosAndStatusTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'No Show',
+                'status' => 'Selesai (No Show)',
+                'status_key' => 'no_show',
                 'status_transaksi' => 'no_show',
             ]);
 

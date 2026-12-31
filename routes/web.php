@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\FacilityController as AdminFacilityController;
@@ -27,6 +27,7 @@ use App\Http\Controllers\Owner\ApprovalController as OwnerApprovalController;
 use App\Http\Controllers\Owner\FinancialReportController as OwnerFinancialReportController;
 use App\Http\Controllers\Owner\OperationalReportController as OwnerOperationalReportController;
 use App\Http\Controllers\Owner\OwnerController;
+use App\Http\Controllers\Owner\ProductivityReportController as OwnerProductivityReportController;
 use App\Http\Controllers\PublicCoworkingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -324,19 +325,53 @@ Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'active.account'])->
 });
 
 // ================= ROUTE DASHBOARD SUPER ADMIN =================
-Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account', 'role:superadmin'])->group(function () {
-    Route::get('/', [SuperAdminController::class, 'dashboard'])->name('dashboard');
-    Route::get('/akun', [SuperAdminController::class, 'accounts'])->name('accounts');
-    Route::post('/akun', [SuperAdminController::class, 'storeAccount'])->name('accounts.store');
-    Route::put('/akun/{pengguna}', [SuperAdminController::class, 'updateAccount'])->name('accounts.update');
-    Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])->name('accounts.destroy');
-    Route::post('/shift-kasir', [SuperAdminController::class, 'storeKasirShift'])->name('shifts.store');
-    Route::delete('/shift-kasir/{shiftKasir}', [SuperAdminController::class, 'destroyKasirShift'])->name('shifts.destroy');
-    Route::get('/hak-akses', [SuperAdminController::class, 'permissions'])->name('permissions');
-    Route::put('/hak-akses', [SuperAdminController::class, 'updatePermissions'])->name('permissions.update');
-    Route::post('/hak-akses/reset', [SuperAdminController::class, 'resetPermissions'])->name('permissions.reset');
-    Route::get('/poin-pajak', [SuperAdminController::class, 'settings'])->name('settings');
-    Route::put('/poin-pajak', [SuperAdminController::class, 'updateSettings'])->name('settings.update');
+// ================= ROUTE DASHBOARD SUPER ADMIN =================
+Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'active.account'])->group(function () {
+    Route::get('/', [SuperAdminController::class, 'dashboard'])
+        ->middleware('role:superadmin')
+        ->name('dashboard');
+    Route::get('/akun', [SuperAdminController::class, 'accounts'])
+        ->middleware('permission:manajemen_akun,R,superadmin,R|C|U|D|A')
+        ->name('accounts');
+    Route::get('/shift-kasir', [SuperAdminController::class, 'kasirShifts'])
+        ->middleware('permission:manajemen_shift,R,superadmin,R|C|U|D|A')
+        ->name('shifts.index');
+    Route::post('/akun', [SuperAdminController::class, 'storeAccount'])
+        ->middleware('permission:manajemen_akun,C,superadmin')
+        ->name('accounts.store');
+    Route::put('/akun/{pengguna}', [SuperAdminController::class, 'updateAccount'])
+        ->middleware('permission:manajemen_akun,U,superadmin')
+        ->name('accounts.update');
+    Route::delete('/akun/{pengguna}', [SuperAdminController::class, 'destroyAccount'])
+        ->middleware('permission:manajemen_akun,D,superadmin')
+        ->name('accounts.destroy');
+    Route::post('/shift-kasir', [SuperAdminController::class, 'storeKasirShift'])
+        ->middleware('permission:manajemen_shift,C,superadmin')
+        ->name('shifts.store');
+    Route::put('/shift-kasir/{shiftKasir}', [SuperAdminController::class, 'updateKasirShift'])
+        ->middleware('permission:manajemen_shift,U,superadmin')
+        ->name('shifts.update');
+    Route::delete('/shift-kasir/{shiftKasir}', [SuperAdminController::class, 'destroyKasirShift'])
+        ->middleware('permission:manajemen_shift,D,superadmin')
+        ->name('shifts.destroy');
+    Route::get('/hak-akses', [SuperAdminController::class, 'permissions'])
+        ->middleware('permission:manajemen_hak_akses,R,superadmin,R|C|U|D|A')
+        ->name('permissions');
+    Route::put('/hak-akses', [SuperAdminController::class, 'updatePermissions'])
+        ->middleware('permission:manajemen_hak_akses,U,superadmin')
+        ->name('permissions.update');
+    Route::post('/hak-akses/reset', [SuperAdminController::class, 'resetPermissions'])
+        ->middleware('permission:manajemen_hak_akses,U,superadmin')
+        ->name('permissions.reset');
+    Route::get('/poin-pajak', [SuperAdminController::class, 'settings'])
+        ->middleware('role:superadmin')
+        ->name('settings');
+    Route::put('/poin-pajak', [SuperAdminController::class, 'updateSettings'])
+        ->middleware('role:superadmin')
+        ->name('settings.update');
+    Route::post('/poin-pajak/reset', [SuperAdminController::class, 'resetSettings'])
+        ->middleware('role:superadmin')
+        ->name('settings.reset');
 });
 
 // ================= ROUTE DASHBOARD OWNER =================
@@ -365,6 +400,15 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active.account'])->
     Route::get('/laporan-operasional/export/excel', [OwnerOperationalReportController::class, 'exportExcel'])
         ->middleware(['permission:ekspor_laporan_operasional_excel,R,owner,R|C|U|D|A', 'throttle:report-export'])
         ->name('operational.export.excel');
+    Route::get('/laporan-produktivitas', [OwnerProductivityReportController::class, 'index'])
+        ->middleware('permission:laporan_produktivitas,R,owner,R|C|U|D|A')
+        ->name('productivity');
+    Route::get('/laporan-produktivitas/export/pdf', [OwnerProductivityReportController::class, 'exportPdf'])
+        ->middleware(['permission:ekspor_laporan_produktivitas_pdf,R,owner,R|C|U|D|A', 'throttle:report-export'])
+        ->name('productivity.export.pdf');
+    Route::get('/laporan-produktivitas/export/excel', [OwnerProductivityReportController::class, 'exportExcel'])
+        ->middleware(['permission:ekspor_laporan_produktivitas_excel,R,owner,R|C|U|D|A', 'throttle:report-export'])
+        ->name('productivity.export.excel');
     Route::get('/laporan-keuangan', [OwnerFinancialReportController::class, 'index'])
         ->middleware('permission:laporan_keuangan,R,owner,R|C|U|D|A')
         ->name('financial');

@@ -17,6 +17,7 @@
         'tunai_count' => 0,
     ];
     $transactions = $transactions ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_FINANCE);
     $canExportExcel = $permService->hasRoutePermission($userRole, ['ekspor_riwayat_transaksi_excel'], ['R'], [\App\Models\Pengguna::PERAN_FINANCE], ['R', 'C', 'U', 'D', 'A']);
@@ -71,9 +72,14 @@
                 return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             statusBadge(statusKey) {
-                if (['terkonfirmasi', 'checkin', 'checkout', 'disiapkan', 'telah_disajikan', 'selesai'].includes(statusKey)) return 'bg-[#E9F7D5] text-[#1B3800]';
-                if (['menunggu_pembayaran', 'kedaluwarsa'].includes(statusKey)) return 'bg-[#FCECD8] text-[#996056]';
+                if (['booked', 'check_in', 'check_out', 'telah_disajikan', 'terkonfirmasi', 'checkin', 'checkout', 'selesai'].includes(statusKey)) return 'bg-[#E9F7D5] text-[#1B3800]';
+                if (['menunggu_pembayaran', 'disiapkan', 'kedaluwarsa'].includes(statusKey)) return 'bg-[#FCECD8] text-[#996056]';
                 return 'bg-red-100 text-red-700';
+            },
+            matchesStatus(t) {
+                if (this.statusFilter === 'semua' || this.statusFilter === 'all') return true;
+                if (this.statusFilter === 'selesai') return Boolean(t.is_completed) || t.status_key === 'selesai';
+                return t.status_key === this.statusFilter;
             },
             get dateRangeError() {
                 if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -85,8 +91,8 @@
                 if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    (this.statusFilter === 'semua' || t.status_key === this.statusFilter) &&
-                    (!q || `${t.order_label || ''} ${t.code} ${t.customer} ${t.location} ${t.items_summary} ${t.method} ${t.status}`.toLowerCase().includes(q)) &&
+                    this.matchesStatus(t) &&
+                    (!q || `${t.order_label || ''} ${t.code} ${t.customer} ${t.location || t.room || ''} ${t.items_summary || ''} ${t.method} ${t.status}`.toLowerCase().includes(q)) &&
                     (!this.dateStart || (t.date && t.date >= this.dateStart)) &&
                     (!this.dateEnd || (t.date && t.date <= this.dateEnd))
                 );
@@ -214,14 +220,9 @@
                     @change="page = 1"
                     class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
                 >
-                    <option value="semua">Semua Status</option>
-                    <option value="terkonfirmasi">Booked</option>
-                    <option value="checkin">Check-in</option>
-                    <option value="selesai">Selesai</option>
-                    <option value="menunggu_pembayaran">Menunggu Bayar</option>
-                    <option value="dibatalkan">Dibatalkan</option>
-                    <option value="kedaluwarsa">Kedaluwarsa</option>
-                    <option value="no_show">No Show</option>
+                    @foreach ($statusOptions as $opt)
+                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="sm:col-span-3">
@@ -285,7 +286,7 @@
                             <td class="py-3.5 px-4 font-sans text-[11px] font-semibold text-slate-600 whitespace-nowrap" x-text="t.method"></td>
                             <td class="py-3.5 px-4 font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(t.total)"></td>
                             <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                <span :class="statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
+                                <span :class="t.badge_class || statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
                             </td>
                             <td class="py-3.5 px-5 text-center whitespace-nowrap">
                                 <div class="inline-flex items-center justify-center gap-1.5">

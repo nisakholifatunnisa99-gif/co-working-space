@@ -22,6 +22,7 @@ use App\Services\KasirPosService;
 use App\Services\MidtransPaymentService;
 use App\Services\OrderNumberService;
 use App\Services\PricingService;
+use App\Support\TransactionStatus;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -908,6 +909,8 @@ class KasirController extends Controller
                 ->sortByDesc(fn (Pembayaran $p) => ($p->waktu_bayar ?? $p->tanggal_dibuat)?->timestamp ?? 0)
                 ->first();
 
+            $resolvedStatus = TransactionStatus::resolve($trx);
+
             return [
                 'id' => (int) $trx->id_transaksi,
                 'order_number' => $trx->orderNumber(),
@@ -918,8 +921,11 @@ class KasirController extends Controller
                 'items' => $this->formatOrderItems($trx),
                 'method' => $this->formatPaymentMethod($payment, $trx),
                 'total' => (int) $trx->total_bayar,
-                'status' => $this->resolveTransactionStatus($trx),
+                'status' => $resolvedStatus['label'],
+                'status_key' => $resolvedStatus['key'],
                 'status_raw' => (string) $trx->status_transaksi,
+                'is_completed' => $resolvedStatus['is_completed'],
+                'badge_class' => $resolvedStatus['badge_class'],
                 'pay_url' => $trx->status_transaksi === 'menunggu_pembayaran' ? route('kasir.pay', $trx) : null,
                 'receipt_url' => route('kasir.receipt', $trx),
             ];
@@ -984,7 +990,8 @@ class KasirController extends Controller
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Pelanggan')),
                 'location' => $this->formatLocation($trx),
                 'items' => $itemsText !== '' ? $itemsText : 'Pesanan Menu',
-                'status' => $hasPreparing ? 'Sedang Disiapkan' : 'Telah Disajikan',
+                'status' => $hasPreparing ? TransactionStatus::LABEL_PREPARING : TransactionStatus::LABEL_SERVED,
+                'status_key' => $hasPreparing ? TransactionStatus::KEY_PREPARING : TransactionStatus::KEY_SERVED,
                 'update_url' => route('kasir.status.menu.update', $trx),
             ];
         })->values()->all();
@@ -1021,7 +1028,7 @@ class KasirController extends Controller
                 ? "{$roomName} — Kursi ".implode(', ', $seatCodes)
                 : $roomName;
 
-            $status = $this->resolveRoomVisitStatus($trx);
+            $visitStatus = TransactionStatus::resolveRoomVisit($trx);
             $checkinTime = $trx->checkInOut?->waktu_check_in?->copy()->timezone($tz)->format('H:i');
             $checkoutTime = $trx->checkInOut?->waktu_check_out?->copy()->timezone($tz)->format('H:i');
 
@@ -1034,7 +1041,8 @@ class KasirController extends Controller
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Pelanggan')),
                 'room' => $roomLabel,
                 'guests' => max(1, (int) $trx->jumlah_orang).' Tamu',
-                'status' => $status,
+                'status' => $visitStatus['label'],
+                'status_key' => $visitStatus['key'],
                 'checkin_time' => $checkinTime ? $checkinTime.' WIB' : null,
                 'checkout_time' => $checkoutTime ? $checkoutTime.' WIB' : null,
                 'update_url' => route('kasir.status.room.update', $trx),
@@ -1059,13 +1067,13 @@ class KasirController extends Controller
         $normalized = is_string($rawStatus) ? Str::lower(trim($rawStatus)) : '';
 
         $targetStatus = match ($normalized) {
-            'disajikan', 'telah disajikan' => 'disajikan',
-            'diproses', 'sedang disiapkan' => 'diproses',
+            'disajikan', 'telah disajikan', 'selesai (telah disajikan)' => 'disajikan',
+            'diproses', 'disiapkan', 'sedang disiapkan' => 'diproses',
             default => '',
         };
 
         if ($targetStatus === '') {
-            $message = 'Status penyajian harus Sedang Disiapkan atau Telah Disajikan.';
+            $message = 'Status penyajian harus Disiapkan atau Selesai (Telah Disajikan).';
             if ($request->expectsJson()) {
                 return response()->json(['ok' => false, 'message' => $message], 422);
             }
@@ -1086,7 +1094,12 @@ class KasirController extends Controller
             return back()->with('warning', $message);
         }
 
-        $displayStatus = $targetStatus === 'disajikan' ? 'Telah Disajikan' : 'Sedang Disiapkan';
+        $displayStatus = $targetStatus === 'disajikan'
+            ? TransactionStatus::LABEL_SERVED
+            : TransactionStatus::LABEL_PREPARING;
+        $statusKey = $targetStatus === 'disajikan'
+            ? TransactionStatus::KEY_SERVED
+            : TransactionStatus::KEY_PREPARING;
         $pendingBadge = $this->pendingStatusBadge();
 
         if ($request->expectsJson()) {
@@ -1094,6 +1107,7 @@ class KasirController extends Controller
                 'ok' => true,
                 'message' => "Pesanan {$updated->kode_transaksi} ditandai {$displayStatus}.",
                 'status' => $displayStatus,
+                'status_key' => $statusKey,
                 'status_transaksi' => (string) $updated->status_transaksi,
                 'pending_status_badge' => $pendingBadge,
             ]);
@@ -1137,7 +1151,8 @@ class KasirController extends Controller
         }
 
         $tz = config('app.timezone', 'Asia/Jakarta');
-        $displayStatus = $this->resolveRoomVisitStatus($updated);
+        $visitStatus = TransactionStatus::resolveRoomVisit($updated);
+        $displayStatus = $visitStatus['label'];
         $checkinTime = $updated->checkInOut?->waktu_check_in?->copy()->timezone($tz)->format('H:i');
         $checkoutTime = $updated->checkInOut?->waktu_check_out?->copy()->timezone($tz)->format('H:i');
         $pendingBadge = $this->pendingStatusBadge();
@@ -1147,6 +1162,7 @@ class KasirController extends Controller
                 'ok' => true,
                 'message' => "Booking {$updated->kode_transaksi} berhasil diperbarui ke {$displayStatus}.",
                 'status' => $displayStatus,
+                'status_key' => $visitStatus['key'],
                 'status_transaksi' => (string) $updated->status_transaksi,
                 'checkin_time' => $checkinTime ? $checkinTime.' WIB' : null,
                 'checkout_time' => $checkoutTime ? $checkoutTime.' WIB' : null,
@@ -1465,49 +1481,12 @@ class KasirController extends Controller
 
     private function resolveRoomVisitStatus(Transaksi $trx): string
     {
-        return match (true) {
-            $trx->status_transaksi === 'no_show' => 'No Show',
-            $trx->checkInOut?->waktu_check_out !== null || $trx->status_transaksi === 'selesai' => 'Check-out',
-            $trx->checkInOut?->waktu_check_in !== null || $trx->status_transaksi === 'checkin' => 'Check-in',
-            default => 'Menunggu',
-        };
+        return TransactionStatus::resolveRoomVisit($trx)['label'];
     }
 
     private function resolveTransactionStatus(Transaksi $trx): string
     {
-        if ($trx->status_transaksi === 'menunggu_pembayaran') {
-            return 'Menunggu Bayar';
-        }
-        if ($trx->status_transaksi === 'dibatalkan') {
-            return 'Dibatalkan';
-        }
-        if ($trx->status_transaksi === 'kedaluwarsa') {
-            return 'Kedaluwarsa';
-        }
-        if ($trx->status_transaksi === 'no_show') {
-            return 'No Show';
-        }
-
-        if ((int) $trx->subtotal_ruangan > 0) {
-            if ($trx->checkInOut?->waktu_check_out !== null || $trx->status_transaksi === 'selesai') {
-                return 'Selesai';
-            }
-            if ($trx->checkInOut?->waktu_check_in !== null || $trx->status_transaksi === 'checkin') {
-                return 'Check-in';
-            }
-
-            return 'Terkonfirmasi';
-        }
-
-        if ($trx->detailMenu->isNotEmpty()) {
-            $hasPreparing = $trx->detailMenu->contains(
-                fn (DetailTransaksiMenu $dm) => in_array((string) $dm->status_penyajian, ['menunggu', 'diproses'], true)
-            );
-
-            return $hasPreparing ? 'Disiapkan' : 'Telah disajikan';
-        }
-
-        return $trx->status_transaksi === 'selesai' ? 'Selesai' : 'Terkonfirmasi';
+        return TransactionStatus::resolve($trx)['label'];
     }
 
     private function resolveImageUrl(?string $path, string $fallback): string

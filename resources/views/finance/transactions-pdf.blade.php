@@ -246,14 +246,14 @@
                 <div class="summary-card primary">
                     <span class="summary-label">Transaksi Terbayar / Aktif</span>
                     <span class="summary-value">Rp {{ number_format($paidAmount, 0, ',', '.') }}</span>
-                    <span class="summary-sub">{{ number_format($paidCount, 0, ',', '.') }} transaksi (Booked / Check-in / Selesai)</span>
+                    <span class="summary-sub">{{ number_format($paidCount, 0, ',', '.') }} transaksi (Booked / Check-in / Disiapkan / Selesai)</span>
                 </div>
             </td>
             <td class="summary-cell">
                 <div class="summary-card">
                     <span class="summary-label">Menunggu Pembayaran</span>
                     <span class="summary-value value-amber">Rp {{ number_format($pendingAmount, 0, ',', '.') }}</span>
-                    <span class="summary-sub">{{ number_format($pendingCount, 0, ',', '.') }} transaksi menunggu bayar</span>
+                    <span class="summary-sub">{{ number_format($pendingCount, 0, ',', '.') }} transaksi menunggu pembayaran</span>
                 </div>
             </td>
             <td class="summary-cell">
@@ -284,11 +284,11 @@
             @forelse ($transactions as $index => $row)
                 @php
                     $statusKey = (string) ($row['status_key'] ?? '');
-                    $pillClass = match (true) {
-                        in_array($statusKey, ['terkonfirmasi', 'checkin', 'selesai'], true) => 'status-paid',
-                        $statusKey === 'menunggu_pembayaran' => 'status-pending',
+                    $pillClass = (string) ($row['pdf_pill_class'] ?? match (true) {
+                        in_array($statusKey, ['booked', 'check_in', 'check_out', 'telah_disajikan', 'terkonfirmasi', 'checkin', 'selesai'], true) => 'status-paid',
+                        in_array($statusKey, ['menunggu_pembayaran', 'disiapkan'], true) => 'status-pending',
                         default => 'status-cancelled',
-                    };
+                    });
                 @endphp
                 <tr>
                     <td class="text-center">{{ $index + 1 }}</td>

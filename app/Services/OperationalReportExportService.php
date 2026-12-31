@@ -53,7 +53,7 @@ class OperationalReportExportService
     /**
      * @param  array<string, mixed>  $reportData
      */
-    private function buildWorksheetXml(array $reportData): string
+    protected function buildWorksheetXml(array $reportData): string
     {
         $periodLabel = (string) ($reportData['periodLabel'] ?? 'Laporan Operasional');
         $exportedAt = (string) ($reportData['exportedAt'] ?? now()->format('d M Y, H:i').' WIB');
@@ -227,7 +227,7 @@ class OperationalReportExportService
             .'</worksheet>';
     }
 
-    private function stringCell(string $ref, string $value, int $styleIndex): string
+    protected function stringCell(string $ref, string $value, int $styleIndex): string
     {
         $sanitized = $this->sanitizeSpreadsheetText($value);
         $escaped = htmlspecialchars($sanitized, ENT_XML1 | ENT_QUOTES, 'UTF-8');
@@ -235,17 +235,17 @@ class OperationalReportExportService
         return '<c r="'.$ref.'" t="inlineStr" s="'.$styleIndex.'"><is><t xml:space="preserve">'.$escaped.'</t></is></c>';
     }
 
-    private function emptyStyledCell(string $ref, int $styleIndex): string
+    protected function emptyStyledCell(string $ref, int $styleIndex): string
     {
         return '<c r="'.$ref.'" s="'.$styleIndex.'"/>';
     }
 
-    private function numberCell(string $ref, int|float $value, int $styleIndex): string
+    protected function numberCell(string $ref, int|float $value, int $styleIndex): string
     {
         return '<c r="'.$ref.'" s="'.$styleIndex.'"><v>'.$value.'</v></c>';
     }
 
-    private function formulaNumberCell(string $ref, string $formula, int|float $cachedValue, int $styleIndex): string
+    protected function formulaNumberCell(string $ref, string $formula, int|float $cachedValue, int $styleIndex): string
     {
         $escapedFormula = htmlspecialchars($formula, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
@@ -255,7 +255,7 @@ class OperationalReportExportService
     /**
      * Cegah Excel Formula Injection (DDE) dan hapus karakter kontrol XML yang tidak valid.
      */
-    private function sanitizeSpreadsheetText(string $value): string
+    protected function sanitizeSpreadsheetText(string $value): string
     {
         $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $value) ?? '';
         if ($clean === '' || $clean === '-') {
@@ -276,7 +276,7 @@ class OperationalReportExportService
         return $clean;
     }
 
-    private function contentTypesXml(): string
+    protected function contentTypesXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -288,7 +288,7 @@ class OperationalReportExportService
             .'</Types>';
     }
 
-    private function rootRelsXml(): string
+    protected function rootRelsXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -296,7 +296,7 @@ class OperationalReportExportService
             .'</Relationships>';
     }
 
-    private function workbookXml(): string
+    protected function workbookXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
@@ -306,7 +306,7 @@ class OperationalReportExportService
             .'</workbook>';
     }
 
-    private function workbookRelsXml(): string
+    protected function workbookRelsXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -315,7 +315,7 @@ class OperationalReportExportService
             .'</Relationships>';
     }
 
-    private function stylesXml(): string
+    protected function stylesXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -392,7 +392,7 @@ class OperationalReportExportService
      *
      * @param  array<string, string>  $files
      */
-    private function createZipBinary(array $files): string
+    protected function createZipBinary(array $files): string
     {
         $localData = '';
         $centralDir = '';

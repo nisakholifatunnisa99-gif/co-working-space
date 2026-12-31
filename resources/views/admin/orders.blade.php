@@ -10,6 +10,7 @@
         'tunai_count'        => 0,
     ];
     $orders = $orders ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
     $ordersConfig = [
         'orders' => $orders,
     ];
@@ -22,7 +23,7 @@
 
     <div
         x-data="{
-            status: 'all',
+            status: 'semua',
             viewMode: 'table',
             dateStart: '',
             dateEnd: '',
@@ -40,12 +41,20 @@
             formatRupiah(n) {
                 return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
-            badgeClass(s) {
-                if (s === 'Disiapkan' || s === 'Menunggu Bayar') return 'bg-amber-100 text-amber-800';
-                if (s === 'Telah disajikan' || s === 'Selesai' || s === 'Check-in') return 'bg-[#D7F59E] text-[#1B3800]';
-                if (s === 'Booked' || s === 'Terkonfirmasi') return 'bg-[#94DD22]/40 text-[#1B3800]';
-                if (s === 'Dibatalkan' || s === 'Kedaluwarsa' || s === 'No Show') return 'bg-red-100 text-red-700';
+            badgeClass(s, statusKey = '') {
+                const key = statusKey || '';
+                if (key === 'menunggu_pembayaran' || s === 'Menunggu Pembayaran') return 'bg-amber-100 text-amber-800';
+                if (key === 'disiapkan' || s === 'Disiapkan') return 'bg-orange-100 text-orange-700';
+                if (key === 'booked' || s === 'Booked') return 'bg-[#94DD22]/40 text-[#1B3800]';
+                if (key === 'check_in' || s === 'Check-in') return 'bg-emerald-100 text-emerald-800';
+                if (['check_out', 'telah_disajikan'].includes(key) || ['Selesai (Check-out)', 'Selesai (Telah Disajikan)'].includes(s)) return 'bg-[#D7F59E] text-[#1B3800]';
+                if (['no_show', 'dibatalkan'].includes(key) || ['Selesai (No Show)', 'Dibatalkan'].includes(s)) return 'bg-red-100 text-red-700';
                 return 'bg-slate-200/80 text-slate-600';
+            },
+            matchesStatus(o) {
+                if (this.status === 'semua' || this.status === 'all') return true;
+                if (this.status === 'selesai') return Boolean(o.is_completed);
+                return o.status_key === this.status || o.status === this.status;
             },
             get dateRangeError() {
                 if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -57,8 +66,8 @@
                 if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.orders.filter((o) =>
-                    (this.status === 'all' || o.status === this.status) &&
-                    (!q || `${o.code} ${o.customer} ${o.location} ${o.detail || ''} ${o.method || ''}`.toLowerCase().includes(q)) &&
+                    this.matchesStatus(o) &&
+                    (!q || `${o.code} ${o.customer} ${o.location} ${o.detail || ''} ${o.method || ''} ${o.status || ''}`.toLowerCase().includes(q)) &&
                     (!this.dateStart || (o.date && o.date >= this.dateStart)) &&
                     (!this.dateEnd || (o.date && o.date <= this.dateEnd))
                 );
@@ -118,16 +127,9 @@
             <div class="col-span-2 sm:col-span-1 lg:col-span-2">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
                 <select x-model="status" @change="page = 1" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                    <option value="all">Semua Status</option>
-                    <option value="Disiapkan">Disiapkan</option>
-                    <option value="Telah disajikan">Telah disajikan</option>
-                    <option value="Booked">Booked</option>
-                    <option value="Check-in">Check-in</option>
-                    <option value="Selesai">Selesai</option>
-                    <option value="Menunggu Bayar">Menunggu Bayar</option>
-                    <option value="Dibatalkan">Dibatalkan</option>
-                    <option value="Kedaluwarsa">Kedaluwarsa</option>
-                    <option value="No Show">No Show</option>
+                    @foreach ($statusOptions as $opt)
+                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="lg:col-span-3">
@@ -178,7 +180,7 @@
                             <td class="py-4 px-4 font-sans font-semibold text-slate-600 whitespace-nowrap" x-text="o.method"></td>
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(o.total)"></td>
                             <td class="py-4 px-4 whitespace-nowrap">
-                                <span :class="badgeClass(o.status)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="o.status"></span>
+                                <span :class="o.badge_class || badgeClass(o.status, o.status_key)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="o.status"></span>
                             </td>
                             <td class="py-4 px-5 text-right whitespace-nowrap">
                                 <a
@@ -212,7 +214,7 @@
                                 <p class="font-mono text-xs font-extrabold text-[#1B3800]" x-text="o.code"></p>
                                 <p class="text-[11px] text-slate-400 mt-0.5" x-text="o.time"></p>
                             </div>
-                            <span :class="badgeClass(o.status)" class="px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="o.status"></span>
+                            <span :class="o.badge_class || badgeClass(o.status, o.status_key)" class="px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="o.status"></span>
                         </div>
                         <div>
                             <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="o.customer"></p>

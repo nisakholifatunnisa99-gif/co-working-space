@@ -9,6 +9,7 @@ use App\Models\RiwayatStatusTransaksi;
 use App\Models\Transaksi;
 use App\Services\AuditLogService;
 use App\Services\FinanceReportExportService;
+use App\Support\TransactionStatus;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -490,7 +491,7 @@ class FinanceController extends Controller
 
         $rules = [
             'search' => ['nullable', 'string', 'max:150'],
-            'status' => ['nullable', 'string', 'in:semua,terkonfirmasi,checkin,selesai,menunggu_pembayaran,dibatalkan,kedaluwarsa,no_show'],
+            'status' => ['nullable', 'string', 'in:'.implode(',', TransactionStatus::allowedFilterValues())],
             'date_start' => ['nullable', 'date_format:Y-m-d'],
             'date_end' => ['nullable', 'date_format:Y-m-d'],
         ];
@@ -538,6 +539,7 @@ class FinanceController extends Controller
                 'detailMenu',
                 'pembayaran',
                 'riwayatStatus.pelaku',
+                'checkInOut',
             ])
             ->latest('tanggal_dibuat')
             ->get();
@@ -561,20 +563,10 @@ class FinanceController extends Controller
             $dateStr = $created ? $created->format('Y-m-d') : '';
             $dateLabel = $created ? $created->translatedFormat('j M Y · H:i').' WIB' : '-';
 
-            $statusKey = (string) $trx->status_transaksi;
-            $statusLabel = match ($statusKey) {
-                'menunggu_pembayaran' => 'Menunggu Bayar',
-                'terkonfirmasi' => 'Booked',
-                'checkin' => 'Check-in',
-                'checkout' => 'Check-out',
-                'disiapkan' => 'Disiapkan',
-                'telah_disajikan' => 'Telah disajikan',
-                'selesai' => 'Selesai',
-                'dibatalkan' => 'Dibatalkan',
-                'kedaluwarsa' => 'Kedaluwarsa',
-                'no_show' => 'No Show',
-                default => ucfirst(str_replace('_', ' ', $statusKey)),
-            };
+            $resolvedStatus = TransactionStatus::resolve($trx);
+            $statusKey = $resolvedStatus['key'];
+            $statusLabel = $resolvedStatus['label'];
+            $rawStatus = (string) $trx->status_transaksi;
 
             $code = (string) $trx->kode_transaksi;
             $customer = (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Tamu'));
@@ -594,7 +586,7 @@ class FinanceController extends Controller
                 $tunaiCount++;
             }
 
-            if ($statusFilter !== 'semua' && $statusKey !== $statusFilter) {
+            if (! TransactionStatus::matchesFilter($statusKey, $statusFilter)) {
                 continue;
             }
 
@@ -613,13 +605,13 @@ class FinanceController extends Controller
                 continue;
             }
 
-            $isPaid = in_array($statusKey, ['terkonfirmasi', 'checkin', 'selesai'], true);
+            $isPaid = in_array($rawStatus, ['terkonfirmasi', 'checkin', 'selesai'], true);
             $totalAmount += $total;
 
             if ($isPaid) {
                 $paidCount++;
                 $paidAmount += $total;
-            } elseif ($statusKey === 'menunggu_pembayaran') {
+            } elseif ($resolvedStatus['is_waiting']) {
                 $pendingCount++;
                 $pendingAmount += $total;
             } else {
@@ -696,6 +688,11 @@ class FinanceController extends Controller
                 'total' => $total,
                 'status' => $statusLabel,
                 'status_key' => $statusKey,
+                'status_raw' => $rawStatus,
+                'is_completed' => $resolvedStatus['is_completed'],
+                'badge_class' => $resolvedStatus['badge_class'],
+                'pdf_pill_class' => $resolvedStatus['pdf_pill_class'],
+                'excel_style' => $resolvedStatus['excel_style'],
                 'is_paid' => $isPaid,
                 'receipt_url' => route('admin.orders.receipt', $trx),
                 'order_label' => $orderLabel,
@@ -725,16 +722,6 @@ class FinanceController extends Controller
             $periodLabel = "Sampai {$endLbl}";
         }
 
-        $statusLabelMap = [
-            'terkonfirmasi' => 'Booked',
-            'checkin' => 'Check-in',
-            'selesai' => 'Selesai',
-            'menunggu_pembayaran' => 'Menunggu Bayar',
-            'dibatalkan' => 'Dibatalkan',
-            'kedaluwarsa' => 'Kedaluwarsa',
-            'no_show' => 'No Show',
-        ];
-
         $filterParts = [];
         if ($dateStart !== null || $dateEnd !== null) {
             $startLabel = $dateStart ? Carbon::createFromFormat('Y-m-d', $dateStart, $tz)->locale('id')->translatedFormat('d M Y') : 'Awal';
@@ -742,7 +729,7 @@ class FinanceController extends Controller
             $filterParts[] = "Tanggal: {$startLabel} s/d {$endLabel}";
         }
         if ($statusFilter !== 'semua') {
-            $filterParts[] = 'Status: '.($statusLabelMap[$statusFilter] ?? ucfirst($statusFilter));
+            $filterParts[] = 'Status: '.TransactionStatus::labelForFilter($statusFilter);
         }
         if ($search !== '') {
             $filterParts[] = "Pencarian: \"{$search}\"";

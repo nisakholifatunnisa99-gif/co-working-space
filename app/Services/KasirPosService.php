@@ -710,8 +710,11 @@ class KasirPosService
                 ? trim($data['email_tamu'])
                 : ($isRegisteredMember ? $pelanggan->email : null);
 
-            // Check-in langsung hanya relevan jika tanggal booking hari ini
-            $canCheckinNow = $directCheckin && $waktuMulaiWib->isSameDay($now);
+            // Check-in langsung hanya relevan jika booking hari ini dan waktu mulai sudah tiba (belum lewat waktu selesai)
+            $canCheckinNow = $directCheckin
+                && $waktuMulaiWib->isSameDay($now)
+                && $now->greaterThanOrEqualTo($waktuMulaiWib)
+                && $now->lessThan($waktuSelesaiWib);
             // Seluruh metode non-tunai diproses melalui Midtrans agar pembayaran tercatat & tervalidasi otomatis.
             $usesMidtrans = $paymentMethod !== 'tunai' && $totalBayar > 0;
             $holdExpiresAt = null; // Kasir: tanpa hold 15 menit.
@@ -945,7 +948,9 @@ class KasirPosService
                 }
             }
 
-            $label = $targetStatus === 'disajikan' ? 'Telah Disajikan' : 'Sedang Disiapkan';
+            $label = $targetStatus === 'disajikan'
+                ? \App\Support\TransactionStatus::LABEL_SERVED
+                : \App\Support\TransactionStatus::LABEL_PREPARING;
 
             RiwayatStatusTransaksi::query()->create([
                 'id_transaksi' => $locked->id_transaksi,

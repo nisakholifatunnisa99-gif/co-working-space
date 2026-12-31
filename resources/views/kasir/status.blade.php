@@ -43,10 +43,10 @@
                 }
             },
             get preparingCount() {
-                return this.menuOrders.filter((m) => m.status === 'Sedang Disiapkan').length;
+                return this.menuOrders.filter((m) => m.status_key === 'disiapkan' || m.status === 'Disiapkan').length;
             },
             get waitingRoomsCount() {
-                return this.roomOrders.filter((r) => r.status === 'Menunggu').length;
+                return this.roomOrders.filter((r) => r.status_key === 'booked' || r.status === 'Booked').length;
             },
             get dateRangeError() {
                 if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -123,6 +123,7 @@
                     }
 
                     order.status = payload.status;
+                    if (payload.status_key) order.status_key = payload.status_key;
                     if (typeof payload.pending_status_badge !== 'undefined') {
                         this.syncSidebarBadge(payload.pending_status_badge);
                     }
@@ -159,6 +160,7 @@
                     }
 
                     room.status = payload.status;
+                    if (payload.status_key) room.status_key = payload.status_key;
                     if (payload.checkin_time) room.checkin_time = payload.checkin_time;
                     if (payload.checkout_time) room.checkout_time = payload.checkout_time;
                     if (typeof payload.pending_status_badge !== 'undefined') {
@@ -186,7 +188,7 @@
 
             <div class="flex flex-wrap items-center gap-2">
                 <span class="px-3 py-1 rounded-full bg-orange-100 text-orange-700 font-sans text-[11px] font-bold" x-text="`${preparingCount} Menu Disiapkan`"></span>
-                <span class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-bold" x-text="`${waitingRoomsCount} Ruangan Menunggu`"></span>
+                <span class="px-3 py-1 rounded-full bg-[#94DD22]/40 text-[#1B3800] font-sans text-[11px] font-bold" x-text="`${waitingRoomsCount} Ruangan Booked`"></span>
             </div>
         </div>
 
@@ -280,7 +282,7 @@
                                 <td class="py-3.5 px-4 text-slate-600 align-middle max-w-xs" x-text="order.items"></td>
                                 <td class="py-3.5 px-4 whitespace-nowrap align-middle">
                                     <span
-                                        :class="order.status === 'Sedang Disiapkan' ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
+                                        :class="(order.status_key === 'disiapkan' || order.status === 'Disiapkan') ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
                                         class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold"
                                         x-text="order.status"
                                     ></span>
@@ -289,16 +291,16 @@
                                     @if ($canUpdateStatus)
                                         <div class="inline-flex items-center justify-end gap-2">
                                             <button
-                                                x-show="order.status === 'Sedang Disiapkan'"
+                                                x-show="order.status_key === 'disiapkan' || order.status === 'Disiapkan'"
                                                 @click="updateMenuStatus(order, 'disajikan')"
                                                 :disabled="isMenuLoading(order.id)"
                                                 type="button"
                                                 class="px-4 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-colors cursor-pointer"
                                             >
-                                                <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
+                                                <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Selesai (Telah Disajikan)'"></span>
                                             </button>
 
-                                            <template x-if="order.status !== 'Sedang Disiapkan'">
+                                            <template x-if="order.status_key !== 'disiapkan' && order.status !== 'Disiapkan'">
                                                 <div class="inline-flex items-center gap-2">
                                                     <span class="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-emerald-700">
                                                         <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
@@ -341,7 +343,7 @@
                                     <p class="text-[11px] text-slate-500 mt-0.5" x-text="order.time"></p>
                                 </div>
                                 <span
-                                    :class="order.status === 'Sedang Disiapkan' ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
+                                    :class="(order.status_key === 'disiapkan' || order.status === 'Disiapkan') ? 'bg-orange-100 text-orange-700' : 'bg-[#D7F59E] text-[#1B3800]'"
                                     class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold shrink-0"
                                     x-text="order.status"
                                 ></span>
@@ -356,15 +358,15 @@
                         <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                             @if ($canUpdateStatus)
                                 <button
-                                    x-show="order.status === 'Sedang Disiapkan'"
+                                    x-show="order.status_key === 'disiapkan' || order.status === 'Disiapkan'"
                                     @click="updateMenuStatus(order, 'disajikan')"
                                     :disabled="isMenuLoading(order.id)"
                                     type="button"
                                     class="w-full py-2 px-4 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-50 text-[#1B3800] font-sans text-xs font-extrabold transition-all active:scale-95 cursor-pointer"
                                 >
-                                    <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Telah Disajikan'"></span>
+                                    <span x-text="isMenuLoading(order.id) ? 'Menyimpan...' : 'Tandai Selesai (Telah Disajikan)'"></span>
                                 </button>
-                                <template x-if="order.status !== 'Sedang Disiapkan'">
+                                <template x-if="order.status_key !== 'disiapkan' && order.status !== 'Disiapkan'">
                                     <div class="w-full flex items-center justify-between gap-2">
                                         <span class="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-emerald-700">
                                             <iconify-icon icon="lucide:check-circle-2" width="14" height="14"></iconify-icon>
@@ -396,7 +398,7 @@
         <div x-cloak x-show="activeTab === 'ruangan'" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">Status Kedatangan Tamu Ruangan</h2>
-                <span class="font-body text-xs text-slate-500">Alur status: Menunggu &rarr; Check-in &rarr; Check-out (atau Menunggu &rarr; No Show)</span>
+                <span class="font-body text-xs text-slate-500">Alur status: Booked &rarr; Check-in &rarr; Selesai (Check-out) / Selesai (No Show)</span>
             </div>
 
             <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
@@ -433,10 +435,10 @@
                                 <td class="py-3.5 px-4 whitespace-nowrap align-middle">
                                     <span
                                         :class="{
-                                            'bg-[#D7F59E] text-[#1B3800]': room.status === 'Menunggu',
-                                            'bg-emerald-100 text-emerald-800': room.status === 'Check-in',
-                                            'bg-slate-100 text-slate-700': room.status === 'Check-out',
-                                            'bg-red-100 text-red-700': room.status === 'No Show'
+                                            'bg-[#94DD22]/40 text-[#1B3800]': room.status_key === 'booked' || room.status === 'Booked',
+                                            'bg-emerald-100 text-emerald-800': room.status_key === 'check_in' || room.status === 'Check-in',
+                                            'bg-[#D7F59E] text-[#1B3800]': room.status_key === 'check_out' || room.status === 'Selesai (Check-out)',
+                                            'bg-red-100 text-red-700': room.status_key === 'no_show' || room.status === 'Selesai (No Show)'
                                         }"
                                         class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold"
                                         x-text="room.status"
@@ -447,8 +449,8 @@
                                         <div class="inline-flex items-center justify-end gap-1.5">
                                             <button
                                                 @click="setRoomStatus(room, 'checkin')"
-                                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                                :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
+                                                :disabled="isRoomLoading(room.id) || (room.status_key !== 'booked' && room.status !== 'Booked')"
+                                                :class="(room.status_key === 'check_in' || room.status === 'Check-in') ? 'ring-2 ring-[#1B3800]' : ''"
                                                 type="button"
                                                 class="px-3.5 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold cursor-pointer"
                                             >
@@ -456,8 +458,8 @@
                                             </button>
                                             <button
                                                 @click="setRoomStatus(room, 'checkout')"
-                                                :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
-                                                :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
+                                                :disabled="isRoomLoading(room.id) || (room.status_key !== 'check_in' && room.status !== 'Check-in')"
+                                                :class="(room.status_key === 'check_out' || room.status === 'Selesai (Check-out)') ? 'ring-2 ring-[#1B3800]' : ''"
                                                 type="button"
                                                 class="px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold cursor-pointer"
                                             >
@@ -465,8 +467,8 @@
                                             </button>
                                             <button
                                                 @click="setRoomStatus(room, 'no_show')"
-                                                :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                                :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
+                                                :disabled="isRoomLoading(room.id) || (room.status_key !== 'booked' && room.status !== 'Booked')"
+                                                :class="(room.status_key === 'no_show' || room.status === 'Selesai (No Show)') ? 'ring-2 ring-red-600' : ''"
                                                 type="button"
                                                 class="px-3.5 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold cursor-pointer"
                                             >
@@ -501,10 +503,10 @@
                                 </div>
                                 <span
                                     :class="{
-                                        'bg-[#D7F59E] text-[#1B3800]': room.status === 'Menunggu',
-                                        'bg-emerald-100 text-emerald-800': room.status === 'Check-in',
-                                        'bg-slate-100 text-slate-700': room.status === 'Check-out',
-                                        'bg-red-100 text-red-700': room.status === 'No Show'
+                                        'bg-[#94DD22]/40 text-[#1B3800]': room.status_key === 'booked' || room.status === 'Booked',
+                                        'bg-emerald-100 text-emerald-800': room.status_key === 'check_in' || room.status === 'Check-in',
+                                        'bg-[#D7F59E] text-[#1B3800]': room.status_key === 'check_out' || room.status === 'Selesai (Check-out)',
+                                        'bg-red-100 text-red-700': room.status_key === 'no_show' || room.status === 'Selesai (No Show)'
                                     }"
                                     class="inline-flex px-3 py-1 rounded-full text-[11px] font-bold shrink-0"
                                     x-text="room.status"
@@ -528,8 +530,8 @@
                             @if ($canUpdateStatus)
                                 <button
                                     @click="setRoomStatus(room, 'checkin')"
-                                    :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                    :class="room.status === 'Check-in' ? 'ring-2 ring-[#1B3800]' : ''"
+                                    :disabled="isRoomLoading(room.id) || (room.status_key !== 'booked' && room.status !== 'Booked')"
+                                    :class="(room.status_key === 'check_in' || room.status === 'Check-in') ? 'ring-2 ring-[#1B3800]' : ''"
                                     type="button"
                                     class="flex-1 px-3 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-extrabold transition-all active:scale-95 cursor-pointer"
                                 >
@@ -537,8 +539,8 @@
                                 </button>
                                 <button
                                     @click="setRoomStatus(room, 'checkout')"
-                                    :disabled="isRoomLoading(room.id) || room.status !== 'Check-in'"
-                                    :class="room.status === 'Check-out' ? 'ring-2 ring-[#1B3800]' : ''"
+                                    :disabled="isRoomLoading(room.id) || (room.status_key !== 'check_in' && room.status !== 'Check-in')"
+                                    :class="(room.status_key === 'check_out' || room.status === 'Selesai (Check-out)') ? 'ring-2 ring-[#1B3800]' : ''"
                                     type="button"
                                     class="flex-1 px-3 py-1.5 rounded-full border border-slate-200 hover:bg-[#F4F6EE] disabled:opacity-40 disabled:cursor-not-allowed text-[#1B3800] font-sans text-xs font-bold transition-all active:scale-95 cursor-pointer"
                                 >
@@ -546,8 +548,8 @@
                                 </button>
                                 <button
                                     @click="setRoomStatus(room, 'no_show')"
-                                    :disabled="isRoomLoading(room.id) || room.status !== 'Menunggu'"
-                                    :class="room.status === 'No Show' ? 'ring-2 ring-red-600' : ''"
+                                    :disabled="isRoomLoading(room.id) || (room.status_key !== 'booked' && room.status !== 'Booked')"
+                                    :class="(room.status_key === 'no_show' || room.status === 'Selesai (No Show)') ? 'ring-2 ring-red-600' : ''"
                                     type="button"
                                     class="px-3 py-1.5 rounded-full border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 font-sans text-xs font-bold transition-all active:scale-95 cursor-pointer"
                                 >

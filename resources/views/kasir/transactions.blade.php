@@ -11,6 +11,7 @@
     ];
 
     $transactions = $transactions ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
 @endphp
 
 @section('title', 'Riwayat Transaksi Kasir — Pangrango Space')
@@ -21,7 +22,7 @@
     <div
         x-data="{
             search: '',
-            statusFilter: 'all',
+            statusFilter: 'semua',
             viewMode: 'table',
             page: 1,
             perPage: 10,
@@ -36,36 +37,37 @@
             formatRupiah(n) {
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
-            statusClass(status) {
-                if (status === 'Disiapkan' || status === 'Menunggu Bayar') {
+            statusClass(status, statusKey = '') {
+                const key = statusKey || '';
+                if (key === 'menunggu_pembayaran' || status === 'Menunggu Pembayaran') {
+                    return 'bg-amber-100 text-amber-800';
+                }
+                if (key === 'disiapkan' || status === 'Disiapkan') {
                     return 'bg-orange-100 text-orange-700';
                 }
-                if (status === 'Dibatalkan' || status === 'Kedaluwarsa' || status === 'No Show') {
+                if (key === 'booked' || status === 'Booked') {
+                    return 'bg-[#94DD22]/40 text-[#1B3800]';
+                }
+                if (key === 'check_in' || status === 'Check-in') {
+                    return 'bg-emerald-100 text-emerald-800';
+                }
+                if (['no_show', 'dibatalkan'].includes(key) || ['Selesai (No Show)', 'Dibatalkan'].includes(status)) {
                     return 'bg-red-100 text-red-700';
+                }
+                if (key === 'kedaluwarsa' || status === 'Kedaluwarsa') {
+                    return 'bg-slate-200/80 text-slate-600';
                 }
                 return 'bg-[#D7F59E] text-[#1B3800]';
             },
-            get statusOptions() {
-                const preferred = [
-                    'Disiapkan',
-                    'Telah disajikan',
-                    'Terkonfirmasi',
-                    'Check-in',
-                    'Selesai',
-                    'Menunggu Bayar',
-                    'Dibatalkan',
-                    'Kedaluwarsa',
-                    'No Show',
-                ];
-                const present = Array.from(new Set(this.transactions.map((t) => t.status).filter(Boolean)));
-                const ordered = preferred.filter((s) => present.includes(s));
-                const extras = present.filter((s) => !ordered.includes(s));
-                return [...ordered, ...extras];
+            matchesStatus(t) {
+                if (this.statusFilter === 'semua' || this.statusFilter === 'all') return true;
+                if (this.statusFilter === 'selesai') return Boolean(t.is_completed);
+                return t.status_key === this.statusFilter || t.status === this.statusFilter;
             },
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    (this.statusFilter === 'all' || t.status === this.statusFilter) &&
+                    this.matchesStatus(t) &&
                     (!q || `${t.order_number || ''} ${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q))
                 );
             },
@@ -169,10 +171,9 @@
                         @change="page = 1"
                         class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
                     >
-                        <option value="all">Semua Status</option>
-                        <template x-for="st in statusOptions" :key="st">
-                            <option :value="st" x-text="st"></option>
-                        </template>
+                        @foreach ($statusOptions as $opt)
+                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                        @endforeach
                     </select>
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
                         <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
@@ -233,7 +234,7 @@
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(row.total)"></td>
                             <td class="py-4 px-4">
                                 <span
-                                    :class="statusClass(row.status)"
+                                    :class="row.badge_class || statusClass(row.status, row.status_key)"
                                     class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                                     x-text="row.status"
                                 ></span>
@@ -271,7 +272,7 @@
                                 <p class="text-[11px] text-slate-400 mt-0.5" x-text="row.time"></p>
                             </div>
                             <span
-                                :class="statusClass(row.status)"
+                                :class="row.badge_class || statusClass(row.status, row.status_key)"
                                 class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0"
                                 x-text="row.status"
                             ></span>

@@ -28,7 +28,7 @@ class DatabaseConstraintTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_all_31_core_tables_exist_and_seeder_is_idempotent(): void
+    public function test_all_core_tables_exist_and_seeder_is_idempotent(): void
     {
         $expectedTables = [
             'aturan_poin',
@@ -53,12 +53,14 @@ class DatabaseConstraintTest extends TestCase
             'pengecualian_jadwal_ruangan',
             'pengecualian_pembayaran',
             'pengguna',
+            'pengguna_shift_kasir',
             'permintaan_persetujuan',
             'poin',
             'refund',
             'riwayat_status_transaksi',
             'ruangan',
             'ruangan_fasilitas',
+            'shift_kasir',
             'tahan_poin',
             'tarif_ruangan',
             'transaksi',
@@ -72,7 +74,7 @@ class DatabaseConstraintTest extends TestCase
             ->all();
 
         $this->assertSame($expectedTables, $tables);
-        $this->assertCount(31, $tables);
+        $this->assertCount(33, $tables);
 
         // Jalankan seeder 2 kali untuk memastikan idempoten
         $this->seed(DatabaseSeeder::class);

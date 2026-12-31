@@ -8,6 +8,7 @@ use App\Models\Transaksi;
 use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
+use App\Support\TransactionStatus;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -25,22 +26,14 @@ class DashboardController extends Controller
 
         $allTransaksi = Transaksi::query()
             ->where('id_pelanggan', $pelanggan->id_pengguna)
-            ->with(['ruangan', 'detailKursi.kursi', 'detailMenu'])
+            ->with(['ruangan', 'detailKursi.kursi', 'detailMenu', 'checkInOut'])
             ->orderByDesc('tanggal_dibuat')
             ->orderByDesc('id_transaksi')
             ->get();
 
-        $effectiveStatusOf = static function (Transaksi $trx): string {
-            $isHoldExpired = $trx->status_transaksi === 'menunggu_pembayaran'
-                && $trx->batas_waktu_bayar !== null
-                && $trx->batas_waktu_bayar->lte(now());
-
-            return $isHoldExpired ? 'kedaluwarsa' : (string) $trx->status_transaksi;
-        };
-
-        $waitingList = $allTransaksi->filter(fn (Transaksi $t) => $effectiveStatusOf($t) === 'menunggu_pembayaran');
-        $completedList = $allTransaksi->filter(fn (Transaksi $t) => in_array($effectiveStatusOf($t), ['terkonfirmasi', 'checkin', 'selesai'], true));
-        $canceledList = $allTransaksi->filter(fn (Transaksi $t) => in_array($effectiveStatusOf($t), ['dibatalkan', 'kedaluwarsa', 'no_show'], true));
+        $waitingList = $allTransaksi->filter(fn (Transaksi $t) => TransactionStatus::resolve($t)['is_waiting']);
+        $completedList = $allTransaksi->filter(fn (Transaksi $t) => TransactionStatus::resolve($t)['is_completed']);
+        $canceledList = $allTransaksi->filter(fn (Transaksi $t) => TransactionStatus::resolve($t)['is_canceled']);
 
         $heldPoints = (int) TahanPoin::query()
             ->where('id_poin', $poin->id_poin)
@@ -58,9 +51,9 @@ class DashboardController extends Controller
             'reward_value' => (int) $poin->total_poin * (int) $aturan->nilai_rupiah_per_poin,
         ];
 
-        $bookings = $allTransaksi->take(6)->map(function (Transaksi $trx) use ($tz, $effectiveStatusOf) {
+        $bookings = $allTransaksi->take(6)->map(function (Transaksi $trx) use ($tz) {
             $isMenuOnly = $this->context->isMenuOnly($trx);
-            $effectiveStatus = $effectiveStatusOf($trx);
+            $resolvedStatus = TransactionStatus::resolve($trx);
 
             $seatCodes = $trx->detailKursi
                 ->map(fn ($dk) => $dk->kursi?->kode_kursi)
@@ -96,15 +89,8 @@ class DashboardController extends Controller
                 $schedule = '-';
             }
 
-            [$statusLabel, $badge] = match ($effectiveStatus) {
-                'menunggu_pembayaran' => ['Menunggu Bayar', 'active'],
-                'terkonfirmasi' => [$isMenuOnly ? 'Sedang Disiapkan' : 'Terkonfirmasi', 'active'],
-                'checkin' => ['Sedang Check-in', 'active'],
-                'selesai' => [$isMenuOnly ? 'Telah Disajikan' : 'Selesai', 'done'],
-                'dibatalkan' => ['Dibatalkan', 'canceled'],
-                'kedaluwarsa' => ['Kedaluwarsa', 'canceled'],
-                default => ['No Show', 'canceled'],
-            };
+            $statusLabel = $resolvedStatus['label'];
+            $badge = $resolvedStatus['dashboard_badge'];
 
             return (object) [
                 'code' => $trx->kode_transaksi,
@@ -112,12 +98,17 @@ class DashboardController extends Controller
                 'addon' => $addonText,
                 'schedule' => $schedule,
                 'status' => $statusLabel,
+                'status_key' => $resolvedStatus['key'],
                 'badge' => $badge,
             ];
         })->values();
 
         $activeQrCode = $allTransaksi
-            ->first(fn (Transaksi $t) => in_array($effectiveStatusOf($t), ['terkonfirmasi', 'checkin', 'menunggu_pembayaran'], true))
+            ->first(function (Transaksi $t): bool {
+                $st = TransactionStatus::resolve($t);
+
+                return $st['is_waiting'] || $st['is_active'];
+            })
             ?->kode_transaksi;
 
         return view('customer.dashboard', [

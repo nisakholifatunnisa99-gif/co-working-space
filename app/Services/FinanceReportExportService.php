@@ -309,7 +309,7 @@ class FinanceReportExportService
 
         $summaryRows = [
             [5, 'Total Nilai Seluruh Transaksi', $totalAmount, "{$totalCount} transaksi sesuai filter", 11, 7, 5],
-            [6, 'Transaksi Terbayar / Aktif', $paidAmount, "{$paidCount} transaksi (Booked / Check-in / Selesai)", 9, 10, 9],
+            [6, 'Transaksi Terbayar / Aktif', $paidAmount, "{$paidCount} transaksi (Booked / Check-in / Disiapkan / Selesai)", 9, 10, 9],
             [7, 'Menunggu Pembayaran', $pendingAmount, "{$pendingCount} transaksi menunggu pembayaran", 11, 7, 5],
             [8, 'Batal / Kedaluwarsa / No Show', $cancelledCount, 'Jumlah transaksi tidak selesai / dibatalkan', 11, 12, 5],
         ];
@@ -382,11 +382,13 @@ class FinanceReportExportService
                 $currStyle = $isStriped ? 8 : 7;
 
                 $statusKey = (string) ($row['status_key'] ?? '');
-                $statusStyle = match (true) {
-                    in_array($statusKey, ['terkonfirmasi', 'checkin', 'selesai'], true) => 14,
-                    $statusKey === 'menunggu_pembayaran' => 15,
-                    default => 16,
-                };
+                $statusStyle = isset($row['excel_style'])
+                    ? (int) $row['excel_style']
+                    : match (true) {
+                        in_array($statusKey, ['booked', 'check_in', 'check_out', 'telah_disajikan', 'terkonfirmasi', 'checkin', 'selesai'], true) => 14,
+                        in_array($statusKey, ['menunggu_pembayaran', 'disiapkan'], true) => 15,
+                        default => 16,
+                    };
 
                 $roomText = (string) ($row['room'] ?? '-');
                 $customerText = (string) ($row['customer'] ?? '-');
