@@ -102,14 +102,14 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Menu Sedang Disiapkan</span>
+                <span class="font-body text-xs text-slate-500">Menu Disiapkan</span>
                 <p class="mt-3 font-sans text-xl sm:text-2xl font-extrabold text-amber-700">
                     {{ $summary['preparing_menus'] }} Pesanan
                 </p>
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <span class="font-body text-xs text-slate-500">Tamu Menunggu Check-in</span>
+                <span class="font-body text-xs text-slate-500">Ruangan Booked (Belum Check-in)</span>
                 <p class="mt-3 font-sans text-xl sm:text-2xl font-extrabold text-[#1B3800]">
                     {{ $summary['waiting_checkin'] }} Booking
                 </p>

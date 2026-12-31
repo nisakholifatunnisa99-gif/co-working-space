@@ -5,6 +5,9 @@
     $accounts = $accounts ?? [];
     $shifts = $shifts ?? [];
     $openAddModal = request()->boolean('tambah');
+    $permService = app(\App\Services\RolePermissionService::class);
+    $actorRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_SUPERADMIN);
+    $canManageShifts = $permService->hasRoutePermission($actorRole, ['manajemen_shift'], ['C', 'U'], [\App\Models\Pengguna::PERAN_SUPERADMIN], ['C', 'U', 'R', 'D', 'A']);
 
     $accountsConfig = [
         'accounts'      => $accounts,
@@ -562,6 +565,7 @@
                             Peran dan status akun Anda sendiri tidak dapat diubah dari sini.
                         </p>
 
+                        @if ($canManageShifts)
                         {{-- Jadwal Shift Kasir (muncul otomatis saat memilih Role Kasir) --}}
                         <div x-cloak x-show="isKasirRole" x-transition class="rounded-2xl border-2 border-[#94DD22] bg-white p-4 space-y-3">
                             <div class="flex items-start justify-between gap-3">
@@ -642,6 +646,7 @@
                                 </div>
                             </div>
                         </div>
+                        @endif
 
                         <div>
                             <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">

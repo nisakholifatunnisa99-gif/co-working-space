@@ -70,7 +70,7 @@ class BookingPaymentWebhookTest extends TestCase
             ->get(route('customer.orders'))
             ->assertStatus(200)
             ->assertSee($transaksi->kode_transaksi)
-            ->assertSee('Menunggu Bayar');
+            ->assertSee('Menunggu Pembayaran');
 
         // Anti-IDOR: pelanggan lain dilarang akses halaman bayar & struk
         $this->flushSession()->actingAs($otherCustomer)
@@ -154,7 +154,7 @@ class BookingPaymentWebhookTest extends TestCase
             ->get(route('customer.orders'))
             ->assertStatus(200)
             ->assertSee($transaksi->kode_transaksi)
-            ->assertSee('Terkonfirmasi');
+            ->assertSee('Booked');
     }
 
     public function test_webhook_rejects_invalid_signature_guards_fraud_challenge_and_is_idempotent(): void

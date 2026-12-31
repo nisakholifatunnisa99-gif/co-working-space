@@ -12,6 +12,7 @@
         'total_amount' => 0,
     ];
     $transactions = $transactions ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_FINANCE);
     $canExportExcel = $permService->hasRoutePermission($userRole, ['ekspor_riwayat_transaksi_excel'], ['R'], [\App\Models\Pengguna::PERAN_FINANCE], ['R', 'C', 'U', 'D', 'A']);
@@ -54,9 +55,18 @@
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
             statusBadge(statusKey) {
-                if (['terkonfirmasi', 'checkin', 'selesai'].includes(statusKey)) return 'bg-[#D7F59E] text-[#1B3800]';
                 if (statusKey === 'menunggu_pembayaran') return 'bg-amber-100 text-amber-800';
-                return 'bg-red-100 text-red-700';
+                if (statusKey === 'disiapkan') return 'bg-orange-100 text-orange-700';
+                if (statusKey === 'booked') return 'bg-[#94DD22]/40 text-[#1B3800]';
+                if (statusKey === 'check_in') return 'bg-emerald-100 text-emerald-800';
+                if (['check_out', 'telah_disajikan'].includes(statusKey)) return 'bg-[#D7F59E] text-[#1B3800]';
+                if (['no_show', 'dibatalkan'].includes(statusKey)) return 'bg-red-100 text-red-700';
+                return 'bg-slate-200/80 text-slate-600';
+            },
+            matchesStatus(t) {
+                if (this.statusFilter === 'semua' || this.statusFilter === 'all') return true;
+                if (this.statusFilter === 'selesai') return Boolean(t.is_completed);
+                return t.status_key === this.statusFilter;
             },
             resetFilters() {
                 this.dateStart = '';
@@ -76,7 +86,7 @@
                 if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    (this.statusFilter === 'semua' || t.status_key === this.statusFilter) &&
+                    this.matchesStatus(t) &&
                     (!q || `${t.code} ${t.customer} ${t.room} ${t.method} ${t.status}`.toLowerCase().includes(q)) &&
                     (!this.dateStart || (t.date && t.date >= this.dateStart)) &&
                     (!this.dateEnd || (t.date && t.date <= this.dateEnd))
@@ -87,7 +97,7 @@
                     const amt = Number(t.total) || 0;
                     acc.total_count += 1;
                     acc.total_amount += amt;
-                    if (['terkonfirmasi', 'checkin', 'selesai'].includes(t.status_key)) {
+                    if (t.is_paid || ['terkonfirmasi', 'checkin', 'selesai'].includes(t.status_raw || t.status_key)) {
                         acc.paid_count += 1;
                         acc.paid_amount += amt;
                     } else if (t.status_key === 'menunggu_pembayaran') {
@@ -206,7 +216,7 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                <span class="font-body text-xs text-slate-500">Menunggu Bayar</span>
+                <span class="font-body text-xs text-slate-500">Menunggu Pembayaran</span>
                 <p class="mt-2 font-sans text-lg sm:text-xl font-extrabold text-amber-700" x-text="formatRupiah(summary.pending_amount)">
                     Rp {{ number_format((int) $summary['pending_amount'], 0, ',', '.') }}
                 </p>
@@ -253,14 +263,9 @@
                     @change="page = 1"
                     class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
                 >
-                    <option value="semua">Semua Status</option>
-                    <option value="terkonfirmasi">Booked</option>
-                    <option value="checkin">Check-in</option>
-                    <option value="selesai">Selesai</option>
-                    <option value="menunggu_pembayaran">Menunggu Bayar</option>
-                    <option value="dibatalkan">Dibatalkan</option>
-                    <option value="kedaluwarsa">Kedaluwarsa</option>
-                    <option value="no_show">No Show</option>
+                    @foreach ($statusOptions as $opt)
+                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="sm:col-span-3">
@@ -310,7 +315,7 @@
                             <td class="py-3.5 px-4 font-sans text-[11px] font-semibold text-slate-600 whitespace-nowrap" x-text="t.method"></td>
                             <td class="py-3.5 px-4 text-right font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(t.total)"></td>
                             <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                <span :class="statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
+                                <span :class="t.badge_class || statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold" x-text="t.status"></span>
                             </td>
                             <td class="py-3.5 px-5 text-right whitespace-nowrap">
                                 <a
@@ -343,7 +348,7 @@
                                 <p class="font-mono text-xs font-extrabold text-[#1B3800]" x-text="t.code"></p>
                                 <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="t.date_label"></p>
                             </div>
-                            <span :class="statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="t.status"></span>
+                            <span :class="t.badge_class || statusBadge(t.status_key)" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="t.status"></span>
                         </div>
                         <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="t.customer"></p>
                         <p class="rounded-xl bg-[#F4F6EE]/80 px-3 py-2 text-xs text-slate-700 leading-relaxed" x-text="t.room"></p>

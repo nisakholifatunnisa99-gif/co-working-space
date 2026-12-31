@@ -183,10 +183,14 @@
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
                         @forelse ($bookings as $booking)
                             @php
-                                $badgeClass = match ($booking->badge) {
-                                    'active'   => 'bg-[#94DD22] text-[#1B3800] font-bold',
-                                    'done'     => 'bg-lime-100 text-[#1B3800] font-semibold',
-                                    default    => 'bg-slate-100 text-slate-500 font-semibold',
+                                $badgeClass = match ($booking->status_key ?? '') {
+                                    'menunggu_pembayaran' => 'bg-amber-100 text-amber-800 font-bold',
+                                    'disiapkan' => 'bg-orange-100 text-orange-700 font-bold',
+                                    'booked' => 'bg-[#94DD22]/40 text-[#1B3800] font-bold',
+                                    'check_in' => 'bg-emerald-100 text-emerald-800 font-bold',
+                                    'check_out', 'telah_disajikan' => 'bg-[#D7F59E] text-[#1B3800] font-semibold',
+                                    'no_show', 'dibatalkan' => 'bg-red-100 text-red-700 font-semibold',
+                                    default => 'bg-slate-200/80 text-slate-600 font-semibold',
                                 };
                             @endphp
                             <tr class="hover:bg-lime-50/40 transition-colors">
@@ -225,10 +229,14 @@
             <div x-cloak x-show="viewMode === 'grid'" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 @forelse ($bookings as $booking)
                     @php
-                        $badgeClass = match ($booking->badge) {
-                            'active'   => 'bg-[#94DD22] text-[#1B3800] font-bold',
-                            'done'     => 'bg-lime-100 text-[#1B3800] font-semibold',
-                            default    => 'bg-slate-100 text-slate-500 font-semibold',
+                        $badgeClass = match ($booking->status_key ?? '') {
+                            'menunggu_pembayaran' => 'bg-amber-100 text-amber-800 font-bold',
+                            'disiapkan' => 'bg-orange-100 text-orange-700 font-bold',
+                            'booked' => 'bg-[#94DD22]/40 text-[#1B3800] font-bold',
+                            'check_in' => 'bg-emerald-100 text-emerald-800 font-bold',
+                            'check_out', 'telah_disajikan' => 'bg-[#D7F59E] text-[#1B3800] font-semibold',
+                            'no_show', 'dibatalkan' => 'bg-red-100 text-red-700 font-semibold',
+                            default => 'bg-slate-200/80 text-slate-600 font-semibold',
                         };
                     @endphp
                     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5 hover:border-[#C3E69A] transition-colors">

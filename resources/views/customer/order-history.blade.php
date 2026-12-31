@@ -14,6 +14,7 @@
     $allCount = count($orders);
     $roomCount = collect($orders)->where('type', 'ruangan')->count();
     $menuCount = collect($orders)->where('type', 'menu')->count();
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
 @endphp
 
 @section('title', 'Riwayat Pesanan — Pangrango Space')
@@ -24,7 +25,7 @@
             return {
                 activeType: 'all',
                 search: '',
-                status: 'all',
+                status: 'semua',
                 dateStart: '',
                 dateEnd: '',
                 perPage: 10,
@@ -36,9 +37,14 @@
                 get hasActiveFilter() {
                     return this.activeType !== 'all'
                         || this.search.trim() !== ''
-                        || this.status !== 'all'
+                        || (this.status !== 'semua' && this.status !== 'all')
                         || this.dateStart !== ''
                         || this.dateEnd !== '';
+                },
+                matchesStatus(o) {
+                    if (this.status === 'semua' || this.status === 'all') return true;
+                    if (this.status === 'selesai') return Boolean(o.is_completed);
+                    return o.status_key === this.status || o.status === this.status;
                 },
                 get dateRangeError() {
                     if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -51,7 +57,7 @@
                     const q = this.search.trim().toLowerCase();
                     return this.orders.filter((o) =>
                         (this.activeType === 'all' || o.type === this.activeType) &&
-                        (this.status === 'all' || o.status === this.status) &&
+                        this.matchesStatus(o) &&
                         (!q || `${o.code} ${o.invoice || ''} ${o.title} ${o.type_label} ${o.search_blob || ''}`.toLowerCase().includes(q)) &&
                         (!this.dateStart || o.date >= this.dateStart) &&
                         (!this.dateEnd || o.date <= this.dateEnd)
@@ -76,7 +82,7 @@
                 resetFilters() {
                     this.activeType = 'all';
                     this.search = '';
-                    this.status = 'all';
+                    this.status = 'semua';
                     this.dateStart = '';
                     this.dateEnd = '';
                     this.currentPage = 1;
@@ -156,7 +162,7 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <p class="font-body text-[11px] text-slate-500">Menunggu Bayar</p>
+                <p class="font-body text-[11px] text-slate-500">Menunggu Pembayaran</p>
                 <p class="mt-1.5 font-sans text-2xl font-extrabold text-amber-700">
                     {{ number_format($orderSummary->waiting) }}
                 </p>
@@ -164,7 +170,7 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <p class="font-body text-[11px] text-slate-500">Terkonfirmasi / Selesai</p>
+                <p class="font-body text-[11px] text-slate-500">Aktif / Selesai</p>
                 <p class="mt-1.5 font-sans text-2xl font-extrabold text-emerald-700">
                     {{ number_format($orderSummary->active + $orderSummary->completed) }}
                 </p>
@@ -227,16 +233,9 @@
                 x-model="status"
                 class="w-full lg:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
             >
-                <option value="all">Semua Status</option>
-                <option value="Menunggu Bayar">Menunggu Bayar</option>
-                <option value="Terkonfirmasi">Terkonfirmasi</option>
-                <option value="Sedang Disiapkan">Sedang Disiapkan</option>
-                <option value="Sedang Check-in">Sedang Check-in</option>
-                <option value="Telah Disajikan">Telah Disajikan</option>
-                <option value="Selesai">Selesai</option>
-                <option value="Dibatalkan">Dibatalkan</option>
-                <option value="Kedaluwarsa">Kedaluwarsa</option>
-                <option value="No Show">No Show</option>
+                @foreach ($statusOptions as $opt)
+                    <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                @endforeach
             </select>
 
             <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full lg:w-auto">

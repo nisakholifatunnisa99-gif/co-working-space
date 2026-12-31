@@ -7,6 +7,7 @@ use App\Models\Transaksi;
 use App\Services\AutoCheckoutService;
 use App\Services\AvailabilityService;
 use App\Services\CustomerContext;
+use App\Support\TransactionStatus;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -28,6 +29,7 @@ class OrderHistoryController extends Controller
                 'pembayaran',
                 'tahanPoin',
                 'refund',
+                'checkInOut',
             ])
             ->where('id_pelanggan', $request->user()->id_pengguna)
             ->orderByDesc('tanggal_dibuat')
@@ -54,38 +56,26 @@ class OrderHistoryController extends Controller
             $pembayaran = $tx->pembayaran->sortByDesc('id_pembayaran')->first();
             $latestRefund = $tx->refund->sortByDesc('id_refund')->first();
 
-            $isHoldExpired = $tx->status_transaksi === 'menunggu_pembayaran'
-                && $tx->batas_waktu_bayar !== null
-                && $tx->batas_waktu_bayar->lte(now());
+            $resolvedStatus = TransactionStatus::resolve($tx);
+            $effectiveStatus = $resolvedStatus['key'];
 
-            $effectiveStatus = $isHoldExpired ? 'kedaluwarsa' : $tx->status_transaksi;
-
-            if ($effectiveStatus === 'menunggu_pembayaran') {
+            if ($resolvedStatus['is_waiting']) {
                 $waitingCount++;
-            } elseif (in_array($effectiveStatus, ['terkonfirmasi', 'checkin'], true)) {
+            } elseif ($resolvedStatus['is_active']) {
                 $activeCount++;
                 $totalSpent += (int) $tx->total_bayar;
-            } elseif ($effectiveStatus === 'selesai') {
+            } elseif ($resolvedStatus['is_completed']) {
                 $completedCount++;
-                $totalSpent += (int) $tx->total_bayar;
+                if ($tx->status_transaksi !== 'no_show') {
+                    $totalSpent += (int) $tx->total_bayar;
+                }
             } else {
                 $canceledCount++;
             }
 
-            [$statusLabel, $statusColor, $statusBg] = match ($effectiveStatus) {
-                'menunggu_pembayaran' => ['Menunggu Bayar', 'text-amber-800', 'bg-amber-100'],
-                'terkonfirmasi' => $isMenuOnly
-                    ? ['Sedang Disiapkan', 'text-amber-800', 'bg-amber-100']
-                    : ['Terkonfirmasi', 'text-emerald-800', 'bg-emerald-100'],
-                'checkin' => ['Sedang Check-in', 'text-blue-800', 'bg-blue-100'],
-                'selesai' => $isMenuOnly
-                    ? ['Telah Disajikan', 'text-emerald-800', 'bg-emerald-100']
-                    : ['Selesai', 'text-emerald-800', 'bg-emerald-100'],
-                'dibatalkan' => ['Dibatalkan', 'text-red-700', 'bg-red-100'],
-                'kedaluwarsa' => ['Kedaluwarsa', 'text-slate-600', 'bg-slate-100'],
-                'no_show' => ['No Show', 'text-red-700', 'bg-red-100'],
-                default => [ucfirst((string) $effectiveStatus), 'text-slate-700', 'bg-slate-100'],
-            };
+            $statusLabel = $resolvedStatus['label'];
+            $statusColor = $resolvedStatus['text_class'];
+            $statusBg = $resolvedStatus['bg_class'];
 
             $seatCodesList = $tx->detailKursi
                 ->map(fn ($dk) => $dk->kursi?->kode_kursi)
@@ -241,12 +231,14 @@ class OrderHistoryController extends Controller
                 'points_earned' => (int) $tx->poin_didapatkan,
                 'points_used' => (int) $tx->poin_digunakan,
                 'status' => $statusLabel,
-                'status_raw' => $effectiveStatus,
+                'status_key' => $resolvedStatus['key'],
+                'status_raw' => (string) $tx->status_transaksi,
+                'is_completed' => $resolvedStatus['is_completed'],
                 'status_color' => $statusColor,
                 'status_bg' => $statusBg,
                 'expanded' => $index === 0,
-                'can_pay_qris' => ! $isMenuOnly && $effectiveStatus === 'menunggu_pembayaran',
-                'can_view_receipt' => ! $isMenuOnly && in_array($effectiveStatus, ['terkonfirmasi', 'checkin', 'selesai'], true),
+                'can_pay_qris' => ! $isMenuOnly && $effectiveStatus === TransactionStatus::KEY_WAITING_PAYMENT,
+                'can_view_receipt' => ! $isMenuOnly && in_array($tx->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai', 'no_show'], true),
                 'pay_url' => route('customer.bookings.pay', $tx),
                 'cancel_url' => route('customer.spaces.cancel-hold', $tx),
                 'receipt_url' => route('customer.bookings.receipt', $tx),

@@ -13,11 +13,24 @@ class RolePermissionService
     public const CRUDA_ORDER = ['C', 'R', 'U', 'D', 'A'];
 
     /**
-     * Izin wajib Superadmin pada modul `pengaturan_sistem` agar tidak terkunci dari sistem.
+     * Modul yang wajib tetap aktif untuk Superadmin agar tidak terkunci dari sistem.
+     *
+     * @var list<string>
+     */
+    public const REQUIRED_SUPERADMIN_MODULES = ['manajemen_hak_akses'];
+
+    /**
+     * Izin wajib Superadmin pada modul wajib (`manajemen_hak_akses`).
      *
      * @var list<string>
      */
     public const REQUIRED_SUPERADMIN_SYSTEM_PERMS = ['R', 'U'];
+
+    public static function isLockedPermission(string $moduleCode, string $role): bool
+    {
+        return $role === Pengguna::PERAN_SUPERADMIN
+            && in_array($moduleCode, self::REQUIRED_SUPERADMIN_MODULES, true);
+    }
 
     /**
      * Kolom peran pada matriks hak akses, disinkronkan dengan `pengguna.peran`.
@@ -240,6 +253,36 @@ class RolePermissionService
                 'urutan' => 30,
                 'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
             ],
+            [
+                'code' => 'ekspor_laporan_produktivitas_excel',
+                'module' => 'Ekspor Laporan Produktivitas Excel',
+                'urutan' => 31,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'ekspor_laporan_produktivitas_pdf',
+                'module' => 'Ekspor Laporan Produktivitas PDF',
+                'urutan' => 32,
+                'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_ADMIN, Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'manajemen_akun',
+                'module' => 'Manajemen Akun',
+                'urutan' => 33,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'manajemen_hak_akses',
+                'module' => 'Manajemen Hak Akses',
+                'urutan' => 34,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'manajemen_shift',
+                'module' => 'Manajemen Shift',
+                'urutan' => 35,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
         ];
     }
 
@@ -315,6 +358,13 @@ class RolePermissionService
 
         $oldPerms = $modules[$targetIndex]['perms'][$role] ?? [];
         $newPerms = self::normalizeCrudaList($perms);
+
+        if (self::isLockedPermission($moduleCode, $role)
+            && array_diff(self::REQUIRED_SUPERADMIN_SYSTEM_PERMS, $newPerms) !== []
+        ) {
+            throw new InvalidArgumentException('Hak akses Superadmin pada Manajemen Hak Akses wajib aktif agar Superadmin tidak terkunci dari sistem.');
+        }
+
         $modules[$targetIndex]['perms'][$role] = $newPerms;
 
         $nextVersion = ((int) $locked->versi) + 1;
@@ -789,6 +839,24 @@ class RolePermissionService
                 'active' => 'owner.financial*',
                 'icon' => 'lucide:landmark',
             ],
+            [
+                'modules' => ['manajemen_akun'],
+                'primary' => [Pengguna::PERAN_SUPERADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Akun',
+                'route' => 'superadmin.accounts',
+                'active' => 'superadmin.accounts*',
+                'icon' => 'lucide:user-cog',
+            ],
+            [
+                'modules' => ['manajemen_hak_akses'],
+                'primary' => [Pengguna::PERAN_SUPERADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Hak Akses',
+                'route' => 'superadmin.permissions',
+                'active' => 'superadmin.permissions*',
+                'icon' => 'lucide:shield-check',
+            ],
         ];
 
         $items = [];
@@ -898,11 +966,21 @@ class RolePermissionService
 
         $normalized = [];
         foreach ($defaultsByCode as $code => $defaultMod) {
+            $perms = $storedByCode[$code] ?? $defaultMod['perms'];
+            if (self::isLockedPermission($code, Pengguna::PERAN_SUPERADMIN)) {
+                $existing = $perms[Pengguna::PERAN_SUPERADMIN] ?? [];
+                if (array_diff(self::REQUIRED_SUPERADMIN_SYSTEM_PERMS, $existing) !== []) {
+                    $perms[Pengguna::PERAN_SUPERADMIN] = $existing === []
+                        ? ['C', 'R', 'U', 'D', 'A']
+                        : self::normalizeCrudaList(array_merge($existing, self::REQUIRED_SUPERADMIN_SYSTEM_PERMS));
+                }
+            }
+
             $normalized[] = [
                 'code' => $code,
                 'module' => $defaultMod['module'],
                 'urutan' => $defaultMod['urutan'],
-                'perms' => $storedByCode[$code] ?? $defaultMod['perms'],
+                'perms' => $perms,
             ];
         }
 

@@ -7,6 +7,7 @@
         'roleColumns' => $roleColumns,
         'matrix'      => $matrix,
         'currentRole' => (string) (auth()->user()?->peran ?? ''),
+        'lockedModules' => \App\Services\RolePermissionService::REQUIRED_SUPERADMIN_MODULES,
         'updateUrl'   => $updateUrl ?? route('superadmin.permissions.update'),
         'resetUrl'    => $resetUrl ?? route('superadmin.permissions.reset'),
     ];
@@ -59,6 +60,7 @@
             roleColumns: [],
             matrix: [],
             currentRole: '',
+            lockedModules: [],
             updateUrl: '',
             resetUrl: '',
             savingCell: null,
@@ -93,6 +95,11 @@
                 ekspor_laporan_keuangan_pdf: 'Tombol & unduhan Ekspor Laporan Keuangan PDF',
                 ekspor_laporan_operasional_pdf: 'Tombol & unduhan Ekspor Laporan Operasional PDF',
                 ekspor_laporan_operasional_excel: 'Tombol & unduhan Ekspor Laporan Operasional Excel',
+                ekspor_laporan_produktivitas_excel: 'Tombol & unduhan Ekspor Laporan Produktivitas Excel',
+                ekspor_laporan_produktivitas_pdf: 'Tombol & unduhan Ekspor Laporan Produktivitas PDF',
+                manajemen_akun: 'Halaman & CRUD Manajemen Akun pengguna',
+                manajemen_hak_akses: 'Halaman & pengaturan Manajemen Hak Akses (Superadmin wajib aktif)',
+                manajemen_shift: 'Pengaturan, penambahan & penghapusan jadwal Shift Kasir',
             },
             resetModalOpen: false,
             resetting: false,
@@ -107,6 +114,7 @@
                     this.roleColumns = Array.isArray(cfg.roleColumns) ? cfg.roleColumns : [];
                     this.matrix = Array.isArray(cfg.matrix) ? cfg.matrix : [];
                     this.currentRole = cfg.currentRole || '';
+                    this.lockedModules = Array.isArray(cfg.lockedModules) ? cfg.lockedModules : ['manajemen_hak_akses'];
                     this.updateUrl = cfg.updateUrl || '';
                     this.resetUrl = cfg.resetUrl || '';
                 }
@@ -128,7 +136,7 @@
                 return Array.isArray(list) && list.length > 0;
             },
             isLocked(row, roleKey) {
-                return false;
+                return roleKey === 'superadmin' && this.lockedModules.includes(row?.code);
             },
             isSaving(rowCode, roleKey) {
                 return this.savingCell === `${rowCode}:${roleKey}`;
@@ -309,7 +317,7 @@
                                     <label
                                         :class="isLocked(row, col.key) ? 'cursor-not-allowed opacity-75' : (savingCell !== null ? 'cursor-wait' : 'cursor-pointer')"
                                         :title="isLocked(row, col.key) ? 'Wajib aktif agar Superadmin tidak terkunci dari sistem' : `${col.label} — ${row.module}`"
-                                        class="inline-flex items-center justify-center w-9 h-9 rounded-xl transition-colors hover:bg-[#F4F6EE]"
+                                        class="inline-flex flex-col items-center justify-center gap-0.5 min-w-9 min-h-9 px-1 py-1 rounded-xl transition-colors hover:bg-[#F4F6EE]"
                                     >
                                         <input
                                             type="checkbox"
@@ -318,6 +326,7 @@
                                             @change="toggleAccess(rowIdx, col.key, col.label, $event.target.checked)"
                                             class="w-5 h-5 accent-[#1B3800] rounded cursor-pointer disabled:cursor-not-allowed"
                                         >
+                                        <span x-show="isLocked(row, col.key)" class="text-[9px] font-bold text-[#5b8e09] leading-none">Wajib</span>
                                     </label>
                                 </td>
                             </template>
@@ -347,7 +356,10 @@
                                 :class="isLocked(row, col.key) ? 'cursor-not-allowed opacity-75' : (savingCell !== null ? 'cursor-wait' : 'cursor-pointer hover:bg-[#F4F6EE]')"
                                 class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 bg-[#F9FAF6]/70 text-xs transition-colors"
                             >
-                                <span class="font-sans font-bold text-[#1B3800] truncate" x-text="col.label"></span>
+                                <span class="font-sans font-bold text-[#1B3800] truncate">
+                                    <span x-text="col.label"></span>
+                                    <span x-show="isLocked(row, col.key)" class="ml-1 text-[9px] font-bold text-[#5b8e09]">(Wajib)</span>
+                                </span>
                                 <input
                                     type="checkbox"
                                     :checked="hasAccess(row, col.key)"
@@ -371,7 +383,7 @@
                 <div x-show="resetModalOpen" x-transition.scale.95.duration.220ms @click.outside="if (!resetting) resetModalOpen = false" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl space-y-4">
                     <h3 class="font-sans text-base font-extrabold text-[#1B3800]">Reset Hak Akses ke Default?</h3>
                     <p class="font-body text-xs text-slate-600 leading-relaxed">
-                        Seluruh centang hak akses pada 30 modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
+                        Seluruh centang hak akses pada <span x-text="matrix.length"></span> modul untuk semua role akan dikembalikan ke konfigurasi standar sistem.
                     </p>
                     <div class="flex items-center justify-end gap-2 pt-1">
                         <button @click="resetModalOpen = false" :disabled="Boolean(resetting)" type="button" class="px-4 py-2 rounded-full border border-slate-200 text-slate-600 font-sans text-xs font-bold hover:bg-slate-50 cursor-pointer">Batal</button>

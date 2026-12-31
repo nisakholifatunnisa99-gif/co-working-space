@@ -35,7 +35,8 @@
         $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone($tz)->locale('id');
         $createdWib = $transaksi->tanggal_dibuat?->copy()->timezone($tz)->locale('id');
         $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->implode(', ');
-        $statusLabel = strtoupper(str_replace('_', ' ', (string) $transaksi->status_transaksi));
+        $resolvedStatus = \App\Support\TransactionStatus::resolve($transaksi);
+        $statusLabel = $resolvedStatus['label'];
         $scheduleText = ($mulaiWib?->translatedFormat('d M Y') . ', ' . ($mulaiWib?->format('H:i') ?? '-') . ' – ' . ($selesaiWib?->format('H:i') ?? '-') . ' WIB');
         $createdText = $createdWib ? $createdWib->translatedFormat('d M Y, H:i') . ' WIB' : '-';
         $paymentText = $pembayaran
@@ -150,9 +151,9 @@
                         </div>
                     </div>
 
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-xs">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] text-[10px] sm:text-[11px] font-extrabold tracking-wide shrink-0 shadow-xs">
                         <span class="w-1.5 h-1.5 rounded-full bg-[#1B3800]"></span>
-                        <span>{{ str_replace('_', ' ', $transaksi->status_transaksi) }}</span>
+                        <span>{{ $statusLabel }}</span>
                     </span>
                 </div>
             </div>

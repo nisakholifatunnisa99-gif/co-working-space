@@ -491,7 +491,7 @@ class FinanceRefundAndReportExportTest extends TestCase
             ->assertSee('finance\/transaksi\/export\/excel', false)
             ->assertDontSee('window.print()', false);
 
-        // Export PDF dengan filter status
+        // Export PDF dengan filter status (alias lama 'terkonfirmasi' tetap valid & 'selesai' mencakup check_out/no_show/telah_disajikan)
         $pdfRes = $this->actingAs($finance)->get(route('finance.transactions.export.pdf', [
             'status' => 'terkonfirmasi',
         ]));
@@ -501,6 +501,14 @@ class FinanceRefundAndReportExportTest extends TestCase
         $pdfBinary = (string) $pdfRes->getContent();
         $this->assertStringStartsWith('%PDF-', $pdfBinary);
         $this->assertGreaterThan(1500, strlen($pdfBinary));
+
+        // Filter status standar 'booked' & 'menunggu_pembayaran'
+        $this->actingAs($finance)
+            ->get(route('finance.transactions.export.excel', ['status' => 'booked']))
+            ->assertOk();
+        $this->actingAs($finance)
+            ->get(route('finance.transactions.export.excel', ['status' => 'selesai']))
+            ->assertOk();
 
         // Export Excel (.xlsx) semua transaksi & verifikasi XML + formula injection neutralization
         $xlsxRes = $this->actingAs($finance)->get(route('finance.transactions.export.excel'));

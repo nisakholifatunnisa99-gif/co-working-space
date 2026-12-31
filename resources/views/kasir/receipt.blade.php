@@ -186,9 +186,9 @@
                         </div>
                     </div>
 
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[11px] font-extrabold uppercase shrink-0">
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[11px] font-extrabold shrink-0">
                         <iconify-icon icon="lucide:check-circle-2" width="13" height="13" class="block"></iconify-icon>
-                        <span>{{ $payment && $payment->status_pembayaran === 'lunas' ? 'LUNAS' : strtoupper($statusLabel) }}</span>
+                        <span>{{ $statusLabel }}</span>
                     </div>
                 </div>
             </div>
