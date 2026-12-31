@@ -164,9 +164,9 @@
                                     <a
                                         :href="space.edit_url"
                                         :class="space.status_aktif && space.status_persetujuan === 'disetujui'
-                                            ? 'border-[#1B3800]/25 hover:border-[#1B3800] hover:bg-[#F4F6EE] text-[#1B3800]'
-                                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-[#4A4E48]'"
-                                        class="flex-1 py-2.5 px-4 rounded-full border inline-flex items-center justify-center gap-1.5 font-sans text-xs font-bold transition-colors"
+                                            ? 'border-[#1B3800]/25 hover:border-[#1B3800] hover:bg-[#F4F6EE] active:bg-[#D7F59E]/60 active:border-[#1B3800] text-[#1B3800]'
+                                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-[#4A4E48]'"
+                                        class="flex-1 py-2.5 px-4 rounded-full border inline-flex items-center justify-center gap-1.5 font-sans text-xs font-bold transition-all duration-150 active:scale-95"
                                     >
                                         <iconify-icon icon="lucide:pencil" width="14" height="14" class="shrink-0"></iconify-icon>
                                         <span>Edit Ruangan</span>
@@ -177,7 +177,7 @@
                                         @click="deleteItem = space"
                                         type="button"
                                         aria-label="Hapus ruangan"
-                                        class="w-10 h-10 rounded-full border border-slate-200 hover:border-red-300 hover:bg-red-50 text-slate-600 hover:text-red-600 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                        class="w-10 h-10 rounded-full border border-slate-200 hover:border-red-300 hover:bg-red-50 active:bg-red-100 active:border-red-400 text-slate-600 hover:text-red-600 active:text-red-700 inline-flex items-center justify-center shrink-0 transition-all duration-150 active:scale-90 cursor-pointer"
                                     >
                                         <iconify-icon icon="lucide:trash-2" width="15" height="15" class="block"></iconify-icon>
                                     </button>

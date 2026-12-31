@@ -230,17 +230,20 @@
         </form>
 
         {{-- ================= DAFTAR RIWAYAT POIN ================= --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-            <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
-                    Daftar Riwayat Poin
-                </h2>
-                <span class="font-body text-xs text-slate-500">
-                    Periode: <strong class="text-[#1B3800]">{{ $periodDisplayLabel }}</strong>
-                </span>
+        <div x-data="{ viewMode: 'table' }" class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                    <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">
+                        Daftar Riwayat Poin
+                    </h2>
+                    <span class="font-body text-xs text-slate-500">
+                        Periode: <strong class="text-[#1B3800]">{{ $periodDisplayLabel }}</strong>
+                    </span>
+                </div>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat poin'])
             </div>
 
-            <div class="overflow-x-auto">
+            <div x-show="viewMode === 'table'" class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[640px]">
                     <thead>
                         <tr class="bg-[#F4F6EE]/80 text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/80">
@@ -296,6 +299,46 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mode Kartu Grid --}}
+            <div x-cloak x-show="viewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                @forelse ($pointLogs as $log)
+                    @php
+                        $isEarned = $log->points >= 0;
+                        $badgeClass = match ($log->type_raw ?? '') {
+                            'dapat' => 'bg-[#D7F59E] text-[#1B3800]',
+                            'kembalikan_refund' => 'bg-emerald-100 text-emerald-800',
+                            'tukar' => 'bg-white border border-slate-200 text-slate-600',
+                            'tarik_refund' => 'bg-red-50 border border-red-200 text-red-700',
+                            default => 'bg-slate-100 text-slate-700',
+                        };
+                    @endphp
+                    <div class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 flex flex-col justify-between gap-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-[11px] font-medium text-slate-500">{{ $log->date }}</span>
+                            <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold {{ $badgeClass }}">{{ $log->type }}</span>
+                        </div>
+                        <div>
+                            <p class="font-sans font-bold text-[#1B3800] text-sm leading-snug">{{ $log->title }}</p>
+                            <p class="text-[11px] text-slate-500 mt-1">{{ $log->reference }}</p>
+                        </div>
+                        <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                            <span class="text-[11px] text-slate-500">Perubahan Poin</span>
+                            <span class="font-sans font-extrabold text-sm {{ $isEarned ? 'text-[#1B3800]' : 'text-red-700' }}">
+                                {{ $isEarned ? '+' . number_format($log->points) : number_format($log->points) }} Poin
+                            </span>
+                        </div>
+                    </div>
+                @empty
+                    <div class="sm:col-span-2 lg:col-span-3 py-10 px-5 text-center text-xs text-slate-500">
+                        @if ($hasActiveFilter)
+                            Tidak ada mutasi poin yang cocok dengan filter periode atau pencarian Anda.
+                        @else
+                            Belum ada catatan mutasi poin. Poin akan otomatis tercatat saat Anda memperoleh atau menukarkan poin dari transaksi menu maupun booking ruangan.
+                        @endif
+                    </div>
+                @endforelse
             </div>
 
             @if ($pointLogs instanceof \Illuminate\Pagination\LengthAwarePaginator && $pointLogs->hasPages())

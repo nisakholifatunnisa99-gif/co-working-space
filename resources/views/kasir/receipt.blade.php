@@ -20,49 +20,18 @@
 @endpush
 
 @php
-    $isMandatoryPrint = !empty($mustPrint) && ($showPosActions ?? true);
     $confirmPrintUrlValue = $confirmPrintUrl ?? route('kasir.receipt.confirm-print', $transaksi);
     $receiptConfig = [
         'kode' => (string) $transaksi->kode_transaksi,
+        'orderNumber' => $transaksi->orderNumber(),
+        'showPrintedAlert' => (bool) ($showPrintedAlert ?? false),
         'mustPrint' => false,
         'autoPrint' => false,
         'confirmPrintUrl' => (string) $confirmPrintUrlValue,
     ];
-    $receiptPngData = [
-        'kode' => $transaksi->kode_transaksi,
-        'invoice' => $transaksi->nomor_invoice ?? '-',
-        'waktu' => $createdLabel,
-        'kasir' => $transaksi->kasirPencatat?->nama ?? 'Sistem Online',
-        'pelanggan' => $transaksi->nama_tamu ?: ($transaksi->pelanggan?->nama ?? 'Tamu Walk-in'),
-        'lokasi' => $locationLabel,
-        'status' => $payment && $payment->status_pembayaran === 'lunas' ? 'LUNAS' : strtoupper($statusLabel),
-        'isRoomOrder' => $isRoomOrder,
-        'roomName' => $isRoomOrder ? ('Sewa ' . ($transaksi->ruangan?->nama_ruangan ?? 'Ruangan')) : null,
-        'schedule' => $isRoomOrder ? $scheduleLabel : null,
-        'seats' => !empty($seatCodes) ? implode(', ', $seatCodes) : null,
-        'subtotalRuangan' => (int) $transaksi->subtotal_ruangan,
-        'items' => $transaksi->detailMenu->map(fn ($item) => [
-            'qty' => (int) $item->jumlah,
-            'name' => $item->nama_item_saat_pesan,
-            'unitPrice' => (int) $item->harga_satuan_saat_pesan,
-            'subtotal' => (int) $item->subtotal,
-            'isFree' => (int) $item->subtotal === 0 && (int) $item->jumlah_gratis > 0,
-        ])->values()->all(),
-        'subtotal' => (int) $transaksi->subtotal_ruangan + (int) $transaksi->subtotal_menu,
-        'pointDiscount' => (int) $transaksi->nilai_diskon_poin,
-        'pointsUsed' => (int) $transaksi->poin_digunakan,
-        'tax' => (int) $transaksi->pajak,
-        'total' => (int) $transaksi->total_bayar,
-        'paymentMethod' => $paymentMethodLabel,
-        'cashReceived' => $cashReceived,
-        'cashChange' => $cashChange,
-        'pointsEarned' => (int) $transaksi->poin_didapatkan,
-        'notes' => $notes ?? '',
-    ];
 @endphp
 
 @section('content')
-    <script type="application/json" id="kasir-receipt-png-data">@json($receiptPngData)</script>
     <script type="application/json" id="kasir-receipt-config">@json($receiptConfig)</script>
     <script>
         window.kasirReceiptPage = function () {
@@ -75,9 +44,7 @@
             }
 
             return {
-                savingPng: false,
-                pngError: '',
-                printedAlertOpen: true,
+                printedAlertOpen: Boolean(cfg.showPrintedAlert),
                 mustPrint: Boolean(cfg.mustPrint),
                 printRequested: Boolean(cfg.autoPrint),
                 afterPrintSeen: false,
@@ -109,10 +76,20 @@
                     this._lockAbort = new AbortController();
                     const { signal } = this._lockAbort;
 
-                    if (this._alertTimer) clearTimeout(this._alertTimer);
-                    this._alertTimer = setTimeout(() => {
-                        this.printedAlertOpen = false;
-                    }, 2600);
+                    try {
+                        const cleanUrl = new URL(window.location.href);
+                        if (cleanUrl.searchParams.has('autoprint')) {
+                            cleanUrl.searchParams.delete('autoprint');
+                            window.history.replaceState({}, '', cleanUrl.toString());
+                        }
+                    } catch (_) {}
+
+                    if (this.printedAlertOpen) {
+                        if (this._alertTimer) clearTimeout(this._alertTimer);
+                        this._alertTimer = setTimeout(() => {
+                            this.printedAlertOpen = false;
+                        }, 2600);
+                    }
 
                     window.addEventListener('afterprint', () => {
                         this.afterPrintSeen = true;
@@ -125,25 +102,6 @@
                         clearTimeout(this._alertTimer);
                         this._alertTimer = null;
                     }
-                },
-                async saveAsPng() {
-                    if (this.savingPng) return;
-                    this.savingPng = true;
-                    this.pngError = '';
-                    const filename = `struk-${this.receiptCode}.png`;
-                    try {
-                        const dataUrl = await window.captureKasirReceiptPng('kasir-receipt-card', 'kasir-receipt-png-data');
-                        const link = document.createElement('a');
-                        link.download = filename;
-                        link.href = dataUrl;
-                        document.body.appendChild(link);
-                        link.click();
-                        link.remove();
-                    } catch (e) {
-                        this.pngError = 'Gagal membuat gambar PNG struk. Silakan coba lagi.';
-                    } finally {
-                        this.savingPng = false;
-                    }
                 }
             };
         };
@@ -151,32 +109,34 @@
 
     <div x-data="kasirReceiptPage()" @keydown.escape.window="closePrintedAlert()" class="max-w-2xl mx-auto space-y-5">
 
-        {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" --}}
-        <template x-teleport="body">
-            <div
-                x-cloak
-                x-show="printedAlertOpen"
-                x-transition.opacity.duration.200ms
-                @click="closePrintedAlert()"
-                role="alert"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 print:hidden"
-            >
+        {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" (hanya tampil 1x setelah bayar) --}}
+        @if (!empty($showPrintedAlert))
+            <template x-teleport="body">
                 <div
+                    x-cloak
                     x-show="printedAlertOpen"
-                    x-transition:enter="transition ease-out duration-200"
-                    x-transition:enter-start="opacity-0 scale-95"
-                    x-transition:enter-end="opacity-100 scale-100"
-                    class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5"
+                    x-transition.opacity.duration.200ms
+                    @click="closePrintedAlert()"
+                    role="alert"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 print:hidden"
                 >
-                    <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
-                        <iconify-icon icon="lucide:check" width="28" height="28" class="block"></iconify-icon>
+                    <div
+                        x-show="printedAlertOpen"
+                        x-transition:enter="transition ease-out duration-200"
+                        x-transition:enter-start="opacity-0 scale-95"
+                        x-transition:enter-end="opacity-100 scale-100"
+                        class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5"
+                    >
+                        <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
+                            <iconify-icon icon="lucide:check" width="28" height="28" class="block"></iconify-icon>
+                        </div>
+                        <p class="font-sans text-base font-bold text-[#1B3800]">
+                            Struk berhasil dicetak
+                        </p>
                     </div>
-                    <p class="font-sans text-base font-bold text-[#1B3800]">
-                        Struk berhasil dicetak
-                    </p>
                 </div>
-            </div>
-        </template>
+            </template>
+        @endif
 
         @if (session('success'))
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 flex items-center gap-2 print:hidden">
@@ -185,11 +145,10 @@
             </div>
         @endif
 
-        <div x-cloak x-show="pngError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="pngError"></div>
         <div x-cloak x-show="printWarning !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 print:hidden" x-text="printWarning"></div>
 
-        {{-- Toolbar Aksi Atas (Kembali di Kiri, Unduh Struk di Kanan) --}}
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        {{-- Toolbar Aksi Atas (Kembali ke Riwayat Transaksi) --}}
+        <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <a
                 href="{{ $backUrl ?? route('kasir.transactions') }}"
                 wire:navigate
@@ -201,17 +160,10 @@
                 <span>Kembali ke Riwayat Transaksi</span>
             </a>
 
-            <div class="flex items-center justify-end w-full sm:w-auto shrink-0">
-                <button
-                    @click="saveAsPng()"
-                    :disabled="savingPng"
-                    type="button"
-                    class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] disabled:opacity-60 text-[#1B3800] font-sans text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
-                >
-                    <iconify-icon :icon="savingPng ? 'lucide:loader-2' : 'lucide:download'" width="14" height="14" :class="savingPng && 'animate-spin'" class="block shrink-0"></iconify-icon>
-                    <span x-text="savingPng ? 'Menyimpan...' : 'Unduh Struk'">Unduh Struk</span>
-                </button>
-            </div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-sans text-[11px] font-bold whitespace-nowrap">
+                <iconify-icon icon="lucide:check" width="13" height="13" class="block"></iconify-icon>
+                <span>Struk Tercetak</span>
+            </span>
         </div>
 
         {{-- Kartu Struk --}}
@@ -234,19 +186,23 @@
                         </div>
                     </div>
 
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[11px] font-extrabold uppercase shrink-0">
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] font-sans text-[11px] font-extrabold shrink-0">
                         <iconify-icon icon="lucide:check-circle-2" width="13" height="13" class="block"></iconify-icon>
-                        <span>{{ $payment && $payment->status_pembayaran === 'lunas' ? 'LUNAS' : strtoupper($statusLabel) }}</span>
+                        <span>{{ $statusLabel }}</span>
                     </div>
                 </div>
             </div>
 
-            {{-- Highlight Nomor Pesanan & Invoice --}}
+            {{-- Highlight Nomor Pesanan, Kode Transaksi & Invoice --}}
             <div class="px-6 sm:px-8 pt-5 pb-4">
-                <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
                     <div>
                         <span class="block font-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">Nomor Pesanan</span>
-                        <span class="font-mono text-base sm:text-lg font-extrabold text-[#1B3800] tracking-wider select-all">{{ $transaksi->kode_transaksi }}</span>
+                        <span class="font-mono text-2xl font-extrabold text-[#1B3800] tracking-wider select-all">{{ $transaksi->orderNumber() }}</span>
+                    </div>
+                    <div class="sm:text-center">
+                        <span class="block font-sans text-[10px] font-bold uppercase tracking-wider text-slate-500">Kode Transaksi</span>
+                        <span class="font-mono text-xs font-bold text-[#1B3800] select-all">{{ $transaksi->kode_transaksi }}</span>
                     </div>
                     <div class="sm:text-right">
                         <span class="block font-sans text-[10px] font-bold uppercase tracking-wider text-slate-500">Nomor Invoice</span>
@@ -404,190 +360,4 @@
             </div>
         </div>
     </div>
-
-    <script>
-        window.captureKasirReceiptPng = async function (cardId, dataId) {
-            const cardEl = document.getElementById(cardId);
-            if (!cardEl) throw new Error('Elemen struk tidak ditemukan');
-
-            try {
-                if (!window.htmlToImage) {
-                    await new Promise((resolve, reject) => {
-                        const s = document.createElement('script');
-                        s.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';
-                        s.async = true;
-                        s.onload = resolve;
-                        s.onerror = reject;
-                        document.head.appendChild(s);
-                    });
-                }
-
-                if (window.htmlToImage && typeof window.htmlToImage.toPng === 'function') {
-                    return await window.htmlToImage.toPng(cardEl, {
-                        pixelRatio: 2,
-                        backgroundColor: '#ffffff',
-                        cacheBust: true,
-                    });
-                }
-            } catch (_) {
-                // Lanjut ke fallback Canvas 2D bawaan browser
-            }
-
-            const raw = document.getElementById(dataId)?.textContent || '{}';
-            const d = JSON.parse(raw);
-            const rp = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
-
-            const W = 720;
-            const pad = 44;
-            const lines = [];
-            if (d.isRoomOrder) {
-                lines.push({ left: d.roomName, sub: `${d.schedule || ''}${d.seats ? ' · Kursi ' + d.seats : ''}`, right: rp(d.subtotalRuangan) });
-            }
-            (d.items || []).forEach((it) => {
-                lines.push({
-                    left: `${it.qty}x ${it.name}`,
-                    sub: it.isFree ? 'Gratis (Bonus Ruangan)' : `@ ${rp(it.unitPrice)}`,
-                    right: rp(it.subtotal),
-                });
-            });
-
-            const estimatedH = 470 + (lines.length * 52) + (d.cashReceived !== null ? 64 : 0) + (d.notes ? 64 : 0) + (d.pointDiscount > 0 ? 30 : 0) + (d.tax > 0 ? 30 : 0);
-            const canvas = document.createElement('canvas');
-            canvas.width = W * 2;
-            canvas.height = estimatedH * 2;
-            const ctx = canvas.getContext('2d');
-            ctx.scale(2, 2);
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, W, estimatedH);
-
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(12, 12, W - 24, estimatedH - 24);
-
-            let y = 58;
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#1B3800';
-            ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
-            ctx.fillText('Pangrango Space', W / 2, y);
-            y += 22;
-            ctx.fillStyle = '#64748b';
-            ctx.font = '500 13px Inter, sans-serif';
-            ctx.fillText('Coworking Space & Coffee House · Jl. Pinus Tinggi No. 27, Bogor', W / 2, y);
-            y += 28;
-
-            ctx.fillStyle = '#D7F59E';
-            const badgeW = 120;
-            ctx.beginPath();
-            ctx.roundRect((W - badgeW) / 2, y - 16, badgeW, 26, 13);
-            ctx.fill();
-            ctx.fillStyle = '#1B3800';
-            ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
-            ctx.fillText(d.status || 'LUNAS', W / 2, y + 1);
-            y += 30;
-
-            const drawDash = () => {
-                ctx.save();
-                ctx.setLineDash([6, 4]);
-                ctx.strokeStyle = '#cbd5e1';
-                ctx.beginPath();
-                ctx.moveTo(pad, y);
-                ctx.lineTo(W - pad, y);
-                ctx.stroke();
-                ctx.restore();
-                y += 24;
-            };
-
-            drawDash();
-
-            const meta = [
-                ['Nomor Pesanan', d.kode],
-                ['Nomor Invoice', d.invoice],
-                ['Waktu', d.waktu],
-                ['Kasir', d.kasir],
-                ['Pelanggan', d.pelanggan],
-                ['Lokasi / Ruangan', d.lokasi],
-            ];
-            ctx.textAlign = 'left';
-            meta.forEach(([k, v]) => {
-                ctx.fillStyle = '#64748b';
-                ctx.font = '500 12px Inter, sans-serif';
-                ctx.fillText(k, pad, y);
-                ctx.textAlign = 'right';
-                ctx.fillStyle = '#1B3800';
-                ctx.font = '700 12px Inter, sans-serif';
-                ctx.fillText(String(v || '-'), W - pad, y);
-                ctx.textAlign = 'left';
-                y += 22;
-            });
-
-            y += 8;
-            drawDash();
-
-            ctx.fillStyle = '#64748b';
-            ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
-            ctx.fillText('RINCIAN PEMBELIAN', pad, y);
-            y += 24;
-
-            lines.forEach((ln) => {
-                ctx.fillStyle = '#1B3800';
-                ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
-                ctx.fillText(ln.left, pad, y);
-                ctx.textAlign = 'right';
-                ctx.fillText(ln.right, W - pad, y);
-                ctx.textAlign = 'left';
-                y += 17;
-                if (ln.sub) {
-                    ctx.fillStyle = '#64748b';
-                    ctx.font = '400 11px Inter, sans-serif';
-                    ctx.fillText(ln.sub, pad, y);
-                }
-                y += 28;
-            });
-
-            drawDash();
-
-            const drawRow = (label, val, bold = false, color = '#1B3800') => {
-                ctx.fillStyle = bold ? '#1B3800' : '#475569';
-                ctx.font = bold ? '800 15px "Plus Jakarta Sans", sans-serif' : '500 13px Inter, sans-serif';
-                ctx.fillText(label, pad, y);
-                ctx.textAlign = 'right';
-                ctx.fillStyle = color;
-                ctx.font = bold ? '800 18px "Plus Jakarta Sans", sans-serif' : '700 13px Inter, sans-serif';
-                ctx.fillText(val, W - pad, y);
-                ctx.textAlign = 'left';
-                y += bold ? 30 : 24;
-            };
-
-            drawRow('Subtotal', rp(d.subtotal));
-            if (d.pointDiscount > 0) drawRow(`Potongan Poin (${d.pointsUsed} poin)`, `-${rp(d.pointDiscount)}`, false, '#047857');
-            if (d.tax > 0) drawRow('Pajak', rp(d.tax));
-            y += 4;
-            drawRow('Total Bayar', rp(d.total), true);
-            drawRow('Metode Pembayaran', d.paymentMethod || '-');
-            if (d.cashReceived !== null) {
-                drawRow('Tunai Diterima', rp(d.cashReceived));
-                drawRow('Kembalian', rp(d.cashChange), false, '#047857');
-            }
-            if (d.pointsEarned > 0) {
-                drawRow('Poin Diperoleh', `+${d.pointsEarned} Poin`, false, '#047857');
-            }
-
-            if (d.notes) {
-                y += 8;
-                ctx.fillStyle = '#475569';
-                ctx.font = '500 12px Inter, sans-serif';
-                ctx.fillText(`Catatan: ${d.notes}`, pad, y);
-                y += 24;
-            }
-
-            y += 14;
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#94a3b8';
-            ctx.font = '500 12px Inter, sans-serif';
-            ctx.fillText('Terima kasih telah berkunjung ke Pangrango Space!', W / 2, y);
-
-            return canvas.toDataURL('image/png');
-        };
-    </script>
 @endsection

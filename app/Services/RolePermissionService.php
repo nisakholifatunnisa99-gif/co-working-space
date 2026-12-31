@@ -13,11 +13,24 @@ class RolePermissionService
     public const CRUDA_ORDER = ['C', 'R', 'U', 'D', 'A'];
 
     /**
-     * Izin wajib Superadmin pada modul `pengaturan_sistem` agar tidak terkunci dari sistem.
+     * Modul yang wajib tetap aktif untuk Superadmin agar tidak terkunci dari sistem.
+     *
+     * @var list<string>
+     */
+    public const REQUIRED_SUPERADMIN_MODULES = ['manajemen_hak_akses'];
+
+    /**
+     * Izin wajib Superadmin pada modul wajib (`manajemen_hak_akses`).
      *
      * @var list<string>
      */
     public const REQUIRED_SUPERADMIN_SYSTEM_PERMS = ['R', 'U'];
+
+    public static function isLockedPermission(string $moduleCode, string $role): bool
+    {
+        return $role === Pengguna::PERAN_SUPERADMIN
+            && in_array($moduleCode, self::REQUIRED_SUPERADMIN_MODULES, true);
+    }
 
     /**
      * Kolom peran pada matriks hak akses, disinkronkan dengan `pengguna.peran`.
@@ -258,6 +271,24 @@ class RolePermissionService
                 'urutan' => 33,
                 'perms' => $only([Pengguna::PERAN_OWNER, Pengguna::PERAN_SUPERADMIN]),
             ],
+            [
+                'code' => 'manajemen_akun',
+                'module' => 'Manajemen Akun',
+                'urutan' => 34,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'manajemen_hak_akses',
+                'module' => 'Manajemen Hak Akses',
+                'urutan' => 35,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
+            [
+                'code' => 'manajemen_shift',
+                'module' => 'Manajemen Shift',
+                'urutan' => 36,
+                'perms' => $only([Pengguna::PERAN_SUPERADMIN]),
+            ],
         ];
     }
 
@@ -386,17 +417,7 @@ class RolePermissionService
      */
     public function hasAnyPermission(string $peran, array $moduleCodes, array $actions): bool
     {
-        $normalizedActions = array_values(array_filter(array_map(
-            static fn (string $aksi): ?string => match (strtoupper(trim($aksi))) {
-                'C', 'CREATE' => 'C',
-                'R', 'READ' => 'R',
-                'U', 'UPDATE' => 'U',
-                'D', 'DELETE' => 'D',
-                'A', 'APPROVE' => 'A',
-                default => null,
-            },
-            $actions
-        )));
+        $normalizedActions = $this->normalizeActionList($actions);
 
         if ($normalizedActions === [] || $moduleCodes === []) {
             return false;
@@ -818,6 +839,34 @@ class RolePermissionService
             ],
         ];
 
+        $definitions[] = [
+                'modules' => ['manajemen_akun'],
+                'primary' => [Pengguna::PERAN_SUPERADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Akun',
+                'route' => 'superadmin.accounts',
+                'active' => 'superadmin.accounts*',
+                'icon' => 'lucide:user-cog',
+            ];
+        $definitions[] = [
+                'modules' => ['manajemen_shift'],
+                'primary' => [Pengguna::PERAN_SUPERADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Shift',
+                'route' => 'superadmin.shifts.index',
+                'active' => 'superadmin.shifts.*',
+                'icon' => 'lucide:calendar-clock',
+            ];
+        $definitions[] = [
+                'modules' => ['manajemen_hak_akses'],
+                'primary' => [Pengguna::PERAN_SUPERADMIN],
+                'actions' => ['R', 'C', 'U', 'D', 'A'],
+                'label' => 'Manajemen Hak Akses',
+                'route' => 'superadmin.permissions',
+                'active' => 'superadmin.permissions*',
+                'icon' => 'lucide:shield-check',
+            ];
+
         $items = [];
         foreach ($definitions as $def) {
             if (in_array($role, $def['primary'], true)) {
@@ -925,11 +974,21 @@ class RolePermissionService
 
         $normalized = [];
         foreach ($defaultsByCode as $code => $defaultMod) {
+            $perms = $storedByCode[$code] ?? $defaultMod['perms'];
+            if (self::isLockedPermission($code, Pengguna::PERAN_SUPERADMIN)) {
+                $existing = $perms[Pengguna::PERAN_SUPERADMIN] ?? [];
+                if (array_diff(self::REQUIRED_SUPERADMIN_SYSTEM_PERMS, $existing) !== []) {
+                    $perms[Pengguna::PERAN_SUPERADMIN] = $existing === []
+                        ? ['C', 'R', 'U', 'D', 'A']
+                        : self::normalizeCrudaList(array_merge($existing, self::REQUIRED_SUPERADMIN_SYSTEM_PERMS));
+                }
+            }
+
             $normalized[] = [
                 'code' => $code,
                 'module' => $defaultMod['module'],
                 'urutan' => $defaultMod['urutan'],
-                'perms' => $storedByCode[$code] ?? $defaultMod['perms'],
+                'perms' => $perms,
             ];
         }
 

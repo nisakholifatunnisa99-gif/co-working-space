@@ -51,6 +51,7 @@
             submitting: false,
             errorMsg: '',
             toast: '',
+            toastTimer: null,
             init() {
                 const el = document.getElementById('guest-order-menu-config');
                 if (el) {
@@ -214,6 +215,18 @@
                 if (found) found.qty++;
                 else this.cart.push({ key, id: item.id, name: item.name, price: Number(item.price) || 0, qty: 1, variant });
                 this.errorMsg = '';
+                const label = variant ? `${item.name} (${variant})` : item.name;
+                this.showCartToast(`${label} telah ditambahkan ke pesanan.`);
+            },
+            showCartToast(msg) {
+                this.toast = msg;
+                if (this.toastTimer) clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => {
+                    this.toast = '';
+                }, 3200);
+            },
+            scrollToCart() {
+                document.getElementById('guest-cart-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             },
             updateQty(idx, delta) {
                 this.cart[idx].qty += delta;
@@ -596,7 +609,7 @@
                 </div>
 
                 {{-- KOLOM KANAN (4/12): KERANJANG STICKY --}}
-                <aside class="xl:col-span-4 xl:sticky xl:top-24 reveal" data-delay="90">
+                <aside id="guest-cart-panel" class="xl:col-span-4 xl:sticky xl:top-24 scroll-mt-24 reveal" data-delay="90">
                     <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
                         <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
                             <div class="min-w-0">
@@ -698,5 +711,32 @@
                 </aside>
             </div>
         </div>
+
+        {{-- Toast Alert Pesanan Ditambahkan (Terutama untuk tampilan Mobile) --}}
+        <template x-teleport="body">
+            <div
+                x-cloak
+                x-show="toast !== ''"
+                x-transition.opacity.duration.200ms
+                role="status"
+                aria-live="polite"
+                class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:bottom-5 sm:right-5 z-[60] sm:max-w-sm rounded-2xl border border-[#C3E69A] bg-[#1B3800] text-white px-4 py-3 shadow-xl flex items-center justify-between gap-3"
+            >
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-7 h-7 rounded-full bg-[#94DD22] text-[#1B3800] flex items-center justify-center shrink-0">
+                        <iconify-icon icon="lucide:check" width="15" height="15"></iconify-icon>
+                    </span>
+                    <p x-text="toast" class="font-body text-xs font-semibold leading-snug line-clamp-2"></p>
+                </div>
+                <button
+                    type="button"
+                    @click="scrollToCart(); toast = ''"
+                    x-show="cartItemCount > 0"
+                    class="xl:hidden shrink-0 px-3 py-1.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] text-[#1B3800] font-sans text-[11px] font-extrabold whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
+                >
+                    <span x-text="`Keranjang (${cartItemCount})`"></span>
+                </button>
+            </div>
+        </template>
     </section>
 @endsection

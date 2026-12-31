@@ -9,6 +9,7 @@ use App\Models\Pembayaran;
 use App\Models\Pengguna;
 use App\Models\Poin;
 use App\Models\Transaksi;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class CustomerContext
@@ -249,5 +250,28 @@ class CustomerContext
     public function generateUniqueCode(string $prefix): string
     {
         return ($this->orderNumberService ?? app(OrderNumberService::class))->generateOrderCode($prefix);
+    }
+
+    public function armOneTimeCustomerReceiptAlert(Request $request, Transaksi $transaksi): void
+    {
+        $shownKey = 'customer_receipt_alert_shown_'.$transaksi->id_transaksi;
+        if (! $request->session()->has($shownKey)) {
+            $request->session()->put('customer_receipt_alert_pending_'.$transaksi->id_transaksi, true);
+        }
+    }
+
+    public function consumeOneTimeCustomerReceiptAlert(Request $request, Transaksi $transaksi): bool
+    {
+        $pendingKey = 'customer_receipt_alert_pending_'.$transaksi->id_transaksi;
+        $shownKey = 'customer_receipt_alert_shown_'.$transaksi->id_transaksi;
+
+        $pending = (bool) $request->session()->pull($pendingKey, false);
+        if (! $pending || $request->session()->has($shownKey)) {
+            return false;
+        }
+
+        $request->session()->put($shownKey, true);
+
+        return true;
     }
 }

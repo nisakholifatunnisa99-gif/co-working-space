@@ -22,6 +22,7 @@ use App\Services\KasirPosService;
 use App\Services\MidtransPaymentService;
 use App\Services\OrderNumberService;
 use App\Services\PricingService;
+use App\Support\TransactionStatus;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -312,12 +313,15 @@ class KasirController extends Controller
                 ->with('success', "Transaksi {$transaksi->kode_transaksi} dibuat. Silakan selesaikan pembayaran Non Cash melalui Midtrans.");
         }
 
+        $this->armOneTimeReceiptAlert($request, $transaksi);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
                 'requires_qris_display' => false,
                 'message' => "Transaksi menu {$transaksi->kode_transaksi} berhasil disimpan dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
+                'order_number' => $transaksi->orderNumber(),
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
                 'nomor_invoice' => (string) $transaksi->nomor_invoice,
                 'total_bayar' => (int) $transaksi->total_bayar,
@@ -695,11 +699,14 @@ class KasirController extends Controller
         }
 
         if ($request->expectsJson()) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+
             return response()->json([
                 'ok' => true,
                 'requires_qris_display' => false,
                 'message' => "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat dan dibayar lunas.",
                 'id_transaksi' => (int) $transaksi->id_transaksi,
+                'order_number' => $transaksi->orderNumber(),
                 'kode_transaksi' => (string) $transaksi->kode_transaksi,
                 'nomor_invoice' => (string) $transaksi->nomor_invoice,
                 'status_transaksi' => (string) $transaksi->status_transaksi,
@@ -711,17 +718,44 @@ class KasirController extends Controller
             ], 201);
         }
 
+        $this->armOneTimeReceiptAlert($request, $transaksi);
+
         return redirect()
             ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
             ->with('auto_print_receipt', true)
             ->with('success', "Booking ruangan {$transaksi->kode_transaksi} berhasil dicatat!");
     }
 
+    private function armOneTimeReceiptAlert(Request $request, Transaksi $transaksi): void
+    {
+        $shownKey = 'kasir_receipt_alert_shown_'.$transaksi->id_transaksi;
+        if (! $request->session()->has($shownKey)) {
+            $request->session()->put('kasir_receipt_alert_pending_'.$transaksi->id_transaksi, true);
+        }
+    }
+
+    private function consumeOneTimeReceiptAlert(Request $request, Transaksi $transaksi, bool $triggerFromRequest): bool
+    {
+        $pendingKey = 'kasir_receipt_alert_pending_'.$transaksi->id_transaksi;
+        $shownKey = 'kasir_receipt_alert_shown_'.$transaksi->id_transaksi;
+
+        $pending = (bool) $request->session()->pull($pendingKey, false);
+        if (! $pending || $request->session()->has($shownKey)) {
+            return false;
+        }
+
+        $request->session()->put($shownKey, true);
+
+        return true;
+    }
+
     public function receipt(Request $request, Transaksi $transaksi): View
     {
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz)->locale('id');
-        $autoPrint = $request->boolean('autoprint') || (bool) $request->session()->pull('auto_print_receipt', false);
+        $sessionAutoPrint = (bool) $request->session()->pull('auto_print_receipt', false);
+        $autoPrint = $request->boolean('autoprint') || $sessionAutoPrint;
+        $showPrintedAlert = $this->consumeOneTimeReceiptAlert($request, $transaksi, $autoPrint);
 
         $transaksi->load([
             'pelanggan',
@@ -761,6 +795,7 @@ class KasirController extends Controller
             'cashChange' => isset($snapshot['kembalian']) ? (int) $snapshot['kembalian'] : 0,
             'notes' => $snapshot['catatan'] ?? null,
             'autoPrint' => $autoPrint,
+            'showPrintedAlert' => $showPrintedAlert,
         ]);
     }
 
@@ -874,8 +909,11 @@ class KasirController extends Controller
                 ->sortByDesc(fn (Pembayaran $p) => ($p->waktu_bayar ?? $p->tanggal_dibuat)?->timestamp ?? 0)
                 ->first();
 
+            $resolvedStatus = TransactionStatus::resolve($trx);
+
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $dt ? $dt->translatedFormat('d M Y, H:i').' WIB' : '-',
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Walk-in Tamu')),
@@ -883,8 +921,11 @@ class KasirController extends Controller
                 'items' => $this->formatOrderItems($trx),
                 'method' => $this->formatPaymentMethod($payment, $trx),
                 'total' => (int) $trx->total_bayar,
-                'status' => $this->resolveTransactionStatus($trx),
+                'status' => $resolvedStatus['label'],
+                'status_key' => $resolvedStatus['key'],
                 'status_raw' => (string) $trx->status_transaksi,
+                'is_completed' => $resolvedStatus['is_completed'],
+                'badge_class' => $resolvedStatus['badge_class'],
                 'pay_url' => $trx->status_transaksi === 'menunggu_pembayaran' ? route('kasir.pay', $trx) : null,
                 'receipt_url' => route('kasir.receipt', $trx),
             ];
@@ -942,13 +983,15 @@ class KasirController extends Controller
 
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $dt ? $dt->translatedFormat('d M Y, H:i').' WIB' : '-',
                 'date' => $dt ? $dt->format('Y-m-d') : '',
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Pelanggan')),
                 'location' => $this->formatLocation($trx),
                 'items' => $itemsText !== '' ? $itemsText : 'Pesanan Menu',
-                'status' => $hasPreparing ? 'Sedang Disiapkan' : 'Telah Disajikan',
+                'status' => $hasPreparing ? TransactionStatus::LABEL_PREPARING : TransactionStatus::LABEL_SERVED,
+                'status_key' => $hasPreparing ? TransactionStatus::KEY_PREPARING : TransactionStatus::KEY_SERVED,
                 'update_url' => route('kasir.status.menu.update', $trx),
             ];
         })->values()->all();
@@ -985,19 +1028,21 @@ class KasirController extends Controller
                 ? "{$roomName} — Kursi ".implode(', ', $seatCodes)
                 : $roomName;
 
-            $status = $this->resolveRoomVisitStatus($trx);
+            $visitStatus = TransactionStatus::resolveRoomVisit($trx);
             $checkinTime = $trx->checkInOut?->waktu_check_in?->copy()->timezone($tz)->format('H:i');
             $checkoutTime = $trx->checkInOut?->waktu_check_out?->copy()->timezone($tz)->format('H:i');
 
             return [
                 'id' => (int) $trx->id_transaksi,
+                'order_number' => $trx->orderNumber(),
                 'code' => (string) $trx->kode_transaksi,
                 'time' => $timeLabel,
                 'date' => $mulai ? $mulai->format('Y-m-d') : '',
                 'customer' => (string) ($trx->nama_tamu ?: ($trx->pelanggan?->nama ?? 'Pelanggan')),
                 'room' => $roomLabel,
                 'guests' => max(1, (int) $trx->jumlah_orang).' Tamu',
-                'status' => $status,
+                'status' => $visitStatus['label'],
+                'status_key' => $visitStatus['key'],
                 'checkin_time' => $checkinTime ? $checkinTime.' WIB' : null,
                 'checkout_time' => $checkoutTime ? $checkoutTime.' WIB' : null,
                 'update_url' => route('kasir.status.room.update', $trx),
@@ -1022,13 +1067,13 @@ class KasirController extends Controller
         $normalized = is_string($rawStatus) ? Str::lower(trim($rawStatus)) : '';
 
         $targetStatus = match ($normalized) {
-            'disajikan', 'telah disajikan' => 'disajikan',
-            'diproses', 'sedang disiapkan' => 'diproses',
+            'disajikan', 'telah disajikan', 'selesai (telah disajikan)' => 'disajikan',
+            'diproses', 'disiapkan', 'sedang disiapkan' => 'diproses',
             default => '',
         };
 
         if ($targetStatus === '') {
-            $message = 'Status penyajian harus Sedang Disiapkan atau Telah Disajikan.';
+            $message = 'Status penyajian harus Disiapkan atau Selesai (Telah Disajikan).';
             if ($request->expectsJson()) {
                 return response()->json(['ok' => false, 'message' => $message], 422);
             }
@@ -1049,7 +1094,12 @@ class KasirController extends Controller
             return back()->with('warning', $message);
         }
 
-        $displayStatus = $targetStatus === 'disajikan' ? 'Telah Disajikan' : 'Sedang Disiapkan';
+        $displayStatus = $targetStatus === 'disajikan'
+            ? TransactionStatus::LABEL_SERVED
+            : TransactionStatus::LABEL_PREPARING;
+        $statusKey = $targetStatus === 'disajikan'
+            ? TransactionStatus::KEY_SERVED
+            : TransactionStatus::KEY_PREPARING;
         $pendingBadge = $this->pendingStatusBadge();
 
         if ($request->expectsJson()) {
@@ -1057,6 +1107,7 @@ class KasirController extends Controller
                 'ok' => true,
                 'message' => "Pesanan {$updated->kode_transaksi} ditandai {$displayStatus}.",
                 'status' => $displayStatus,
+                'status_key' => $statusKey,
                 'status_transaksi' => (string) $updated->status_transaksi,
                 'pending_status_badge' => $pendingBadge,
             ]);
@@ -1100,7 +1151,8 @@ class KasirController extends Controller
         }
 
         $tz = config('app.timezone', 'Asia/Jakarta');
-        $displayStatus = $this->resolveRoomVisitStatus($updated);
+        $visitStatus = TransactionStatus::resolveRoomVisit($updated);
+        $displayStatus = $visitStatus['label'];
         $checkinTime = $updated->checkInOut?->waktu_check_in?->copy()->timezone($tz)->format('H:i');
         $checkoutTime = $updated->checkInOut?->waktu_check_out?->copy()->timezone($tz)->format('H:i');
         $pendingBadge = $this->pendingStatusBadge();
@@ -1110,6 +1162,7 @@ class KasirController extends Controller
                 'ok' => true,
                 'message' => "Booking {$updated->kode_transaksi} berhasil diperbarui ke {$displayStatus}.",
                 'status' => $displayStatus,
+                'status_key' => $visitStatus['key'],
                 'status_transaksi' => (string) $updated->status_transaksi,
                 'checkin_time' => $checkinTime ? $checkinTime.' WIB' : null,
                 'checkout_time' => $checkoutTime ? $checkoutTime.' WIB' : null,
@@ -1428,49 +1481,12 @@ class KasirController extends Controller
 
     private function resolveRoomVisitStatus(Transaksi $trx): string
     {
-        return match (true) {
-            $trx->status_transaksi === 'no_show' => 'No Show',
-            $trx->checkInOut?->waktu_check_out !== null || $trx->status_transaksi === 'selesai' => 'Check-out',
-            $trx->checkInOut?->waktu_check_in !== null || $trx->status_transaksi === 'checkin' => 'Check-in',
-            default => 'Menunggu',
-        };
+        return TransactionStatus::resolveRoomVisit($trx)['label'];
     }
 
     private function resolveTransactionStatus(Transaksi $trx): string
     {
-        if ($trx->status_transaksi === 'menunggu_pembayaran') {
-            return 'Menunggu Bayar';
-        }
-        if ($trx->status_transaksi === 'dibatalkan') {
-            return 'Dibatalkan';
-        }
-        if ($trx->status_transaksi === 'kedaluwarsa') {
-            return 'Kedaluwarsa';
-        }
-        if ($trx->status_transaksi === 'no_show') {
-            return 'No Show';
-        }
-
-        if ((int) $trx->subtotal_ruangan > 0) {
-            if ($trx->checkInOut?->waktu_check_out !== null || $trx->status_transaksi === 'selesai') {
-                return 'Selesai';
-            }
-            if ($trx->checkInOut?->waktu_check_in !== null || $trx->status_transaksi === 'checkin') {
-                return 'Check-in';
-            }
-
-            return 'Terkonfirmasi';
-        }
-
-        if ($trx->detailMenu->isNotEmpty()) {
-            $hasPreparing = $trx->detailMenu->contains(
-                fn (DetailTransaksiMenu $dm) => in_array((string) $dm->status_penyajian, ['menunggu', 'diproses'], true)
-            );
-
-            return $hasPreparing ? 'Disiapkan' : 'Telah disajikan';
-        }
-
-        return $trx->status_transaksi === 'selesai' ? 'Selesai' : 'Terkonfirmasi';
+        return TransactionStatus::resolve($trx)['label'];
     }
 
     private function resolveImageUrl(?string $path, string $fallback): string
@@ -1622,6 +1638,8 @@ class KasirController extends Controller
         }
 
         if (in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+
             return redirect()
                 ->route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1])
                 ->with('auto_print_receipt', true)
@@ -1674,11 +1692,15 @@ class KasirController extends Controller
             || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
 
         $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
         $result['status_transaksi'] = (string) $transaksi->status_transaksi;
         $result['status_pembayaran'] = (string) ($latestPayment?->status_pembayaran ?? 'menunggu');
         $result['paid'] = $isConfirmed;
 
         if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
             $result['receipt_url'] = $receiptUrl;
         }
 
@@ -1754,6 +1776,9 @@ class KasirController extends Controller
             || in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true);
 
         $receiptUrl = route('kasir.receipt', ['transaksi' => $transaksi, 'autoprint' => 1]);
+        if ($isConfirmed) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -1822,6 +1847,10 @@ class KasirController extends Controller
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
             || in_array($latestPayment?->status_pembayaran, ['lunas', 'refund_sebagian', 'refund_penuh'], true);
 
+        if ($paid) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
+
         return response()->json([
             'ok' => true,
             'id_transaksi' => (int) $transaksi->id_transaksi,
@@ -1865,6 +1894,10 @@ class KasirController extends Controller
             : $transaksi->pembayaran;
         $paid = in_array($transaksi->status_transaksi, ['terkonfirmasi', 'checkin', 'selesai'], true)
             || $latestPayment?->status_pembayaran === 'lunas';
+
+        if ($paid) {
+            $this->armOneTimeReceiptAlert($request, $transaksi);
+        }
 
         return response()->json([
             'ok' => $paid,

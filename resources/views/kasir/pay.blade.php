@@ -51,11 +51,11 @@
             @elseif ($isConfirmed)
                 <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-extrabold self-start sm:self-center">
                     <iconify-icon icon="lucide:check-circle-2" width="16" height="16"></iconify-icon>
-                    Terkonfirmasi &amp; Lunas
+                    {{ \App\Support\TransactionStatus::resolve($transaksi)['label'] }}
                 </span>
             @else
                 <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-200 text-slate-700 font-sans text-xs font-extrabold self-start sm:self-center">
-                    Status: {{ ucfirst(str_replace('_', ' ', $transaksi->status_transaksi)) }}
+                    Status: {{ \App\Support\TransactionStatus::resolve($transaksi)['label'] }}
                 </span>
             @endif
         </div>
@@ -293,7 +293,7 @@
                             <iconify-icon icon="lucide:clock-alert" width="24" height="24"></iconify-icon>
                         </div>
                         <h2 class="font-sans text-lg font-extrabold text-[#1B3800]">
-                            Transaksi {{ ucfirst(str_replace('_', ' ', $transaksi->status_transaksi)) }}
+                            Transaksi {{ \App\Support\TransactionStatus::resolve($transaksi)['label'] }}
                         </h2>
                         <p class="font-body text-xs text-slate-600 leading-relaxed">
                             Slot ruangan dan poin yang sempat ditahan sudah dilepas kembali.

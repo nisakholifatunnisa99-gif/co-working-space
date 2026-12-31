@@ -46,10 +46,13 @@
                 </p>
             </div>
 
-            <span
-                class="self-start sm:self-auto px-4 py-1.5 rounded-full bg-orange-100 text-orange-700 font-sans text-xs font-bold shrink-0"
-                x-text="`${pendingCount} Menunggu Keputusan`"
-            ></span>
+            <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+                <span
+                    class="px-4 py-1.5 rounded-full bg-orange-100 text-orange-700 font-sans text-xs font-bold"
+                    x-text="`${pendingCount} Menunggu Keputusan`"
+                ></span>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan perbandingan perubahan'])
+            </div>
         </div>
 
         {{-- Filter Bar --}}
@@ -136,7 +139,7 @@
                     </div>
 
                     {{-- Tabel Perbandingan Field --}}
-                    <div class="rounded-xl border border-slate-200 overflow-x-auto">
+                    <div x-show="viewMode === 'table'" class="rounded-xl border border-slate-200 overflow-x-auto">
                         <table class="w-full text-left border-collapse min-w-[520px]">
                             <thead>
                                 <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -155,6 +158,23 @@
                                 </template>
                             </tbody>
                         </table>
+                    </div>
+
+                    {{-- Mode Kartu Grid Perbandingan Field --}}
+                    <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        <template x-for="diff in item.diffs" :key="`card-${diff.field}`">
+                            <div :class="diff.changed ? 'border-[#C3E69A] bg-[#EEFAD9]/70' : 'border-slate-200 bg-[#F9FAF6]'" class="rounded-xl border p-3 space-y-1.5 font-body text-xs">
+                                <p class="font-mono font-bold text-[#1B3800]" x-text="diff.field"></p>
+                                <div class="text-[11px] text-slate-500">
+                                    <span class="font-semibold">Lama:</span>
+                                    <span x-text="diff.old"></span>
+                                </div>
+                                <div class="text-[11px]" :class="diff.changed ? 'font-bold text-[#1B3800]' : 'text-slate-700'">
+                                    <span class="font-semibold">Baru:</span>
+                                    <span x-text="diff.new"></span>
+                                </div>
+                            </div>
+                        </template>
                     </div>
 
                     {{-- Catatan Penolakan (Jika Ditolak) --}}
@@ -314,6 +334,7 @@
         function ownerApprovals() {
             return {
                 search: '',
+                viewMode: 'table',
                 statusFilter: 'all',
                 typeFilter: 'all',
                 dateFilter: '',

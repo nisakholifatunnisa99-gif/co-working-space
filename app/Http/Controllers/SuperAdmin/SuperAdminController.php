@@ -181,12 +181,21 @@ class SuperAdminController extends Controller
                 'email_terverifikasi_pada' => now(),
             ]);
 
-            $this->syncKasirShiftsOnUser(
-                $pengguna,
-                $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
-                $hasShiftIdKey ? ($validated['shift_id'] ?? null) : null,
-                $hasKasirShiftsKey || $hasShiftIdKey
+            $canManageShift = $this->rolePermissions->hasRoutePermission(
+                (string) ($actor?->peran ?? ''),
+                ['manajemen_shift'],
+                ['C', 'U'],
+                [Pengguna::PERAN_SUPERADMIN],
+                ['C', 'U', 'R', 'D', 'A']
             );
+            if ($canManageShift) {
+                $this->syncKasirShiftsOnUser(
+                    $pengguna,
+                    $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
+                    $hasShiftIdKey ? ($validated['shift_id'] ?? null) : null,
+                    $hasKasirShiftsKey || $hasShiftIdKey
+                );
+            }
 
             if ($pengguna->peran === Pengguna::PERAN_PELANGGAN) {
                 Poin::query()->firstOrCreate(
@@ -372,12 +381,21 @@ class SuperAdminController extends Controller
 
             $locked->save();
 
-            $this->syncKasirShiftsOnUser(
-                $locked,
-                $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
-                $shiftIdProvided ? ($validated['shift_id'] ?? null) : null,
-                $hasKasirShiftsKey || $shiftIdProvided
+            $canManageShift = $this->rolePermissions->hasRoutePermission(
+                (string) ($actor?->peran ?? ''),
+                ['manajemen_shift'],
+                ['C', 'U'],
+                [Pengguna::PERAN_SUPERADMIN],
+                ['C', 'U', 'R', 'D', 'A']
             );
+            if ($canManageShift) {
+                $this->syncKasirShiftsOnUser(
+                    $locked,
+                    $hasKasirShiftsKey ? ($validated['kasir_shifts'] ?? []) : null,
+                    $shiftIdProvided ? ($validated['shift_id'] ?? null) : null,
+                    $hasKasirShiftsKey || $shiftIdProvided
+                );
+            }
 
             if ($locked->peran === Pengguna::PERAN_PELANGGAN) {
                 Poin::query()->firstOrCreate(
@@ -591,6 +609,21 @@ class SuperAdminController extends Controller
         ]);
 
         $actor = $request->user();
+
+        if (RolePermissionService::isLockedPermission($validated['module_code'], $validated['role'])
+            && array_diff(RolePermissionService::REQUIRED_SUPERADMIN_SYSTEM_PERMS, $validated['perms']) !== []
+        ) {
+            $message = 'Hak akses Superadmin pada Manajemen Hak Akses wajib aktif agar Superadmin tidak terkunci dari sistem.';
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => $message,
+                    'errors' => ['perms' => [$message]],
+                ], 422);
+            }
+
+            return redirect()->route('superadmin.permissions')->with('error', $message);
+        }
 
         $updated = DB::transaction(function () use ($validated, $actor, $request): array {
             $result = $this->rolePermissions->updateRoleModulePermission(

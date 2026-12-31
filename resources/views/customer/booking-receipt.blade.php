@@ -35,7 +35,8 @@
         $selesaiWib = $transaksi->waktu_selesai?->copy()->timezone($tz)->locale('id');
         $createdWib = $transaksi->tanggal_dibuat?->copy()->timezone($tz)->locale('id');
         $seatCodes = $transaksi->detailKursi->map(fn ($dk) => $dk->kursi?->kode_kursi)->filter()->implode(', ');
-        $statusLabel = strtoupper(str_replace('_', ' ', (string) $transaksi->status_transaksi));
+        $resolvedStatus = \App\Support\TransactionStatus::resolve($transaksi);
+        $statusLabel = $resolvedStatus['label'];
         $scheduleText = ($mulaiWib?->translatedFormat('d M Y') . ', ' . ($mulaiWib?->format('H:i') ?? '-') . ' – ' . ($selesaiWib?->format('H:i') ?? '-') . ' WIB');
         $createdText = $createdWib ? $createdWib->translatedFormat('d M Y, H:i') . ' WIB' : '-';
         $paymentText = $pembayaran
@@ -47,149 +48,14 @@
             'is_menu_order' => $isMenuOrder,
             'receipt_title' => $isMenuOrder ? 'Struk Pesanan' : 'Struk Booking',
             'code_label' => $isMenuOrder ? 'NOMOR PESANAN' : 'KODE BOOKING',
-            'kode_transaksi' => (string) $transaksi->kode_transaksi,
-            'nomor_invoice' => $transaksi->nomor_invoice ? (string) $transaksi->nomor_invoice : null,
-            'waktu_transaksi' => $createdText,
-            'status' => $statusLabel,
-            'nama_pemesan' => (string) ($transaksi->nama_tamu ?? $transaksi->pelanggan?->nama ?? '-'),
-            'lokasi_antar' => $menuLokasiAntar . ($menuKodeKursi !== '' ? ' · ' . $menuKodeKursi : ''),
-            'ruangan' => (string) ($transaksi->ruangan?->nama_ruangan ?? '-'),
-            'jadwal' => $scheduleText,
-            'kursi' => $seatCodes !== '' ? $seatCodes : null,
-            'metode_bayar' => $paymentText,
-            'items' => $transaksi->detailMenu->map(fn ($item): array => [
-                'label' => $item->jumlah . '× ' . $item->nama_item_saat_pesan,
-                'sub' => ((int) $item->subtotal === 0 && (int) $item->jumlah_gratis > 0)
-                    ? 'Gratis (Bonus Ruangan)'
-                    : ((int) $item->harga_satuan_saat_pesan > 0 ? '@ Rp ' . number_format((int) $item->harga_satuan_saat_pesan, 0, ',', '.') : ''),
-                'value' => (int) $item->subtotal === 0
-                    ? 'Gratis Rp 0'
-                    : 'Rp ' . number_format((int) $item->subtotal, 0, ',', '.'),
-            ])->values()->all(),
-            'subtotal_ruangan_num' => (int) $transaksi->subtotal_ruangan,
-            'subtotal_menu_num' => (int) $transaksi->subtotal_menu,
-            'subtotal_ruangan' => 'Rp ' . number_format((int) $transaksi->subtotal_ruangan, 0, ',', '.'),
-            'subtotal_menu' => 'Rp ' . number_format((int) $transaksi->subtotal_menu, 0, ',', '.'),
-            'diskon_poin_label' => (int) $transaksi->nilai_diskon_poin > 0
-                ? 'Diskon Poin (' . (int) $transaksi->poin_digunakan . ' poin)'
-                : null,
-            'diskon_poin' => (int) $transaksi->nilai_diskon_poin > 0
-                ? '- Rp ' . number_format((int) $transaksi->nilai_diskon_poin, 0, ',', '.')
-                : null,
-            'pajak' => (int) $transaksi->pajak > 0
-                ? 'Rp ' . number_format((int) $transaksi->pajak, 0, ',', '.')
-                : null,
-            'total_bayar' => 'Rp ' . number_format((int) $transaksi->total_bayar, 0, ',', '.'),
-            'poin_didapatkan' => (int) $transaksi->poin_didapatkan,
-        ];
-    @endphp
-
-    <script type="application/json" id="receipt-export-data">@json($receiptExportData)</script>
-
-    {{-- Alert Tengah: Ceklis + "Struk berhasil dicetak" --}}
-    <div
-        id="receipt-printed-alert"
-        role="alert"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 transition-opacity duration-200 print:hidden"
-    >
-        <div class="w-full max-w-[290px] sm:max-w-xs rounded-2xl bg-white border border-slate-200 shadow-xl px-6 py-7 flex flex-col items-center text-center gap-3.5">
-            <div class="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center">
-                <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12"/>
-                </svg>
-            </div>
-            <p class="text-base font-bold text-[#1B3800]" style="font-family:'Plus Jakarta Sans',sans-serif;">
-                Struk berhasil dicetak
-            </p>
-        </div>
-    </div>
-
-    <div class="max-w-lg mx-auto space-y-4">
-        {{-- Baris Tombol Kembali di Atas & Badge Struk Tercetak --}}
-        <div class="flex items-center justify-between gap-3 print:hidden">
-            <a
-                href="{{ route('customer.orders') }}"
-                class="group inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full border border-[#C3E69A] bg-white hover:bg-[#F7FAF1] hover:border-[#94DD22] text-[#1B3800] text-xs font-bold shadow-2xs transition-all duration-200 active:scale-95 whitespace-nowrap"
-            >
-                <span class="w-6 h-6 rounded-full bg-[#F4F6EE] group-hover:bg-[#94DD22] text-[#1B3800] flex items-center justify-center transition-colors shrink-0">
-                    <svg class="w-3.5 h-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
-                    </svg>
-                </span>
-                <span>Kembali</span>
-            </a>
-
-            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold whitespace-nowrap">
-                <span>&#10003;</span>
-                <span>Struk Tercetak</span>
-            </span>
-        </div>
-
-        {{-- Kartu Struk Utama --}}
-        <div class="receipt-shell relative bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-[#1B3800]/5 overflow-hidden print:shadow-none">
-            {{-- Header Brand --}}
-            <div class="relative bg-gradient-to-br from-[#1B3800] via-[#1B3800] to-[#274F03] px-5 sm:px-7 py-5 text-white print:bg-none print:bg-white print:text-[#1B3800] print:border-b print:border-slate-300">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-11 h-11 rounded-2xl bg-white p-1.5 shadow-sm shrink-0 flex items-center justify-center print:border print:border-slate-200">
-                            <img src="{{ asset('images/logo-dark.png') }}" alt="Pangrango Space" class="w-full h-full object-contain">
+                        <span class="font-mono font-extrabold text-[#1B3800]">{{ $transaksi->orderNumber() }}</span>
+                    </div>
+                    @if ($transaksi->kode_transaksi !== $transaksi->orderNumber())
+                        <div>
+                            <span class="block text-[11px] text-slate-500">Kode Transaksi</span>
+                            <span class="font-mono font-bold text-[#1B3800] break-all">{{ $transaksi->kode_transaksi }}</span>
                         </div>
-                        <div class="min-w-0">
-                            <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94DD22] print:text-[#5b8e09]">
-                                Pangrango Space &bull; Coffee &amp; Work
-                            </p>
-                            <h1 class="mt-0.5 text-lg sm:text-xl font-extrabold tracking-tight leading-tight" style="font-family:'Plus Jakarta Sans',sans-serif;">
-                                {{ $isMenuOrder ? 'Struk Pesanan' : 'Struk Booking' }}
-                            </h1>
-                            <p class="mt-0.5 text-[11px] text-white/75 print:text-slate-500 truncate">
-                                Jl. Pinus Tinggi No. 27, Bogor
-                            </p>
-                        </div>
-                    </div>
-
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#94DD22] text-[#1B3800] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-xs">
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#1B3800]"></span>
-                        <span>{{ str_replace('_', ' ', $transaksi->status_transaksi) }}</span>
-                    </span>
-                </div>
-            </div>
-
-            {{-- Kotak Kode Tiket + Perforasi --}}
-            <div class="relative px-5 sm:px-7 pt-5 pb-4 bg-white">
-                <div class="rounded-2xl border border-[#C3E69A] bg-[#F7FAF1] px-4 sm:px-5 py-4 text-center">
-                    <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#5b8e09]">
-                        {{ $isMenuOrder ? 'Nomor Pesanan' : 'Kode Booking' }}
-                    </p>
-                    <p class="mt-1 font-mono text-lg sm:text-xl font-extrabold text-[#1B3800] tracking-wider break-all select-all">
-                        {{ $transaksi->kode_transaksi }}
-                    </p>
-                    <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-600">
-                        @if ($transaksi->nomor_invoice)
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-600 break-all">
-                                Invoice: {{ $transaksi->nomor_invoice }}
-                            </span>
-                        @endif
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-medium text-slate-600">
-                            {{ $createdText }}
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            {{-- Garis Perforasi Tiket --}}
-            <div class="relative flex items-center px-5 sm:px-7">
-                <span class="receipt-notch -ml-8 w-5 h-5 rounded-full bg-[#F4F6EE] border-r border-slate-200/90 shrink-0"></span>
-                <div class="flex-1 border-t-2 border-dashed border-slate-200"></div>
-                <span class="receipt-notch -mr-8 w-5 h-5 rounded-full bg-[#F4F6EE] border-l border-slate-200/90 shrink-0"></span>
-            </div>
-
-            <div class="px-5 sm:px-7 py-5 space-y-5">
-                {{-- Metadata Transaksi --}}
-                <div class="rounded-2xl bg-slate-50/80 border border-slate-200/75 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div>
-                        <span class="block text-[11px] text-slate-500">Nomor Pesanan</span>
-                        <span class="font-mono font-bold text-[#1B3800] break-all">{{ $transaksi->kode_transaksi }}</span>
-                    </div>
+                    @endif
                     <div>
                         <span class="block text-[11px] text-slate-500">Nama Pemesan</span>
                         <span class="font-bold text-[#1B3800]">{{ $transaksi->nama_tamu ?? $transaksi->pelanggan?->nama }}</span>
@@ -412,7 +278,8 @@
                 const innerPad = 28;
 
                 const detailRows = [
-                    ['Nomor Pesanan', data.kode_transaksi, true],
+                    ['Nomor Pesanan', data.nomor_pesanan || data.kode_transaksi, true],
+                    ...(data.kode_transaksi && data.kode_transaksi !== data.nomor_pesanan ? [['Kode Transaksi', data.kode_transaksi, true]] : []),
                     ['Nama Pemesan', data.nama_pemesan, false],
                     ['Waktu', data.waktu_transaksi || '-', false],
                 ];

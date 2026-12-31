@@ -116,7 +116,8 @@ class AutoCheckoutExpiredBookingsTest extends TestCase
                 ->assertViewHas('roomOrders', function (array $roomOrders) use ($trx): bool {
                     foreach ($roomOrders as $order) {
                         if (($order['code'] ?? null) === $trx->kode_transaksi) {
-                            return ($order['status'] ?? null) === 'Check-out'
+                            return ($order['status'] ?? null) === 'Selesai (Check-out)'
+                                && ($order['status_key'] ?? null) === 'check_out'
                                 && ($order['checkout_time'] ?? null) === '13:00 WIB';
                         }
                     }

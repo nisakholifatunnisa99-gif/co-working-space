@@ -188,9 +188,6 @@
             <p class="font-sans text-xs font-bold text-[#1B3800]">
                 {{ $userName }}
             </p>
-            <p class="font-body text-[11px] text-slate-500 mt-0.5">
-                {{ $userMeta }}
-            </p>
 
             @if (Route::has('logout'))
                 <form action="{{ route('logout') }}" method="POST" class="mt-3">

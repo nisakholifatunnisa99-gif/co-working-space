@@ -23,6 +23,7 @@
     <div
         x-data="{
             search: '',
+            viewMode: 'table',
             dateFilter: '',
             roleFilter: 'all',
             moduleFilter: 'all',
@@ -147,12 +148,15 @@
 
         {{-- Tabel Riwayat Aktivitas --}}
         <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div class="px-5 py-4 flex items-center justify-between gap-2 border-b border-slate-100">
-                <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Riwayat Aktivitas</h2>
-                <span class="font-body text-xs text-slate-500" x-text="`Menampilkan ${filtered.length} catatan terbaru`"></span>
+            <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100">
+                <div>
+                    <h2 class="font-sans text-base font-extrabold text-[#1B3800]">Riwayat Aktivitas</h2>
+                    <span class="font-body text-xs text-slate-500" x-text="`Menampilkan ${filtered.length} catatan terbaru`"></span>
+                </div>
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan audit log'])
             </div>
 
-            <div class="overflow-x-auto">
+            <div x-show="viewMode === 'table'" class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[740px]">
                     <thead>
                         <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -203,14 +207,46 @@
                 </table>
             </div>
 
+            {{-- Mode Kartu Grid Audit Log --}}
+            <div x-cloak x-show="viewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                <template x-for="(log, idx) in paginated" :key="`card-${log.id ?? idx}`">
+                    <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 flex flex-col justify-between gap-3 hover:border-[#C3E69A] transition-colors">
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-mono text-[11px] text-slate-500" x-text="log.timestamp"></span>
+                                <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-bold" x-text="log.role"></span>
+                            </div>
+                            <div>
+                                <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="log.user"></p>
+                                <p class="font-sans text-xs font-semibold text-slate-700 mt-1 leading-snug" x-text="log.activity"></p>
+                            </div>
+                        </div>
+                        <div class="pt-2.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-semibold text-slate-600" x-text="log.module"></span>
+                            <button
+                                @click="detailModal = log"
+                                type="button"
+                                class="px-3.5 py-1 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+                            >
+                                Detail
+                            </button>
+                        </div>
+                    </article>
+                </template>
+                <div x-cloak x-show="paginated.length === 0" class="sm:col-span-2 xl:col-span-3 py-10 px-5 text-center text-xs text-slate-400">
+                    <span x-show="logs.length === 0">Belum ada catatan audit log di database.</span>
+                    <span x-show="logs.length > 0">Tidak ada catatan aktivitas yang cocok dengan filter.</span>
+                </div>
+            </div>
+
             <div class="px-5 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
                 <span x-text="`Halaman ${page} dari ${totalPages} (${filtered.length} aktivitas)`"></span>
-                <div class="flex items-center gap-1.5">
-                    <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+                <div class="flex flex-wrap items-center justify-center sm:justify-end gap-1.5">
+                    <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="h-9 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 inline-flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer">Sebelumnya</button>
                     <template x-for="p in totalPages" :key="p">
-                        <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                        <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'" type="button" class="w-9 h-9 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center transition-all active:scale-95 cursor-pointer" x-text="p"></button>
                     </template>
-                    <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                    <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="h-9 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 inline-flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer">Berikutnya</button>
                 </div>
             </div>
         </div>

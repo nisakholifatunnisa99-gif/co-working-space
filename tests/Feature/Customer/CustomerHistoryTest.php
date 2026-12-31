@@ -282,12 +282,15 @@ class CustomerHistoryTest extends TestCase
         $this->actingAs($pelanggan)
             ->get(route('customer.orders'))
             ->assertStatus(200)
+            ->assertSee($menuTx->orderNumber())
+            ->assertSee($expiredRoomTx->orderNumber())
             ->assertSee('MNU-HIST-001')
             ->assertSee('INV-MNU-001')
             ->assertSee($menu->nama_menu)
             ->assertSee('PGW-EXPIRED-002')
             ->assertSee('Kedaluwarsa')
             ->assertSee('A1')
+            ->assertSee('Lihat Struk')
             ->assertDontSee('PGW-OTHER-SECRET-999');
 
         // Cek halaman Dashboard Pelanggan terhubung ke Riwayat Pesanan & Riwayat Poin

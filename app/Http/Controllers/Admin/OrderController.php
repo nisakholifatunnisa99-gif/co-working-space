@@ -7,6 +7,7 @@ use App\Models\DetailTransaksiMenu;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Services\AutoCheckoutService;
+use App\Support\TransactionStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -58,6 +59,8 @@ class OrderController extends Controller
                 ->sortByDesc(fn (Pembayaran $p) => ($p->waktu_bayar ?? $p->tanggal_dibuat)?->timestamp ?? 0)
                 ->first();
 
+            $resolvedStatus = TransactionStatus::resolve($trx);
+
             return [
                 'id' => (int) $trx->id_transaksi,
                 'code' => (string) $trx->kode_transaksi,
@@ -68,7 +71,10 @@ class OrderController extends Controller
                 'detail' => $this->formatOrderItems($trx),
                 'method' => $this->formatPaymentMethod($payment, $trx),
                 'total' => (int) $trx->total_bayar,
-                'status' => $this->resolveTransactionStatus($trx),
+                'status' => $resolvedStatus['label'],
+                'status_key' => $resolvedStatus['key'],
+                'is_completed' => $resolvedStatus['is_completed'],
+                'badge_class' => $resolvedStatus['badge_class'],
                 'receipt_url' => route('admin.orders.receipt', $trx),
             ];
         })->values()->all();
@@ -261,38 +267,6 @@ class OrderController extends Controller
 
     private function resolveTransactionStatus(Transaksi $trx): string
     {
-        if ($trx->status_transaksi === 'menunggu_pembayaran') {
-            return 'Menunggu Bayar';
-        }
-        if ($trx->status_transaksi === 'dibatalkan') {
-            return 'Dibatalkan';
-        }
-        if ($trx->status_transaksi === 'kedaluwarsa') {
-            return 'Kedaluwarsa';
-        }
-        if ($trx->status_transaksi === 'no_show') {
-            return 'No Show';
-        }
-
-        if ((int) $trx->subtotal_ruangan > 0) {
-            if ($trx->checkInOut?->waktu_check_out !== null || $trx->status_transaksi === 'selesai') {
-                return 'Selesai';
-            }
-            if ($trx->checkInOut?->waktu_check_in !== null || $trx->status_transaksi === 'checkin') {
-                return 'Check-in';
-            }
-
-            return 'Booked';
-        }
-
-        if ($trx->detailMenu->isNotEmpty()) {
-            $hasPreparing = $trx->detailMenu->contains(
-                fn (DetailTransaksiMenu $dm) => in_array((string) $dm->status_penyajian, ['menunggu', 'diproses'], true)
-            );
-
-            return $hasPreparing ? 'Disiapkan' : 'Telah disajikan';
-        }
-
-        return $trx->status_transaksi === 'selesai' ? 'Selesai' : 'Terkonfirmasi';
+        return TransactionStatus::resolve($trx)['label'];
     }
 }

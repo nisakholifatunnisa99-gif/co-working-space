@@ -169,20 +169,26 @@ class KasirPosAndStatusTest extends TestCase
             LogAudit::query()->where('aksi', 'kasir_create_menu_order')->where('id_target', $trxId)->exists()
         );
 
-        // 7. Halaman struk transaksi dapat dibuka (hanya Unduh Struk, tanpa Cetak Struk/PDF & tanpa Buat Transaksi Baru)
+        // 7. Halaman struk transaksi dapat dibuka (tanpa Unduh Struk, alert struk tampil 1x setelah bayar lalu tidak muncul lagi saat dibuka ulang)
         $this->actingAs($kasir)
             ->get(route('kasir.receipt', $trx))
             ->assertOk()
+            ->assertSee($trx->orderNumber())
             ->assertSee($trx->kode_transaksi)
             ->assertSee('Budi Santoso')
             ->assertSee('Less ice')
             ->assertSee('Kembalian')
             ->assertSee('Struk berhasil dicetak')
-            ->assertSee('Unduh Struk')
+            ->assertDontSee('Unduh Struk')
             ->assertDontSee('Cetak Struk')
             ->assertDontSee('Buat Transaksi Baru')
             ->assertDontSee('+ Pesan Menu')
             ->assertDontSee('+ Pesan Ruangan');
+
+        $this->actingAs($kasir)
+            ->get(route('kasir.receipt', $trx))
+            ->assertOk()
+            ->assertDontSee('Struk berhasil dicetak');
 
         // 8. Halaman Perubahan Status Transaksi menampilkan kolom Nomor Pesanan & Waktu
         $this->actingAs($kasir)
@@ -549,13 +555,14 @@ class KasirPosAndStatusTest extends TestCase
 
         $trx = Transaksi::query()->findOrFail((int) $orderRes->json('id_transaksi'));
 
-        // Tandai Telah Disajikan
+        // Tandai Selesai (Telah Disajikan)
         $this->actingAs($kasir)
             ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'disajikan'])
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Telah Disajikan',
+                'status' => 'Selesai (Telah Disajikan)',
+                'status_key' => 'telah_disajikan',
                 'status_transaksi' => 'selesai',
             ]);
 
@@ -568,13 +575,14 @@ class KasirPosAndStatusTest extends TestCase
             LogAudit::query()->where('aksi', 'kasir_update_menu_status')->where('id_target', $trx->id_transaksi)->exists()
         );
 
-        // Kembalikan ke Sedang Disiapkan
+        // Kembalikan ke Disiapkan
         $this->actingAs($kasir)
             ->patchJson(route('kasir.status.menu.update', $trx), ['status' => 'diproses'])
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Sedang Disiapkan',
+                'status' => 'Disiapkan',
+                'status_key' => 'disiapkan',
                 'status_transaksi' => 'terkonfirmasi',
             ]);
 
@@ -640,7 +648,8 @@ class KasirPosAndStatusTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'Check-out',
+                'status' => 'Selesai (Check-out)',
+                'status_key' => 'check_out',
                 'status_transaksi' => 'selesai',
             ]);
 
@@ -671,7 +680,8 @@ class KasirPosAndStatusTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'status' => 'No Show',
+                'status' => 'Selesai (No Show)',
+                'status_key' => 'no_show',
                 'status_transaksi' => 'no_show',
             ]);
 

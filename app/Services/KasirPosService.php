@@ -948,7 +948,9 @@ class KasirPosService
                 }
             }
 
-            $label = $targetStatus === 'disajikan' ? 'Telah Disajikan' : 'Sedang Disiapkan';
+            $label = $targetStatus === 'disajikan'
+                ? \App\Support\TransactionStatus::LABEL_SERVED
+                : \App\Support\TransactionStatus::LABEL_PREPARING;
 
             RiwayatStatusTransaksi::query()->create([
                 'id_transaksi' => $locked->id_transaksi,

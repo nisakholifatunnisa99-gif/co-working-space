@@ -257,12 +257,39 @@ class SuperAdminAccountAndPermissionTest extends TestCase
         $superadmin = Pengguna::factory()->peran(Pengguna::PERAN_SUPERADMIN)->create();
         $service = app(RolePermissionService::class);
 
-        // Pastikan seluruh modul (termasuk laporan produktivitas & ekspornya) tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
+        // Pastikan seluruh modul (termasuk laporan produktivitas, ekspornya, dan modul Super Admin) tersimpan di tabel pengaturan_sistem (kunci: matriks_hak_akses)
         $matrix = $service->getMatrix();
-        $this->assertCount(33, $matrix);
+        $this->assertCount(36, $matrix);
         $this->assertDatabaseHas('pengaturan_sistem', [
             'kunci_pengaturan' => RolePermissionService::SETTING_KEY,
         ]);
+
+        // Pastikan 5 modul baru tersedia dan Superadmin terkunci wajib pada manajemen_hak_akses
+        $codes = array_column($matrix, 'code');
+        foreach ([
+            'ekspor_laporan_produktivitas_excel',
+            'ekspor_laporan_produktivitas_pdf',
+            'manajemen_akun',
+            'manajemen_hak_akses',
+            'manajemen_shift',
+        ] as $requiredCode) {
+            $this->assertContains($requiredCode, $codes);
+        }
+
+        $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'manajemen_hak_akses',
+            'role' => 'superadmin',
+            'perms' => [],
+        ])->assertStatus(422)->assertJsonValidationErrors('perms');
+
+        $this->actingAs($superadmin)->putJson(route('superadmin.permissions.update'), [
+            'module_code' => 'manajemen_hak_akses',
+            'role' => 'superadmin',
+            'perms' => ['R'],
+        ])->assertStatus(422)->assertJsonValidationErrors('perms');
+
+        $this->assertTrue($service->hasPermission(Pengguna::PERAN_SUPERADMIN, 'manajemen_hak_akses', 'R'));
+        $this->assertTrue($service->hasPermission(Pengguna::PERAN_SUPERADMIN, 'manajemen_hak_akses', 'U'));
 
         // Ubah langsung di DB lalu pastikan halaman /superadmin/hak-akses menampilkan data DB tersebut
         $setting = PengaturanSistem::query()->where('kunci_pengaturan', RolePermissionService::SETTING_KEY)->firstOrFail();

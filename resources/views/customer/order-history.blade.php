@@ -14,6 +14,7 @@
     $allCount = count($orders);
     $roomCount = collect($orders)->where('type', 'ruangan')->count();
     $menuCount = collect($orders)->where('type', 'menu')->count();
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
 @endphp
 
 @section('title', 'Riwayat Pesanan — Pangrango Space')
@@ -24,7 +25,7 @@
             return {
                 activeType: 'all',
                 search: '',
-                status: 'all',
+                status: 'semua',
                 dateStart: '',
                 dateEnd: '',
                 perPage: 10,
@@ -36,9 +37,14 @@
                 get hasActiveFilter() {
                     return this.activeType !== 'all'
                         || this.search.trim() !== ''
-                        || this.status !== 'all'
+                        || (this.status !== 'semua' && this.status !== 'all')
                         || this.dateStart !== ''
                         || this.dateEnd !== '';
+                },
+                matchesStatus(o) {
+                    if (this.status === 'semua' || this.status === 'all') return true;
+                    if (this.status === 'selesai') return Boolean(o.is_completed);
+                    return o.status_key === this.status || o.status === this.status;
                 },
                 get dateRangeError() {
                     if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -51,7 +57,7 @@
                     const q = this.search.trim().toLowerCase();
                     return this.orders.filter((o) =>
                         (this.activeType === 'all' || o.type === this.activeType) &&
-                        (this.status === 'all' || o.status === this.status) &&
+                        this.matchesStatus(o) &&
                         (!q || `${o.code} ${o.invoice || ''} ${o.title} ${o.type_label} ${o.search_blob || ''}`.toLowerCase().includes(q)) &&
                         (!this.dateStart || o.date >= this.dateStart) &&
                         (!this.dateEnd || o.date <= this.dateEnd)
@@ -76,7 +82,7 @@
                 resetFilters() {
                     this.activeType = 'all';
                     this.search = '';
-                    this.status = 'all';
+                    this.status = 'semua';
                     this.dateStart = '';
                     this.dateEnd = '';
                     this.currentPage = 1;
@@ -119,7 +125,7 @@
                     Riwayat Pesanan (Ruangan &amp; Menu)
                 </h1>
                 <p class="mt-1 font-body text-xs sm:text-sm text-slate-600">
-                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau cetak struk booking.
+                    Pantau seluruh transaksi booking ruangan &amp; pesanan menu Anda, selesaikan pembayaran hold, atau lihat struk booking.
                 </p>
             </div>
 
@@ -156,7 +162,7 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <p class="font-body text-[11px] text-slate-500">Menunggu Bayar</p>
+                <p class="font-body text-[11px] text-slate-500">Menunggu Pembayaran</p>
                 <p class="mt-1.5 font-sans text-2xl font-extrabold text-amber-700">
                     {{ number_format($orderSummary->waiting) }}
                 </p>
@@ -164,7 +170,7 @@
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <p class="font-body text-[11px] text-slate-500">Terkonfirmasi / Selesai</p>
+                <p class="font-body text-[11px] text-slate-500">Aktif / Selesai</p>
                 <p class="mt-1.5 font-sans text-2xl font-extrabold text-emerald-700">
                     {{ number_format($orderSummary->active + $orderSummary->completed) }}
                 </p>
@@ -227,16 +233,9 @@
                 x-model="status"
                 class="w-full lg:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-body text-xs text-[#1B3800] font-medium focus:outline-none focus:border-[#94DD22] cursor-pointer"
             >
-                <option value="all">Semua Status</option>
-                <option value="Menunggu Bayar">Menunggu Bayar</option>
-                <option value="Terkonfirmasi">Terkonfirmasi</option>
-                <option value="Sedang Disiapkan">Sedang Disiapkan</option>
-                <option value="Sedang Check-in">Sedang Check-in</option>
-                <option value="Telah Disajikan">Telah Disajikan</option>
-                <option value="Selesai">Selesai</option>
-                <option value="Dibatalkan">Dibatalkan</option>
-                <option value="Kedaluwarsa">Kedaluwarsa</option>
-                <option value="No Show">No Show</option>
+                @foreach ($statusOptions as $opt)
+                    <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                @endforeach
             </select>
 
             <div class="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full lg:w-auto">
@@ -263,10 +262,10 @@
                 <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#C3E69A]">
                     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                         <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A] font-mono text-[11px] font-bold text-[#1B3800]">
-                                    <span>No. Pesanan:</span>
-                                    <span x-text="order.code"></span>
+                            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#F4F6EE] border border-[#C3E69A] font-mono text-xs sm:text-sm font-extrabold text-[#1B3800]">
+                                    <span class="font-sans text-[11px] font-bold text-slate-600">No. Pesanan:</span>
+                                    <span x-text="order.order_number" class="tracking-tight"></span>
                                 </span>
                                 <span class="font-body text-[11px] text-slate-500" x-text="`${order.type_label} · ${order.date_label} · ${order.time_label}`"></span>
                             </div>
@@ -323,12 +322,12 @@
 
                                 <template x-if="order.can_view_receipt && order.receipt_url">
                                     <a
-                                        :href="`${order.receipt_url}?auto_print=1`"
+                                        :href="order.receipt_url"
                                         target="_blank"
-                                        class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                                        class="px-4 py-1.5 rounded-full bg-[#1B3800] hover:bg-[#274f02] active:scale-95 text-white font-sans text-xs font-bold transition-all inline-flex items-center gap-1.5"
                                     >
-                                        <iconify-icon icon="lucide:printer" width="14" height="14"></iconify-icon>
-                                        <span>Cetak Struk</span>
+                                        <iconify-icon icon="lucide:file-text" width="14" height="14"></iconify-icon>
+                                        <span>Lihat Struk</span>
                                     </a>
                                 </template>
                             </div>
@@ -353,13 +352,19 @@
                     </div>
 
                     <div x-cloak x-show="order.expanded" x-transition class="mt-4">
-                        <div class="rounded-2xl bg-[#F4F6EE] p-4 space-y-1.5 font-body text-xs text-[#333333]">
-                            <template x-for="(value, label) in order.details" :key="label">
-                                <p class="leading-relaxed">
-                                    <span class="font-bold text-[#1B3800]" x-text="`${label}:`"></span>
-                                    <span x-text="value"></span>
-                                </p>
-                            </template>
+                        <div class="rounded-2xl bg-[#F4F6EE] border border-[#C3E69A]/70 p-4 space-y-2.5 font-body text-xs text-[#333333]">
+                            <div class="pb-2.5 border-b border-[#C3E69A]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                <span class="font-sans text-[11px] font-bold uppercase tracking-wider text-[#5b8e09]">Nomor Pesanan</span>
+                                <span class="font-mono text-base sm:text-lg font-extrabold text-[#1B3800] tracking-tight" x-text="order.order_number"></span>
+                            </div>
+                            <div class="space-y-1.5">
+                                <template x-for="(value, label) in order.details" :key="label">
+                                    <p x-show="label !== 'Nomor Pesanan'" class="leading-relaxed">
+                                        <span class="font-bold text-[#1B3800]" x-text="`${label}:`"></span>
+                                        <span x-text="value"></span>
+                                    </p>
+                                </template>
+                            </div>
                         </div>
                     </div>
                 </div>

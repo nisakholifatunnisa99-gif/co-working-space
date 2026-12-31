@@ -70,7 +70,7 @@ class BookingPaymentWebhookTest extends TestCase
             ->get(route('customer.orders'))
             ->assertStatus(200)
             ->assertSee($transaksi->kode_transaksi)
-            ->assertSee('Menunggu Bayar');
+            ->assertSee('Menunggu Pembayaran');
 
         // Anti-IDOR: pelanggan lain dilarang akses halaman bayar & struk
         $this->flushSession()->actingAs($otherCustomer)
@@ -129,7 +129,7 @@ class BookingPaymentWebhookTest extends TestCase
 
         Mail::assertSent(BookingConfirmedMail::class, fn (BookingConfirmedMail $m): bool => $m->hasTo($pelanggan->email));
 
-        // 4. Struk Booking (tanpa QR/barcode, tanpa Cetak PDF, unduh PNG) & Riwayat Pesanan menampilkan status Terkonfirmasi
+        // 4. Struk Booking (tanpa QR/barcode, tanpa Cetak PDF, unduh PNG; alert struk hanya tampil 1x setelah bayar)
         $this->actingAs($pelanggan)
             ->get(route('customer.bookings.receipt', $transaksi))
             ->assertStatus(200)
@@ -137,6 +137,7 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertSee('Kode Booking')
             ->assertSee('Struk berhasil dicetak')
             ->assertSee('Unduh Struk')
+            ->assertSee($transaksi->orderNumber())
             ->assertSee($transaksi->kode_transaksi)
             ->assertSee($transaksi->nomor_invoice)
             ->assertDontSee('Cetak Struk (PDF)')
@@ -145,10 +146,15 @@ class BookingPaymentWebhookTest extends TestCase
             ->assertDontSee('Simpan PDF');
 
         $this->actingAs($pelanggan)
+            ->get(route('customer.bookings.receipt', $transaksi))
+            ->assertStatus(200)
+            ->assertDontSee('Struk berhasil dicetak');
+
+        $this->actingAs($pelanggan)
             ->get(route('customer.orders'))
             ->assertStatus(200)
             ->assertSee($transaksi->kode_transaksi)
-            ->assertSee('Terkonfirmasi');
+            ->assertSee('Booked');
     }
 
     public function test_webhook_rejects_invalid_signature_guards_fraud_challenge_and_is_idempotent(): void

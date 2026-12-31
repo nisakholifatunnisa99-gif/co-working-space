@@ -10,6 +10,7 @@
         'tunai_count'        => 0,
     ];
     $orders = $orders ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
     $ordersConfig = [
         'orders' => $orders,
     ];
@@ -22,7 +23,8 @@
 
     <div
         x-data="{
-            status: 'all',
+            status: 'semua',
+            viewMode: 'table',
             dateStart: '',
             dateEnd: '',
             search: '',
@@ -39,12 +41,20 @@
             formatRupiah(n) {
                 return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
-            badgeClass(s) {
-                if (s === 'Disiapkan' || s === 'Menunggu Bayar') return 'bg-amber-100 text-amber-800';
-                if (s === 'Telah disajikan' || s === 'Selesai' || s === 'Check-in') return 'bg-[#D7F59E] text-[#1B3800]';
-                if (s === 'Booked' || s === 'Terkonfirmasi') return 'bg-[#94DD22]/40 text-[#1B3800]';
-                if (s === 'Dibatalkan' || s === 'Kedaluwarsa' || s === 'No Show') return 'bg-red-100 text-red-700';
+            badgeClass(s, statusKey = '') {
+                const key = statusKey || '';
+                if (key === 'menunggu_pembayaran' || s === 'Menunggu Pembayaran') return 'bg-amber-100 text-amber-800';
+                if (key === 'disiapkan' || s === 'Disiapkan') return 'bg-orange-100 text-orange-700';
+                if (key === 'booked' || s === 'Booked') return 'bg-[#94DD22]/40 text-[#1B3800]';
+                if (key === 'check_in' || s === 'Check-in') return 'bg-emerald-100 text-emerald-800';
+                if (['check_out', 'telah_disajikan'].includes(key) || ['Selesai (Check-out)', 'Selesai (Telah Disajikan)'].includes(s)) return 'bg-[#D7F59E] text-[#1B3800]';
+                if (['no_show', 'dibatalkan'].includes(key) || ['Selesai (No Show)', 'Dibatalkan'].includes(s)) return 'bg-red-100 text-red-700';
                 return 'bg-slate-200/80 text-slate-600';
+            },
+            matchesStatus(o) {
+                if (this.status === 'semua' || this.status === 'all') return true;
+                if (this.status === 'selesai') return Boolean(o.is_completed);
+                return o.status_key === this.status || o.status === this.status;
             },
             get dateRangeError() {
                 if (this.dateStart && this.dateEnd && this.dateEnd < this.dateStart) {
@@ -56,8 +66,8 @@
                 if (this.dateRangeError !== '') return [];
                 const q = this.search.trim().toLowerCase();
                 return this.orders.filter((o) =>
-                    (this.status === 'all' || o.status === this.status) &&
-                    (!q || `${o.code} ${o.customer} ${o.location} ${o.detail || ''} ${o.method || ''}`.toLowerCase().includes(q)) &&
+                    this.matchesStatus(o) &&
+                    (!q || `${o.code} ${o.customer} ${o.location} ${o.detail || ''} ${o.method || ''} ${o.status || ''}`.toLowerCase().includes(q)) &&
                     (!this.dateStart || (o.date && o.date >= this.dateStart)) &&
                     (!this.dateEnd || (o.date && o.date <= this.dateEnd))
                 );
@@ -117,16 +127,9 @@
             <div class="col-span-2 sm:col-span-1 lg:col-span-2">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
                 <select x-model="status" @change="page = 1" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
-                    <option value="all">Semua Status</option>
-                    <option value="Disiapkan">Disiapkan</option>
-                    <option value="Telah disajikan">Telah disajikan</option>
-                    <option value="Booked">Booked</option>
-                    <option value="Check-in">Check-in</option>
-                    <option value="Selesai">Selesai</option>
-                    <option value="Menunggu Bayar">Menunggu Bayar</option>
-                    <option value="Dibatalkan">Dibatalkan</option>
-                    <option value="Kedaluwarsa">Kedaluwarsa</option>
-                    <option value="No Show">No Show</option>
+                    @foreach ($statusOptions as $opt)
+                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="lg:col-span-3">
@@ -137,16 +140,19 @@
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Tanggal Akhir</label>
                 <input x-model="dateEnd" :min="dateStart || ''" @change="page = 1" type="date" class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
             </div>
-            <div class="col-span-2 lg:col-span-4">
+            <div class="col-span-2 lg:col-span-3">
                 <label class="block text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
                 <input x-model="search" @input="page = 1" type="search" placeholder="Cari nomor pesanan, pelanggan, atau meja..." class="w-full px-4 py-2 rounded-full bg-[#F4F6EE] text-xs text-[#333333] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+            </div>
+            <div class="col-span-2 lg:col-span-1 flex justify-end">
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat transaksi'])
             </div>
         </div>
 
         <div x-cloak x-show="dateRangeError !== ''" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700" x-text="dateRangeError"></div>
 
         {{-- Tabel Riwayat Transaksi --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[820px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -174,7 +180,7 @@
                             <td class="py-4 px-4 font-sans font-semibold text-slate-600 whitespace-nowrap" x-text="o.method"></td>
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(o.total)"></td>
                             <td class="py-4 px-4 whitespace-nowrap">
-                                <span :class="badgeClass(o.status)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="o.status"></span>
+                                <span :class="o.badge_class || badgeClass(o.status, o.status_key)" class="px-3 py-1 rounded-full text-[11px] font-bold" x-text="o.status"></span>
                             </td>
                             <td class="py-4 px-5 text-right whitespace-nowrap">
                                 <a
@@ -198,15 +204,55 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="o in paginated" :key="`card-${o.id || o.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="font-mono text-xs font-extrabold text-[#1B3800]" x-text="o.code"></p>
+                                <p class="text-[11px] text-slate-400 mt-0.5" x-text="o.time"></p>
+                            </div>
+                            <span :class="o.badge_class || badgeClass(o.status, o.status_key)" class="px-3 py-1 rounded-full text-[11px] font-bold shrink-0" x-text="o.status"></span>
+                        </div>
+                        <div>
+                            <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="o.customer"></p>
+                            <p class="text-[11px] text-slate-500" x-text="o.location"></p>
+                        </div>
+                        <p class="rounded-xl bg-[#F4F6EE]/80 px-3 py-2 text-xs text-slate-700 leading-relaxed" x-text="o.detail"></p>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <span class="block text-[10px] font-semibold uppercase tracking-wide text-slate-400" x-text="o.method"></span>
+                            <span class="font-mono text-sm font-extrabold text-[#1B3800]" x-text="formatRupiah(o.total)"></span>
+                        </div>
+                        <a
+                            :href="o.receipt_url"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold transition-all active:scale-95"
+                        >
+                            <iconify-icon icon="lucide:receipt" width="13" height="13" class="block"></iconify-icon>
+                            <span>Struk</span>
+                        </a>
+                    </div>
+                </article>
+            </template>
+            <div x-cloak x-show="filtered.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-5 text-center text-xs text-slate-500">
+                <span x-show="orders.length === 0">Belum ada transaksi di database.</span>
+                <span x-show="orders.length > 0">Tidak ada transaksi yang cocok dengan filter pencarian.</span>
+            </div>
+        </div>
+
         {{-- Pagination --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${page} dari ${totalPages} (${filtered.length} transaksi)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page === 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="page === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page === totalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </div>

@@ -11,6 +11,7 @@
     ];
 
     $transactions = $transactions ?? [];
+    $statusOptions = \App\Support\TransactionStatus::filterOptions();
 @endphp
 
 @section('title', 'Riwayat Transaksi Kasir — Pangrango Space')
@@ -21,7 +22,8 @@
     <div
         x-data="{
             search: '',
-            statusFilter: 'all',
+            statusFilter: 'semua',
+            viewMode: 'table',
             page: 1,
             perPage: 10,
             transactions: [],
@@ -35,37 +37,38 @@
             formatRupiah(n) {
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
             },
-            statusClass(status) {
-                if (status === 'Disiapkan' || status === 'Menunggu Bayar') {
+            statusClass(status, statusKey = '') {
+                const key = statusKey || '';
+                if (key === 'menunggu_pembayaran' || status === 'Menunggu Pembayaran') {
+                    return 'bg-amber-100 text-amber-800';
+                }
+                if (key === 'disiapkan' || status === 'Disiapkan') {
                     return 'bg-orange-100 text-orange-700';
                 }
-                if (status === 'Dibatalkan' || status === 'Kedaluwarsa' || status === 'No Show') {
+                if (key === 'booked' || status === 'Booked') {
+                    return 'bg-[#94DD22]/40 text-[#1B3800]';
+                }
+                if (key === 'check_in' || status === 'Check-in') {
+                    return 'bg-emerald-100 text-emerald-800';
+                }
+                if (['no_show', 'dibatalkan'].includes(key) || ['Selesai (No Show)', 'Dibatalkan'].includes(status)) {
                     return 'bg-red-100 text-red-700';
+                }
+                if (key === 'kedaluwarsa' || status === 'Kedaluwarsa') {
+                    return 'bg-slate-200/80 text-slate-600';
                 }
                 return 'bg-[#D7F59E] text-[#1B3800]';
             },
-            get statusOptions() {
-                const preferred = [
-                    'Disiapkan',
-                    'Telah disajikan',
-                    'Terkonfirmasi',
-                    'Check-in',
-                    'Selesai',
-                    'Menunggu Bayar',
-                    'Dibatalkan',
-                    'Kedaluwarsa',
-                    'No Show',
-                ];
-                const present = Array.from(new Set(this.transactions.map((t) => t.status).filter(Boolean)));
-                const ordered = preferred.filter((s) => present.includes(s));
-                const extras = present.filter((s) => !ordered.includes(s));
-                return [...ordered, ...extras];
+            matchesStatus(t) {
+                if (this.statusFilter === 'semua' || this.statusFilter === 'all') return true;
+                if (this.statusFilter === 'selesai') return Boolean(t.is_completed);
+                return t.status_key === this.statusFilter || t.status === this.statusFilter;
             },
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.transactions.filter((t) =>
-                    (this.statusFilter === 'all' || t.status === this.statusFilter) &&
-                    (!q || `${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q))
+                    this.matchesStatus(t) &&
+                    (!q || `${t.order_number || ''} ${t.code} ${t.customer} ${t.location} ${t.items} ${t.method} ${t.status}`.toLowerCase().includes(q))
                 );
             },
             get totalPages() {
@@ -93,13 +96,13 @@
 
         {{-- Filter Tanggal & Shift --}}
         <form method="GET" action="{{ route('kasir.transactions') }}" class="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                 @foreach (['pagi' => 'Shift Pagi', 'sore' => 'Shift Sore', 'semua' => 'Semua Shift'] as $shiftKey => $label)
                     <button
                         type="submit"
                         name="shift"
                         value="{{ $shiftKey }}"
-                        class="px-4 py-2 rounded-full text-xs font-sans font-bold border transition-colors cursor-pointer {{ ($selectedShift ?? 'semua') === $shiftKey ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#94DD22]' }}"
+                        class="px-2.5 sm:px-4 py-2 rounded-full text-[11px] sm:text-xs font-sans font-bold text-center whitespace-nowrap border transition-all active:scale-95 cursor-pointer {{ ($selectedShift ?? 'semua') === $shiftKey ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-[#F4F6EE] text-[#1B3800] border-slate-200 hover:border-[#94DD22]' }}"
                     >
                         {{ $label }}
                     </button>
@@ -159,7 +162,7 @@
 
         {{-- Filter Status & Search Bar di Atas Tabel --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-            <div class="sm:col-span-6">
+            <div class="sm:col-span-5">
                 <label for="kasir-trx-status-filter" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Status</label>
                 <div class="relative">
                     <select
@@ -168,10 +171,9 @@
                         @change="page = 1"
                         class="w-full appearance-none pl-4 pr-9 py-2 rounded-full bg-[#F4F6EE] text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
                     >
-                        <option value="all">Semua Status</option>
-                        <template x-for="st in statusOptions" :key="st">
-                            <option :value="st" x-text="st"></option>
-                        </template>
+                        @foreach ($statusOptions as $opt)
+                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                        @endforeach
                     </select>
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[#1B3800] pointer-events-none">
                         <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
@@ -179,7 +181,7 @@
                 </div>
             </div>
 
-            <div class="sm:col-span-6">
+            <div class="sm:col-span-5">
                 <label for="kasir-trx-search" class="block font-sans text-[11px] font-bold text-[#1B3800] mb-1">Cari Transaksi</label>
                 <div class="relative">
                     <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
@@ -195,10 +197,14 @@
                     >
                 </div>
             </div>
+
+            <div class="sm:col-span-2 flex justify-end">
+                @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat transaksi'])
+            </div>
         </div>
 
         {{-- Tabel Riwayat Transaksi --}}
-        <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <div x-show="viewMode === 'table'" class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[740px]">
                 <thead>
                     <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
@@ -215,7 +221,8 @@
                     <template x-for="row in paginated" :key="row.id ?? row.code">
                         <tr class="hover:bg-slate-50/70">
                             <td class="py-4 px-5">
-                                <p class="font-mono font-bold text-[#1B3800]" x-text="row.code"></p>
+                                <p class="font-mono font-extrabold text-sm text-[#1B3800]" x-text="row.order_number || '-'"></p>
+                                <p class="font-mono text-[11px] text-slate-500 mt-0.5" x-text="row.code"></p>
                                 <p class="text-[11px] text-slate-400 mt-0.5" x-text="row.time"></p>
                             </td>
                             <td class="py-4 px-4">
@@ -227,7 +234,7 @@
                             <td class="py-4 px-4 font-mono font-bold text-[#1B3800]" x-text="formatRupiah(row.total)"></td>
                             <td class="py-4 px-4">
                                 <span
-                                    :class="statusClass(row.status)"
+                                    :class="row.badge_class || statusClass(row.status, row.status_key)"
                                     class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                                     x-text="row.status"
                                 ></span>
@@ -253,15 +260,59 @@
             </table>
         </div>
 
+        {{-- Mode Kartu Grid --}}
+        <div x-cloak x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="row in paginated" :key="`card-${row.id ?? row.code}`">
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:border-[#C3E69A] transition-colors shadow-2xs">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-mono text-sm font-extrabold text-[#1B3800]" x-text="row.order_number || '-'"></p>
+                                <p class="font-mono text-[11px] font-semibold text-slate-500" x-text="row.code"></p>
+                                <p class="text-[11px] text-slate-400 mt-0.5" x-text="row.time"></p>
+                            </div>
+                            <span
+                                :class="row.badge_class || statusClass(row.status, row.status_key)"
+                                class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0"
+                                x-text="row.status"
+                            ></span>
+                        </div>
+                        <div>
+                            <p class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="row.customer"></p>
+                            <p class="text-[11px] text-slate-500" x-text="row.location"></p>
+                        </div>
+                        <p class="rounded-xl bg-[#F4F6EE]/80 px-3 py-2 font-body text-xs text-[#1B3800] leading-relaxed" x-text="row.items"></p>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <span class="block text-[10px] font-semibold uppercase tracking-wide text-slate-400" x-text="row.method"></span>
+                            <span class="font-mono text-sm font-extrabold text-[#1B3800]" x-text="formatRupiah(row.total)"></span>
+                        </div>
+                        <a
+                            :href="row.receipt_url"
+                            class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-[#D7F59E] text-[#1B3800] font-sans text-xs font-bold whitespace-nowrap transition-all active:scale-95"
+                        >
+                            <iconify-icon icon="lucide:receipt" width="13" height="13" class="block"></iconify-icon>
+                            <span>Struk</span>
+                        </a>
+                    </div>
+                </article>
+            </template>
+
+            <div x-cloak x-show="paginated.length === 0" class="md:col-span-2 xl:col-span-3 rounded-2xl border border-dashed border-slate-200 bg-white py-10 px-5 text-center text-xs text-slate-400">
+                Belum ada transaksi yang cocok dengan pencarian Anda.
+            </div>
+        </div>
+
         {{-- Pagination --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span x-text="`Menampilkan halaman ${Math.min(page, totalPages)} dari ${totalPages} (${filtered.length} transaksi)`"></span>
-            <div class="flex items-center gap-1.5">
-                <button @click="if (page > 1) page--" :disabled="page <= 1" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button @click="if (page > 1) page--" :disabled="page <= 1" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Sebelumnya</button>
                 <template x-for="p in totalPages" :key="p">
-                    <button @click="page = p" :class="Math.min(page, totalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 rounded-full border font-bold cursor-pointer" x-text="p"></button>
+                    <button @click="page = p" :class="Math.min(page, totalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200'" type="button" class="w-8 h-8 aspect-square shrink-0 rounded-full border font-bold inline-flex items-center justify-center cursor-pointer" x-text="p"></button>
                 </template>
-                <button @click="if (page < totalPages) page++" :disabled="page >= totalPages" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
+                <button @click="if (page < totalPages) page++" :disabled="page >= totalPages" type="button" class="h-8 px-3.5 rounded-full border border-slate-200 text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer">Berikutnya</button>
             </div>
         </div>
     </div>

@@ -13,6 +13,7 @@ use App\Models\PengaturanSistem;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
 use App\Services\AvailabilityService;
+use App\Services\CustomerContext;
 use App\Services\OnlineSpaceBookingService;
 use App\Services\PricingService;
 use App\Support\ApiResponse;
@@ -409,6 +410,9 @@ class OrderSpaceController extends Controller
             ->all();
 
         $isConfirmed = $transaksi->status_transaksi === 'terkonfirmasi';
+        if ($isConfirmed) {
+            app(CustomerContext::class)->armOneTimeCustomerReceiptAlert($request, $transaksi);
+        }
         $receiptUrl = route('customer.bookings.receipt', $transaksi);
 
         $payload = [

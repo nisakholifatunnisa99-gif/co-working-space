@@ -146,8 +146,8 @@
     <div id="riwayat-pesanan" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {{-- Kiri: Tabel Booking & Riwayat Kunjungan --}}
-        <div class="{{ $canOrderMenu ? 'lg:col-span-8' : 'lg:col-span-12' }} animate-fade-up">
-            <div class="flex items-baseline justify-between gap-4">
+        <div x-data="{ viewMode: 'table' }" class="{{ $canOrderMenu ? 'lg:col-span-8' : 'lg:col-span-12' }} animate-fade-up">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="font-sans text-lg sm:text-xl font-extrabold text-[#1B3800]">
                         Booking &amp; Riwayat Kunjungan
@@ -156,18 +156,21 @@
                         {{ count($bookings) }} transaksi terakhir
                     </span>
                 </div>
-                @if ($canSelfHistory)
-                    <a
-                        href="{{ route('customer.orders') }}"
-                        wire:navigate
-                        class="font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0 transition-colors"
-                    >
-                        Lihat Semua Riwayat &rarr;
-                    </a>
-                @endif
+                <div class="flex items-center gap-2.5 ml-auto">
+                    @include('partials.view-mode-toggle', ['model' => 'viewMode', 'label' => 'Tampilan riwayat kunjungan'])
+                    @if ($canSelfHistory)
+                        <a
+                            href="{{ route('customer.orders') }}"
+                            wire:navigate
+                            class="font-sans text-xs font-bold text-[#1B3800] hover:text-[#5b8e09] shrink-0 transition-colors"
+                        >
+                            Lihat Semua Riwayat &rarr;
+                        </a>
+                    @endif
+                </div>
             </div>
 
-            <div class="mt-3 rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
+            <div x-show="viewMode === 'table'" class="mt-3 rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
                 <table class="w-full text-left border-collapse min-w-[540px]">
                     <thead>
                         <tr class="bg-[#F6F8F1] border-b border-slate-200 font-body text-[11px] font-semibold text-slate-600">
@@ -180,10 +183,14 @@
                     <tbody class="divide-y divide-slate-200 font-body text-xs">
                         @forelse ($bookings as $booking)
                             @php
-                                $badgeClass = match ($booking->badge) {
-                                    'active'   => 'bg-[#94DD22] text-[#1B3800] font-bold',
-                                    'done'     => 'bg-lime-100 text-[#1B3800] font-semibold',
-                                    default    => 'bg-slate-100 text-slate-500 font-semibold',
+                                $badgeClass = match ($booking->status_key ?? '') {
+                                    'menunggu_pembayaran' => 'bg-amber-100 text-amber-800 font-bold',
+                                    'disiapkan' => 'bg-orange-100 text-orange-700 font-bold',
+                                    'booked' => 'bg-[#94DD22]/40 text-[#1B3800] font-bold',
+                                    'check_in' => 'bg-emerald-100 text-emerald-800 font-bold',
+                                    'check_out', 'telah_disajikan' => 'bg-[#D7F59E] text-[#1B3800] font-semibold',
+                                    'no_show', 'dibatalkan' => 'bg-red-100 text-red-700 font-semibold',
+                                    default => 'bg-slate-200/80 text-slate-600 font-semibold',
                                 };
                             @endphp
                             <tr class="hover:bg-lime-50/40 transition-colors">
@@ -216,6 +223,41 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mode Kartu Grid --}}
+            <div x-cloak x-show="viewMode === 'grid'" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                @forelse ($bookings as $booking)
+                    @php
+                        $badgeClass = match ($booking->status_key ?? '') {
+                            'menunggu_pembayaran' => 'bg-amber-100 text-amber-800 font-bold',
+                            'disiapkan' => 'bg-orange-100 text-orange-700 font-bold',
+                            'booked' => 'bg-[#94DD22]/40 text-[#1B3800] font-bold',
+                            'check_in' => 'bg-emerald-100 text-emerald-800 font-bold',
+                            'check_out', 'telah_disajikan' => 'bg-[#D7F59E] text-[#1B3800] font-semibold',
+                            'no_show', 'dibatalkan' => 'bg-red-100 text-red-700 font-semibold',
+                            default => 'bg-slate-200/80 text-slate-600 font-semibold',
+                        };
+                    @endphp
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5 hover:border-[#C3E69A] transition-colors">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono text-xs font-bold text-[#1B3800] bg-[#F4F6EE] px-2.5 py-0.5 rounded-lg border border-[#C3E69A]/70">{{ $booking->code }}</span>
+                            <span class="inline-block px-3 py-0.5 rounded-full text-[11px] {{ $badgeClass }}">{{ $booking->status }}</span>
+                        </div>
+                        <div>
+                            <p class="font-sans text-sm font-extrabold text-[#1B3800]">{{ $booking->room }}</p>
+                            <p class="mt-0.5 font-body text-[11px] text-slate-500">{{ $booking->addon }}</p>
+                        </div>
+                        <p class="pt-2 border-t border-slate-100 font-body text-[11px] text-slate-600 flex items-center gap-1.5">
+                            <iconify-icon icon="lucide:calendar" width="13" height="13" class="text-[#5b8e09] shrink-0"></iconify-icon>
+                            <span>{{ $booking->schedule }}</span>
+                        </p>
+                    </div>
+                @empty
+                    <div class="sm:col-span-2 rounded-2xl border border-dashed border-slate-200 bg-white py-8 px-4 text-center text-xs text-slate-500">
+                        Belum ada transaksi. Mulai pesan ruangan atau menu dari sidebar!
+                    </div>
+                @endforelse
             </div>
         </div>
 
