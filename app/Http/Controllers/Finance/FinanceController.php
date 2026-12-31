@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\Pembayaran;
 use App\Models\Refund;
+use App\Models\RiwayatStatusTransaksi;
 use App\Models\Transaksi;
 use App\Services\AuditLogService;
 use App\Services\FinanceReportExportService;
@@ -531,10 +532,12 @@ class FinanceController extends Controller
         $transaksis = Transaksi::query()
             ->with([
                 'pelanggan',
+                'kasirPencatat',
                 'ruangan' => fn ($q) => $q->withTrashed(),
                 'detailKursi.kursi',
                 'detailMenu',
                 'pembayaran',
+                'riwayatStatus.pelaku',
             ])
             ->latest('tanggal_dibuat')
             ->get();
@@ -545,6 +548,10 @@ class FinanceController extends Controller
         $pendingAmount = 0;
         $cancelledCount = 0;
         $totalAmount = 0;
+        $omzetMenu = 0;
+        $omzetRuangan = 0;
+        $qrisCount = 0;
+        $tunaiCount = 0;
 
         $transactions = [];
 
@@ -559,11 +566,14 @@ class FinanceController extends Controller
                 'menunggu_pembayaran' => 'Menunggu Bayar',
                 'terkonfirmasi' => 'Booked',
                 'checkin' => 'Check-in',
+                'checkout' => 'Check-out',
+                'disiapkan' => 'Disiapkan',
+                'telah_disajikan' => 'Telah disajikan',
                 'selesai' => 'Selesai',
                 'dibatalkan' => 'Dibatalkan',
                 'kedaluwarsa' => 'Kedaluwarsa',
                 'no_show' => 'No Show',
-                default => ucfirst($statusKey),
+                default => ucfirst(str_replace('_', ' ', $statusKey)),
             };
 
             $code = (string) $trx->kode_transaksi;
@@ -571,6 +581,18 @@ class FinanceController extends Controller
             $room = $this->formatTransactionItem($trx);
             $method = $this->formatPaymentMethod($latestPayment, $trx);
             $total = (int) $trx->total_bayar;
+
+            $snapshot = is_array($trx->snapshot_harga) ? $trx->snapshot_harga : [];
+            $isMenuOnly = ($snapshot['tipe_pesanan'] ?? null) === 'menu'
+                || ((int) $trx->subtotal_ruangan === 0 && (int) $trx->subtotal_menu > 0);
+
+            $omzetMenu += (int) $trx->subtotal_menu;
+            $omzetRuangan += (int) $trx->subtotal_ruangan;
+            if (str_contains(mb_strtolower($method), 'qris')) {
+                $qrisCount++;
+            } elseif (str_contains(mb_strtolower($method), 'tunai')) {
+                $tunaiCount++;
+            }
 
             if ($statusFilter !== 'semua' && $statusKey !== $statusFilter) {
                 continue;
@@ -604,6 +626,66 @@ class FinanceController extends Controller
                 $cancelledCount++;
             }
 
+            $createdLabel = $created ? $created->translatedFormat('d M Y, H:i').' WIB' : '-';
+            $history = $trx->riwayatStatus->sortByDesc('waktu_kejadian')->values();
+            $statusHistory = $history->map(fn (RiwayatStatusTransaksi $row): array => [
+                'label' => trim(
+                    ($row->status_sebelumnya ? $this->formatStatusHistoryLabel($row->status_sebelumnya).' → ' : '')
+                    .$this->formatStatusHistoryLabel((string) $row->status_sesudahnya)
+                ),
+                'actor' => (string) ($row->pelaku?->nama ?? 'Sistem'),
+                'time' => $row->waktu_kejadian
+                    ? $row->waktu_kejadian->copy()->timezone($tz)->locale('id')->translatedFormat('d M Y · H:i').' WIB'
+                    : '-',
+                'reason' => (string) ($row->alasan ?? ''),
+            ])->all();
+
+            if ($statusHistory === []) {
+                $statusHistory[] = [
+                    'label' => 'Membuat Pesanan ('.$statusLabel.')',
+                    'actor' => (string) ($trx->kasirPencatat?->nama ?? 'Kasir'),
+                    'time' => $createdLabel,
+                    'reason' => '',
+                ];
+            }
+
+            $itemLines = [];
+            $breakdown = [];
+            if (! $isMenuOnly) {
+                $hours = ($trx->waktu_mulai && $trx->waktu_selesai)
+                    ? (int) round($trx->waktu_mulai->diffInMinutes($trx->waktu_selesai) / 60)
+                    : 0;
+                $roomName = $trx->ruangan?->nama_ruangan ?? 'Ruangan Coworking';
+                $itemLines[] = 'Booking '.$roomName.($hours > 0 ? " ({$hours} Jam)" : '');
+                if ((int) $trx->subtotal_ruangan > 0) {
+                    $breakdown[] = (int) $trx->subtotal_ruangan;
+                }
+                if ((int) $trx->subtotal_menu > 0) {
+                    $breakdown[] = (int) $trx->subtotal_menu;
+                }
+            }
+            foreach ($trx->detailMenu as $detailMenu) {
+                $itemLines[] = $detailMenu->jumlah.'x '.$detailMenu->nama_item_saat_pesan;
+                if ($isMenuOnly && (int) $detailMenu->subtotal > 0) {
+                    $breakdown[] = (int) $detailMenu->subtotal;
+                }
+            }
+            if ($breakdown === []) {
+                $breakdown[] = $isMenuOnly ? (int) $trx->subtotal_menu : (int) $trx->subtotal_ruangan;
+            }
+
+            $seatCodes = $trx->detailKursi
+                ->map(fn ($dk) => $dk->kursi?->kode_kursi)
+                ->filter()
+                ->values()
+                ->all();
+            if (empty($seatCodes) && ! empty($snapshot['kode_kursi'])) {
+                $seatCodes = (array) $snapshot['kode_kursi'];
+            }
+
+            $location = $this->formatTransactionLocation($trx, $isMenuOnly, $snapshot, $seatCodes);
+            $orderLabel = $trx->orderNumber();
+
             $transactions[] = [
                 'code' => $code,
                 'customer' => $customer,
@@ -616,6 +698,17 @@ class FinanceController extends Controller
                 'status_key' => $statusKey,
                 'is_paid' => $isPaid,
                 'receipt_url' => route('admin.orders.receipt', $trx),
+                'order_label' => $orderLabel,
+                'order_type' => $isMenuOnly ? 'Makanan' : 'Ruangan',
+                'created_by' => (string) ($trx->kasirPencatat?->nama ?? 'Kasir / Sistem'),
+                'created_label' => $createdLabel,
+                'location' => $location,
+                'customer_location' => $customer.' · '.$location,
+                'item_lines' => $itemLines,
+                'items_summary' => implode(' + ', $itemLines),
+                'amount_lines' => $breakdown,
+                'status_history' => $statusHistory,
+                'notes_count' => count($statusHistory),
             ];
         }
 
@@ -668,6 +761,11 @@ class FinanceController extends Controller
                 'pending_amount' => $pendingAmount,
                 'cancelled_count' => $cancelledCount,
                 'total_amount' => $totalAmount,
+                'omzet_menu' => $omzetMenu,
+                'omzet_ruangan' => $omzetRuangan,
+                'omzet_ruangan_menu' => $omzetMenu + $omzetRuangan,
+                'qris_count' => $qrisCount,
+                'tunai_count' => $tunaiCount,
             ],
             'transactions' => $transactions,
         ];
@@ -1169,6 +1267,52 @@ class FinanceController extends Controller
         }
 
         return "{$roomName}{$seatSuffix}";
+    }
+
+    private function formatStatusHistoryLabel(?string $status): string
+    {
+        return match ($status) {
+            'menunggu_pembayaran' => 'Menunggu pembayaran',
+            'terkonfirmasi' => 'Booked',
+            'checkin' => 'Check-in',
+            'checkout' => 'Check-out',
+            'selesai' => 'Selesai',
+            'disiapkan' => 'Disiapkan',
+            'telah_disajikan' => 'Telah disajikan',
+            'dibatalkan' => 'Dibatalkan',
+            'kedaluwarsa' => 'Kedaluwarsa',
+            'no_show' => 'No Show',
+            null, '' => 'Dibuat',
+            default => ucfirst(str_replace('_', ' ', $status)),
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     * @param  list<string>  $seatCodes
+     */
+    private function formatTransactionLocation(Transaksi $trx, bool $isMenuOnly, array $snapshot, array $seatCodes): string
+    {
+        if ($isMenuOnly) {
+            $table = $snapshot['nomor_meja'] ?? $snapshot['meja'] ?? null;
+            $area = $snapshot['lokasi_antar'] ?? $snapshot['lokasi_layanan'] ?? $snapshot['area_layanan'] ?? null;
+            $parts = array_filter([filled($table) ? (string) $table : null, filled($area) ? (string) $area : null]);
+
+            return $parts !== []
+                ? implode(' · ', $parts).($trx->pelanggan ? ' (Member)' : '')
+                : 'Area Cafe'.($trx->pelanggan ? ' (Member)' : '');
+        }
+
+        $roomName = $trx->ruangan?->nama_ruangan ?? 'Ruangan Coworking';
+        $suffix = [];
+        if ((int) $trx->jumlah_orang > 0) {
+            $suffix[] = ((int) $trx->jumlah_orang).' tamu';
+        }
+        if ($seatCodes !== []) {
+            $suffix[] = 'Kursi '.implode(', ', $seatCodes);
+        }
+
+        return $suffix !== [] ? $roomName.' ('.implode(', ', $suffix).')' : $roomName;
     }
 
     private function formatSchedule(?Transaksi $trx, string $tz): string

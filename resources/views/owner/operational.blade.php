@@ -12,6 +12,7 @@
     $roomReports = $roomReports ?? [];
     $masterRooms = $masterRooms ?? [];
     $bookingEvents = $bookingEvents ?? [];
+    $menuEvents = $menuEvents ?? [];
     $visitorEvents = $visitorEvents ?? [];
     $visitorFirstDates = $visitorFirstDates ?? [];
     $visitorAllCounts = $visitorAllCounts ?? [];
@@ -30,6 +31,7 @@
         'defaultPeriodLabel' => $periodLabel,
         'masterRooms' => $masterRooms,
         'bookingEvents' => $bookingEvents,
+        'menuEvents' => $menuEvents,
         'visitorEvents' => $visitorEvents,
         'visitorFirstDates' => $visitorFirstDates,
         'visitorAllCounts' => $visitorAllCounts,
@@ -106,7 +108,7 @@
                     <input
                         x-model="dateStart"
                         :max="dateEnd || ''"
-                        @change="errorMsg = ''; visitorPage = 1"
+                        @change="errorMsg = ''; roomPage = 1; menuPage = 1; visitorPage = 1"
                         type="date"
                         aria-label="Tanggal Mulai"
                         class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
@@ -118,7 +120,7 @@
                     <input
                         x-model="dateEnd"
                         :min="dateStart || ''"
-                        @change="errorMsg = ''; visitorPage = 1"
+                        @change="errorMsg = ''; roomPage = 1; menuPage = 1; visitorPage = 1"
                         type="date"
                         aria-label="Tanggal Berakhir"
                         class="w-full px-3.5 py-2 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
@@ -211,6 +213,7 @@
                         </span>
                         <input
                             x-model="search"
+                            @input="roomPage = 1"
                             type="search"
                             placeholder="Cari ruangan..."
                             class="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#F4F6EE] border border-slate-200/70 text-[11px] text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22]"
@@ -237,9 +240,9 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-body text-xs">
-                        <template x-for="(row, idx) in filtered" :key="row.room_id">
+                        <template x-for="(row, idx) in paginatedRooms" :key="row.room_id">
                             <tr class="hover:bg-[#F8FAF4]/80 transition-colors">
-                                <td class="py-4 px-6 text-center text-slate-500 font-mono" x-text="idx + 1"></td>
+                                <td class="py-4 px-6 text-center text-slate-500 font-mono" x-text="(roomPage - 1) * roomPerPage + idx + 1"></td>
                                 <td class="py-4 px-4">
                                     <p class="font-sans text-xs sm:text-sm font-bold text-[#1B3800]" x-text="row.room"></p>
                                 </td>
@@ -270,11 +273,11 @@
 
             {{-- Mode Kartu Grid Penggunaan Ruangan --}}
             <div x-cloak x-show="roomViewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                <template x-for="(row, idx) in filtered" :key="`card-room-${row.room_id}`">
+                <template x-for="(row, idx) in paginatedRooms" :key="`card-room-${row.room_id}`">
                     <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 space-y-3 hover:border-[#C3E69A] transition-colors">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                <span class="font-mono text-[10px] font-bold text-slate-400" x-text="`#${idx + 1}`"></span>
+                                <span class="font-mono text-[10px] font-bold text-slate-400" x-text="`#${(roomPage - 1) * roomPerPage + idx + 1}`"></span>
                                 <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="row.room"></h3>
                             </div>
                         </div>
@@ -302,9 +305,157 @@
                     <span x-text="masterRooms.length === 0 ? 'Belum ada data ruangan operasional di database.' : 'Tidak ada data ruangan yang cocok dengan filter.'"></span>
                 </div>
             </div>
+
+            <div x-cloak x-show="filtered.length > 0" class="px-5 py-3.5 border-t border-slate-100 bg-[#F9FAF6] flex items-center justify-between gap-3 text-xs text-slate-600">
+                <span x-text="`Menampilkan ${((Math.min(roomPage, roomTotalPages) - 1) * roomPerPage) + 1}–${Math.min(Math.min(roomPage, roomTotalPages) * roomPerPage, filtered.length)} dari ${filtered.length} ruangan`"></span>
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    <template x-for="p in roomTotalPages" :key="`room-pg-${p}`">
+                        <button
+                            type="button"
+                            @click="roomPage = p"
+                            :class="Math.min(roomPage, roomTotalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
+                            class="w-8 h-8 aspect-square shrink-0 rounded-full border font-sans text-xs font-bold inline-flex items-center justify-center transition-colors cursor-pointer"
+                            x-text="p"
+                        ></button>
+                    </template>
+                </div>
+            </div>
         </section>
 
-        {{-- ================= TABEL 2: LAPORAN AKTIVITAS PENGUNJUNG ================= --}}
+        {{-- ================= TABEL 2: LAPORAN PEMESANAN MENU ================= --}}
+        <section class="rounded-2xl border border-[#C3E69A] bg-white overflow-hidden shadow-2xs">
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-sans text-base sm:text-lg font-extrabold text-[#1B3800]">Laporan Pemesanan Menu</h2>
+                    <p class="mt-0.5 font-body text-xs text-slate-500">Rekap penjualan menu F&amp;B berdasarkan saluran pemesanan (Dine-In/Cafe, Add-On Ruangan, dan Takeaway).</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="relative w-full sm:w-52">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                            <iconify-icon icon="lucide:search" width="13" height="13" class="block"></iconify-icon>
+                        </span>
+                        <input
+                            x-model="menuSearch"
+                            @input="menuPage = 1"
+                            type="search"
+                            placeholder="Cari menu atau kategori..."
+                            class="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#F4F6EE] border border-slate-200/70 text-[11px] text-[#1B3800] placeholder:text-slate-400 focus:outline-none focus:border-[#94DD22]"
+                        >
+                    </div>
+                    <span
+                        class="px-3.5 py-1.5 rounded-full bg-[#F4F6EE] border border-[#C3E69A]/70 font-sans text-[11px] font-bold text-[#1B3800]"
+                        x-text="`Periode: ${activePeriodBadge}`"
+                    ></span>
+                    @include('partials.view-mode-toggle', ['model' => 'menuViewMode', 'label' => 'Tampilan pemesanan menu'])
+                </div>
+            </div>
+
+            <div x-show="menuViewMode === 'table'" class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[820px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE]/85 text-[#1B3800] font-sans text-xs font-bold border-b border-slate-200/70">
+                            <th class="py-3.5 px-6 w-16 text-center">No</th>
+                            <th class="py-3.5 px-4">Nama Menu</th>
+                            <th class="py-3.5 px-4">Kategori</th>
+                            <th class="py-3.5 px-4 text-right">Dine-In / Cafe</th>
+                            <th class="py-3.5 px-4 text-right">Add-On Ruangan</th>
+                            <th class="py-3.5 px-4 text-right">Takeaway</th>
+                            <th class="py-3.5 px-4 text-right">Total Terjual</th>
+                            <th class="py-3.5 px-6 text-right">Total Pendapatan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-body text-xs">
+                        <template x-for="(m, mIdx) in paginatedMenus" :key="m.item_key">
+                            <tr class="hover:bg-[#F8FAF4]/80 transition-colors">
+                                <td class="py-4 px-6 text-center text-slate-500 font-mono" x-text="(menuPage - 1) * menuPerPage + mIdx + 1"></td>
+                                <td class="py-4 px-4">
+                                    <p class="font-sans text-xs sm:text-sm font-bold text-[#1B3800]" x-text="m.name"></p>
+                                </td>
+                                <td class="py-4 px-4">
+                                    <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F4F6EE] text-[#1B3800] font-sans text-[11px] font-semibold" x-text="m.category"></span>
+                                </td>
+                                <td class="py-4 px-4 text-right font-sans font-semibold text-[#1B3800]" x-text="formatNumber(m.dine_in)"></td>
+                                <td class="py-4 px-4 text-right font-sans font-semibold text-[#1B3800]" x-text="formatNumber(m.room_addon)"></td>
+                                <td class="py-4 px-4 text-right font-sans font-semibold text-[#1B3800]" x-text="formatNumber(m.takeaway)"></td>
+                                <td class="py-4 px-4 text-right font-sans font-extrabold text-[#1B3800]" x-text="formatNumber(m.total_qty)"></td>
+                                <td class="py-4 px-6 text-right font-mono font-bold text-[#1B3800] whitespace-nowrap" x-text="formatRupiah(m.total_revenue)"></td>
+                            </tr>
+                        </template>
+
+                        <tr x-cloak x-show="filteredMenus.length > 0" class="bg-[#F4F6EE]/70 font-sans text-xs font-extrabold text-[#1B3800]">
+                            <td class="py-3.5 px-6 text-center">&bull;</td>
+                            <td class="py-3.5 px-4" x-text="`Total Pemesanan Menu (${filteredMenus.length} Item)`"></td>
+                            <td class="py-3.5 px-4"></td>
+                            <td class="py-3.5 px-4 text-right" x-text="formatNumber(menuSummary.dine_in)"></td>
+                            <td class="py-3.5 px-4 text-right" x-text="formatNumber(menuSummary.room_addon)"></td>
+                            <td class="py-3.5 px-4 text-right" x-text="formatNumber(menuSummary.takeaway)"></td>
+                            <td class="py-3.5 px-4 text-right" x-text="formatNumber(menuSummary.total_qty)"></td>
+                            <td class="py-3.5 px-6 text-right font-mono whitespace-nowrap" x-text="formatRupiah(menuSummary.total_revenue)"></td>
+                        </tr>
+
+                        <tr x-cloak x-show="filteredMenus.length === 0">
+                            <td colspan="8" class="py-10 px-6 text-center text-slate-400">
+                                <span x-text="menuEvents.length === 0 ? 'Belum ada data pemesanan menu di database.' : 'Tidak ada data pemesanan menu yang cocok dengan filter.'"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Mode Kartu Grid Pemesanan Menu --}}
+            <div x-cloak x-show="menuViewMode === 'grid'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <template x-for="(m, mIdx) in paginatedMenus" :key="`card-menu-${m.item_key}`">
+                    <article class="rounded-2xl border border-slate-200 bg-[#F9FAF6]/70 p-4 space-y-3 hover:border-[#C3E69A] transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="font-mono text-[10px] font-bold text-slate-400" x-text="`#${(menuPage - 1) * menuPerPage + mIdx + 1}`"></span>
+                                <h3 class="font-sans text-sm font-extrabold text-[#1B3800]" x-text="m.name"></h3>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[10px] font-bold shrink-0" x-text="m.category"></span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-xs">
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-2.5 py-2">
+                                <span class="block text-[10px] text-slate-500">Dine-In</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formatNumber(m.dine_in)"></span>
+                            </div>
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-2.5 py-2">
+                                <span class="block text-[10px] text-slate-500">Add-On</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formatNumber(m.room_addon)"></span>
+                            </div>
+                            <div class="rounded-xl bg-white border border-slate-200/70 px-2.5 py-2">
+                                <span class="block text-[10px] text-slate-500">Takeaway</span>
+                                <span class="font-sans font-bold text-[#1B3800]" x-text="formatNumber(m.takeaway)"></span>
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between text-xs">
+                            <span class="font-sans font-bold text-slate-600" x-text="`Total Terjual: ${formatNumber(m.total_qty)}`"></span>
+                            <span class="font-mono font-extrabold text-[#1B3800]" x-text="formatRupiah(m.total_revenue)"></span>
+                        </div>
+                    </article>
+                </template>
+                <div x-cloak x-show="filteredMenus.length === 0" class="sm:col-span-2 lg:col-span-3 py-10 px-6 text-center text-xs text-slate-400">
+                    <span x-text="menuEvents.length === 0 ? 'Belum ada data pemesanan menu di database.' : 'Tidak ada data pemesanan menu yang cocok dengan filter.'"></span>
+                </div>
+            </div>
+
+            <div x-cloak x-show="filteredMenus.length > 0" class="px-5 py-3.5 border-t border-slate-100 bg-[#F9FAF6] flex items-center justify-between gap-3 text-xs text-slate-600">
+                <span x-text="`Menampilkan ${((Math.min(menuPage, menuTotalPages) - 1) * menuPerPage) + 1}–${Math.min(Math.min(menuPage, menuTotalPages) * menuPerPage, filteredMenus.length)} dari ${filteredMenus.length} menu`"></span>
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    <template x-for="p in menuTotalPages" :key="`menu-pg-${p}`">
+                        <button
+                            type="button"
+                            @click="menuPage = p"
+                            :class="Math.min(menuPage, menuTotalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
+                            class="w-8 h-8 aspect-square shrink-0 rounded-full border font-sans text-xs font-bold inline-flex items-center justify-center transition-colors cursor-pointer"
+                            x-text="p"
+                        ></button>
+                    </template>
+                </div>
+            </div>
+        </section>
+
+        {{-- ================= TABEL 3: LAPORAN AKTIVITAS PENGUNJUNG ================= --}}
         <section class="rounded-2xl border border-[#C3E69A] bg-white overflow-hidden shadow-2xs">
             <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -372,25 +523,18 @@
                 </div>
             </div>
 
-            <div x-cloak x-show="visitorTotalPages > 1" class="px-5 py-3.5 border-t border-slate-100 bg-[#F9FAF6] flex items-center justify-between gap-3 text-xs text-slate-600">
-                <span x-text="`Halaman ${visitorPage} dari ${visitorTotalPages} (${visitors.length} pengunjung)`"></span>
-                <div class="flex items-center gap-2">
-                    <button
-                        type="button"
-                        @click="if (visitorPage > 1) visitorPage--"
-                        :disabled="visitorPage <= 1"
-                        class="px-3.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                        &larr; Sebelumnya
-                    </button>
-                    <button
-                        type="button"
-                        @click="if (visitorPage < visitorTotalPages) visitorPage++"
-                        :disabled="visitorPage >= visitorTotalPages"
-                        class="px-3.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-[#F4F6EE] text-[#1B3800] font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                        Berikutnya &rarr;
-                    </button>
+            <div x-cloak x-show="visitors.length > 0" class="px-5 py-3.5 border-t border-slate-100 bg-[#F9FAF6] flex items-center justify-between gap-3 text-xs text-slate-600">
+                <span x-text="`Menampilkan ${((Math.min(visitorPage, visitorTotalPages) - 1) * visitorPerPage) + 1}–${Math.min(Math.min(visitorPage, visitorTotalPages) * visitorPerPage, visitors.length)} dari ${visitors.length} pengunjung`"></span>
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    <template x-for="p in visitorTotalPages" :key="`visitor-pg-${p}`">
+                        <button
+                            type="button"
+                            @click="visitorPage = p"
+                            :class="Math.min(visitorPage, visitorTotalPages) === p ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-[#1B3800] border-slate-200 hover:bg-[#F4F6EE]'"
+                            class="w-8 h-8 aspect-square shrink-0 rounded-full border font-sans text-xs font-bold inline-flex items-center justify-center transition-colors cursor-pointer"
+                            x-text="p"
+                        ></button>
+                    </template>
                 </div>
             </div>
         </section>
@@ -400,19 +544,26 @@
         function ownerOperationalReport() {
             return {
                 roomViewMode: 'table',
+                menuViewMode: 'table',
                 visitorViewMode: 'table',
                 dateStart: '',
                 dateEnd: '',
                 search: '',
+                menuSearch: '',
                 errorMsg: '',
                 defaultPeriodLabel: 'Semua Periode',
                 masterRooms: [],
                 bookingEvents: [],
+                menuEvents: [],
                 visitorEvents: [],
                 visitorFirstDates: {},
                 visitorAllCounts: {},
+                roomPage: 1,
+                roomPerPage: 5,
+                menuPage: 1,
+                menuPerPage: 5,
                 visitorPage: 1,
-                visitorPerPage: 10,
+                visitorPerPage: 5,
                 exportPdfUrl: '',
                 exportExcelUrl: '',
                 init() {
@@ -422,6 +573,7 @@
                         this.defaultPeriodLabel = cfg.defaultPeriodLabel || 'Semua Periode';
                         this.masterRooms = Array.isArray(cfg.masterRooms) ? cfg.masterRooms : [];
                         this.bookingEvents = Array.isArray(cfg.bookingEvents) ? cfg.bookingEvents : [];
+                        this.menuEvents = Array.isArray(cfg.menuEvents) ? cfg.menuEvents : [];
                         this.visitorEvents = Array.isArray(cfg.visitorEvents) ? cfg.visitorEvents : [];
                         this.visitorFirstDates = cfg.visitorFirstDates || {};
                         this.visitorAllCounts = cfg.visitorAllCounts || {};
@@ -436,6 +588,9 @@
                 },
                 formatNumber(n) {
                     return new Intl.NumberFormat('id-ID').format(Number(n) || 0);
+                },
+                formatRupiah(n) {
+                    return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0);
                 },
                 formatShortDate(ymd) {
                     if (!ymd) return '';
@@ -453,8 +608,11 @@
                 },
                 resetFilters() {
                     this.search = '';
+                    this.menuSearch = '';
                     this.dateStart = '';
                     this.dateEnd = '';
+                    this.roomPage = 1;
+                    this.menuPage = 1;
                     this.visitorPage = 1;
                     this.errorMsg = '';
                 },
@@ -510,6 +668,77 @@
                         acc.no_show += r.no_show;
                         return acc;
                     }, { booking: 0, checkin: 0, checkout: 0, no_show: 0 });
+                },
+                get roomTotalPages() {
+                    return Math.max(1, Math.ceil(this.filtered.length / this.roomPerPage));
+                },
+                get paginatedRooms() {
+                    const safePage = Math.min(this.roomPage, this.roomTotalPages);
+                    const start = (safePage - 1) * this.roomPerPage;
+                    return this.filtered.slice(start, start + this.roomPerPage);
+                },
+                get filteredMenus() {
+                    if (this.dateRangeError !== '') return [];
+                    const q = this.menuSearch.trim().toLowerCase();
+                    const map = new Map();
+
+                    this.menuEvents.forEach((ev) => {
+                        if (this.dateStart && (!ev.date || ev.date < this.dateStart)) return;
+                        if (this.dateEnd && (!ev.date || ev.date > this.dateEnd)) return;
+
+                        const haystack = `${ev.name} ${ev.category}`.toLowerCase();
+                        if (q && !haystack.includes(q)) return;
+
+                        let row = map.get(ev.item_key);
+                        if (!row) {
+                            row = {
+                                item_key: ev.item_key,
+                                name: ev.name,
+                                category: ev.category,
+                                dine_in: 0,
+                                room_addon: 0,
+                                takeaway: 0,
+                                total_qty: 0,
+                                total_revenue: 0,
+                            };
+                            map.set(ev.item_key, row);
+                        }
+
+                        const qty = Number(ev.qty) || 0;
+                        const rev = Number(ev.revenue) || 0;
+                        if (ev.channel === 'room_addon') row.room_addon += qty;
+                        else if (ev.channel === 'takeaway') row.takeaway += qty;
+                        else row.dine_in += qty;
+
+                        row.total_qty += qty;
+                        row.total_revenue += rev;
+                    });
+
+                    const list = Array.from(map.values());
+                    list.sort((a, b) => {
+                        if (b.total_qty !== a.total_qty) return b.total_qty - a.total_qty;
+                        return a.name.localeCompare(b.name, 'id');
+                    });
+
+                    return list;
+                },
+                get menuSummary() {
+                    return this.filteredMenus.reduce((acc, m) => {
+                        acc.dine_in += m.dine_in;
+                        acc.room_addon += m.room_addon;
+                        acc.takeaway += m.takeaway;
+                        acc.total_qty += m.total_qty;
+                        acc.total_revenue += m.total_revenue;
+                        return acc;
+                    }, { dine_in: 0, room_addon: 0, takeaway: 0, total_qty: 0, total_revenue: 0 });
+                },
+                get menuTotalPages() {
+                    return Math.max(1, Math.ceil(this.filteredMenus.length / this.menuPerPage));
+                },
+                get paginatedMenus() {
+                    const safePage = Math.min(this.menuPage, this.menuTotalPages);
+                    const start = (safePage - 1) * this.menuPerPage;
+                    return this.filteredMenus.slice(start, start + this.menuPerPage);
                 },
                 get visitors() {
                     if (this.dateRangeError !== '') return [];

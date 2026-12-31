@@ -42,7 +42,7 @@
             shiftPresets: [
                 { nama_shift: 'Shift Pagi', jam_mulai: '08:00', jam_akhir: '16:00' },
                 { nama_shift: 'Shift Sore', jam_mulai: '16:00', jam_akhir: '21:00' },
-                { nama_shift: 'Shift Malam', jam_mulai: '21:00', jam_akhir: '06:00' },
+                { nama_shift: 'Shift Malam', jam_mulai: '21:00', jam_akhir: '05:00' },
             ],
             form: { id: null, name: '', email: '', phone: '', role: 'Admin', kasir_shifts: [], status: 'Aktif', password: '', update_url: '', is_self: false },
             init() {
@@ -67,11 +67,51 @@
             get isKasirRole() {
                 return this.form.role === 'Kasir';
             },
-            get shiftNameOptions() {
-                const base = ['Shift Pagi', 'Shift Sore', 'Shift Malam'];
-                const extras = (this.shifts || []).map((s) => s.nama_shift).filter((n) => n && !base.includes(n));
-                const currentExtras = (this.form.kasir_shifts || []).map((s) => s.nama_shift).filter((n) => n && !base.includes(n) && !extras.includes(n));
-                return [...base, ...extras, ...currentExtras];
+            get availableKasirShifts() {
+                const map = new Map();
+                for (const preset of this.shiftPresets) {
+                    map.set(preset.nama_shift.toLowerCase(), { ...preset });
+                }
+                for (const dbShift of (this.shifts || [])) {
+                    const key = String(dbShift.nama_shift || '').toLowerCase();
+                    if (key && !map.has(key)) {
+                        map.set(key, {
+                            nama_shift: dbShift.nama_shift,
+                            jam_mulai: String(dbShift.jam_mulai || '08:00').slice(0, 5),
+                            jam_akhir: String(dbShift.jam_akhir || '16:00').slice(0, 5),
+                        });
+                    }
+                }
+                for (const selected of (this.form.kasir_shifts || [])) {
+                    const key = String(selected.nama_shift || '').toLowerCase();
+                    if (key && !map.has(key)) {
+                        map.set(key, {
+                            nama_shift: selected.nama_shift,
+                            jam_mulai: String(selected.jam_mulai || '08:00').slice(0, 5),
+                            jam_akhir: String(selected.jam_akhir || '16:00').slice(0, 5),
+                        });
+                    }
+                }
+                return Array.from(map.values());
+            },
+            isShiftSelected(shift) {
+                const target = String(shift?.nama_shift || '').toLowerCase();
+                return (this.form.kasir_shifts || []).some((s) => String(s.nama_shift || '').toLowerCase() === target);
+            },
+            toggleKasirShift(shift) {
+                const target = String(shift?.nama_shift || '').toLowerCase();
+                const current = Array.isArray(this.form.kasir_shifts) ? [...this.form.kasir_shifts] : [];
+                const idx = current.findIndex((s) => String(s.nama_shift || '').toLowerCase() === target);
+                if (idx >= 0) {
+                    current.splice(idx, 1);
+                } else {
+                    current.push({
+                        nama_shift: shift.nama_shift,
+                        jam_mulai: String(shift.jam_mulai || '08:00').slice(0, 5),
+                        jam_akhir: String(shift.jam_akhir || '16:00').slice(0, 5),
+                    });
+                }
+                this.form.kasir_shifts = current;
             },
             get filteredAccounts() {
                 const q = this.search.trim().toLowerCase();
@@ -79,26 +119,6 @@
                     (this.roleFilter === 'all' || a.role === this.roleFilter) &&
                     (!q || `${a.name} ${a.email} ${a.phone || ''} ${a.role} ${a.shift_label || ''}`.toLowerCase().includes(q))
                 );
-            },
-            addShiftRow() {
-                const usedNames = (this.form.kasir_shifts || []).map((s) => s.nama_shift);
-                const nextPreset = this.shiftPresets.find((p) => !usedNames.includes(p.nama_shift))
-                    || this.shiftPresets[this.form.kasir_shifts.length % this.shiftPresets.length];
-                this.form.kasir_shifts.push({ ...nextPreset });
-            },
-            removeShiftRow(idx) {
-                this.form.kasir_shifts.splice(idx, 1);
-            },
-            applyShiftPreset(idx) {
-                const row = this.form.kasir_shifts[idx];
-                if (!row) return;
-                const matchedDb = (this.shifts || []).find((s) => s.nama_shift === row.nama_shift);
-                const matchedPreset = this.shiftPresets.find((p) => p.nama_shift === row.nama_shift);
-                const source = matchedPreset || matchedDb;
-                if (source) {
-                    row.jam_mulai = source.jam_mulai;
-                    row.jam_akhir = source.jam_akhir;
-                }
             },
             openCreate() {
                 this.modalError = '';
@@ -562,84 +582,51 @@
                             Peran dan status akun Anda sendiri tidak dapat diubah dari sini.
                         </p>
 
-                        {{-- Jadwal Shift Kasir (muncul otomatis saat memilih Role Kasir) --}}
+                        {{-- Pilih Shift Kasir (muncul otomatis saat memilih Role Kasir) --}}
                         <div x-cloak x-show="isKasirRole" x-transition class="rounded-2xl border-2 border-[#94DD22] bg-white p-4 space-y-3">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
-                                    <h4 class="font-sans text-sm font-extrabold text-[#1B3800]">Jadwal Shift Kasir</h4>
+                                    <h4 class="font-sans text-sm font-extrabold text-[#1B3800]">
+                                        Pilih Shift Kasir <span class="text-red-600">*</span>
+                                    </h4>
                                     <p class="mt-0.5 font-body text-[11px] text-slate-500 leading-relaxed">
-                                        Pilihan shift: Shift Pagi, Shift Sore, atau Shift Malam (bisa lebih dari 1).
+                                        Centang satu atau lebih shift yang tersedia untuk kasir ini.
                                     </p>
                                 </div>
-                                <button
-                                    @click="addShiftRow()"
-                                    type="button"
-                                    class="px-3.5 py-1.5 rounded-full bg-[#5C6E52] hover:bg-[#495941] text-white font-sans text-xs font-bold inline-flex items-center gap-1 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
-                                >
-                                    <span>+ Tambah Shift</span>
-                                </button>
+                                <span
+                                    class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-extrabold whitespace-nowrap shrink-0"
+                                    x-text="`${(form.kasir_shifts || []).length} Dipilih`"
+                                ></span>
                             </div>
 
-                            <div class="space-y-3">
-                                <template x-for="(shiftItem, idx) in form.kasir_shifts" :key="`shift-row-${idx}`">
-                                    <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="font-sans text-[11px] font-bold uppercase tracking-wider text-slate-500" x-text="`SHIFT #${idx + 1}`"></span>
-                                            <button
-                                                @click="removeShiftRow(idx)"
-                                                type="button"
-                                                class="inline-flex items-center gap-1 font-sans text-xs font-bold text-red-600 hover:text-red-700 cursor-pointer"
+                            <div class="space-y-2.5">
+                                <template x-for="shiftOpt in availableKasirShifts" :key="shiftOpt.nama_shift">
+                                    <button
+                                        type="button"
+                                        @click="toggleKasirShift(shiftOpt)"
+                                        :aria-pressed="isShiftSelected(shiftOpt) ? 'true' : 'false'"
+                                        :class="isShiftSelected(shiftOpt) ? 'border-[#94DD22] bg-[#F4FBE8]' : 'border-slate-200 bg-[#F8FAF6] hover:border-slate-300'"
+                                        class="w-full flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors cursor-pointer"
+                                    >
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span
+                                                :class="isShiftSelected(shiftOpt) ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-transparent border-slate-200'"
+                                                class="w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors"
                                             >
-                                                <iconify-icon icon="lucide:trash-2" width="13" height="13" class="block"></iconify-icon>
-                                                <span>Hapus</span>
-                                            </button>
-                                        </div>
-
-                                        <div>
-                                            <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Nama Shift <span class="text-red-600">*</span></label>
-                                            <div class="relative">
-                                                <select
-                                                    x-model="shiftItem.nama_shift"
-                                                    @change="applyShiftPreset(idx)"
-                                                    required
-                                                    class="w-full appearance-none pl-4 pr-9 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 font-sans text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22] cursor-pointer"
-                                                >
-                                                    <template x-for="optName in shiftNameOptions" :key="`sname-${idx}-${optName}`">
-                                                        <option :value="optName" x-text="optName"></option>
-                                                    </template>
-                                                </select>
-                                                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
-                                                    <iconify-icon icon="lucide:chevron-down" width="14" height="14" class="block"></iconify-icon>
-                                                </span>
+                                                <iconify-icon icon="lucide:check" width="12" height="12" class="block"></iconify-icon>
+                                            </span>
+                                            <div class="min-w-0">
+                                                <p class="font-sans text-xs font-extrabold text-[#1B3800]" x-text="shiftOpt.nama_shift"></p>
+                                                <p class="font-body text-[11px] text-slate-500" x-text="`${shiftOpt.jam_mulai} – ${shiftOpt.jam_akhir}`"></p>
                                             </div>
                                         </div>
-
-                                        <div class="grid grid-cols-2 gap-3">
-                                            <div>
-                                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Jam Mulai <span class="text-red-600">*</span></label>
-                                                <input
-                                                    x-model="shiftItem.jam_mulai"
-                                                    type="time"
-                                                    required
-                                                    class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                                >
-                                            </div>
-                                            <div>
-                                                <label class="block font-sans text-xs font-bold text-[#1B3800] mb-1.5">Jam Selesai <span class="text-red-600">*</span></label>
-                                                <input
-                                                    x-model="shiftItem.jam_akhir"
-                                                    type="time"
-                                                    required
-                                                    class="w-full px-4 py-2.5 rounded-full bg-[#F4F6EE] border border-slate-200/80 text-xs font-semibold text-[#1B3800] focus:outline-none focus:ring-2 focus:ring-[#94DD22]"
-                                                >
-                                            </div>
-                                        </div>
-                                    </div>
+                                        <span
+                                            :class="isShiftSelected(shiftOpt) ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-200/70 text-slate-500'"
+                                            class="px-2.5 py-0.5 rounded-full font-sans text-[11px] font-bold shrink-0"
+                                            x-text="isShiftSelected(shiftOpt) ? 'Aktif' : 'Opsional'"
+                                        ></span>
+                                    </button>
                                 </template>
-
-                                <div x-cloak x-show="form.kasir_shifts.length === 0" class="rounded-xl border border-dashed border-slate-200 py-4 px-3 text-center text-[11px] text-slate-400">
-                                    Belum ada jadwal shift dipilih. Klik <strong>+ Tambah Shift</strong> di atas atau biarkan kosong untuk otomatis sesuai jam login.
-                                </div>
                             </div>
                         </div>
 

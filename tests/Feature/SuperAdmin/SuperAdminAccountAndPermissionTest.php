@@ -762,7 +762,7 @@ class SuperAdminAccountAndPermissionTest extends TestCase
             ->get(route('superadmin.accounts'))
             ->assertOk()
             ->assertSee('Shift Pagi')
-            ->assertSee('Tambah Shift');
+            ->assertSee('Pilih Shift Kasir');
 
         // 2. Super Admin menambah shift kasir baru
         $createShiftRes = $this->actingAs($superadmin)

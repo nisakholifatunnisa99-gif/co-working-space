@@ -182,7 +182,7 @@ class AdminSpaceAndMenuManagementTest extends TestCase
             ->post(route('admin.categories.store'), [
                 'nama_kategori' => 'Minuman Seasonal',
             ])
-            ->assertRedirect(route('admin.menus'))
+            ->assertRedirect(route('admin.categories.index'))
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('kategori_menu', [

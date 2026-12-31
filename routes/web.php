@@ -196,8 +196,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active.account'])->
     Route::delete('/ruangan/{ruangan}', [AdminSpaceController::class, 'destroy'])->middleware('permission:manajemen_ruangan,D,admin')->name('spaces.destroy');
 
     Route::get('/menu-paket', [AdminMenuController::class, 'index'])->middleware('permission:manajemen_menu_paket,R,admin,R|C|U|D|A')->name('menus');
-    Route::get('/menu-paket/tambah', [AdminMenuController::class, 'create'])->middleware('permission:manajemen_menu_paket,C,admin')->name('menus.create');
+    Route::get('/menu-paket/kategori', [AdminMenuController::class, 'index'])->middleware('permission:manajemen_menu_paket,R,admin,R|C|U|D|A')->name('categories.index');
     Route::post('/kategori-menu', [AdminMenuController::class, 'storeCategory'])->middleware('permission:manajemen_menu_paket,C,admin')->name('categories.store');
+    Route::put('/menu-paket/kategori/{kategoriMenu}', [AdminMenuController::class, 'updateCategory'])->middleware('permission:manajemen_menu_paket,U,admin')->name('categories.update');
+    Route::delete('/menu-paket/kategori/{kategoriMenu}', [AdminMenuController::class, 'destroyCategory'])->middleware('permission:manajemen_menu_paket,D,admin')->name('categories.destroy');
+    Route::get('/menu-paket/tambah', [AdminMenuController::class, 'create'])->middleware('permission:manajemen_menu_paket,C,admin')->name('menus.create');
     Route::post('/menu-paket/menu', [AdminMenuController::class, 'storeMenu'])->middleware('permission:manajemen_menu_paket,C,admin')->name('menus.store');
     Route::get('/menu-paket/menu/{menu}/edit', [AdminMenuController::class, 'editMenu'])->middleware('permission:manajemen_menu_paket,U,admin')->name('menus.edit');
     Route::put('/menu-paket/menu/{menu}', [AdminMenuController::class, 'updateMenu'])->middleware('permission:manajemen_menu_paket,U,admin')->name('menus.update');

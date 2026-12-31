@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\DetailPaketMenu;
 use App\Models\KategoriMenu;
 use App\Models\Menu;
-use App\Models\MenuBonusRuangan;
 use App\Models\PaketMenu;
 use App\Models\PermintaanPersetujuan;
 use App\Services\AuditLogService;
@@ -25,6 +24,10 @@ class MenuController extends Controller
     {
         $categories = KategoriMenu::query()
             ->where('status_aktif', true)
+            ->withCount([
+                'menu' => fn ($q) => $q->whereNull('dihapus_pada'),
+                'paketMenu' => fn ($q) => $q->whereNull('dihapus_pada'),
+            ])
             ->orderBy('urutan')
             ->orderBy('nama_kategori')
             ->get();
@@ -118,11 +121,33 @@ class MenuController extends Controller
             ->values()
             ->all();
 
+        $categoryItems = $categories->map(function (KategoriMenu $kategori): array {
+            $menuCount = (int) $kategori->menu_count;
+            $paketCount = (int) $kategori->paket_menu_count;
+
+            $countLabel = match (true) {
+                $menuCount > 0 && $paketCount > 0 => "{$menuCount} Menu · {$paketCount} Paket",
+                $paketCount > 0 => "{$paketCount} Paket",
+                default => "{$menuCount} Menu",
+            };
+
+            return [
+                'id' => $kategori->id_kategori,
+                'name' => $kategori->nama_kategori,
+                'count_label' => $countLabel,
+                'update_url' => route('admin.categories.update', $kategori),
+                'delete_url' => route('admin.categories.destroy', $kategori),
+            ];
+        })->values()->all();
+
         return view('admin.menus', [
             'menus' => $menus,
             'packages' => $packages,
             'categoryNames' => $categories->pluck('nama_kategori')->values()->all(),
-            'activeTab' => $request->query('tab') === 'packages' ? 'packages' : 'menus',
+            'categoryItems' => $categoryItems,
+            'activeTab' => $request->routeIs('admin.categories.index') || $request->query('tab') === 'categories'
+                ? 'categories'
+                : ($request->query('tab') === 'packages' ? 'packages' : 'menus'),
         ]);
     }
 
@@ -152,7 +177,8 @@ class MenuController extends Controller
 
         if ($exists) {
             return redirect()
-                ->route('admin.menus')
+                ->route('admin.categories.index')
+                ->withInput()
                 ->with('warning', "Kategori \"{$nama}\" sudah ada di database.");
         }
 
@@ -174,8 +200,75 @@ class MenuController extends Controller
         );
 
         return redirect()
-            ->route('admin.menus')
+            ->route('admin.categories.index')
             ->with('success', "Kategori menu \"{$kategori->nama_kategori}\" berhasil ditambahkan.");
+    }
+
+    public function updateCategory(Request $request, KategoriMenu $kategoriMenu): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama_kategori' => ['required', 'string', 'max:100'],
+        ], [
+            'nama_kategori.required' => 'Nama kategori menu wajib diisi.',
+        ]);
+
+        $nama = trim($validated['nama_kategori']);
+        $exists = KategoriMenu::query()
+            ->whereRaw('LOWER(nama_kategori) = ?', [Str::lower($nama)])
+            ->where('id_kategori', '!=', $kategoriMenu->id_kategori)
+            ->exists();
+
+        if ($exists) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('warning', "Kategori \"{$nama}\" sudah ada di database.");
+        }
+
+        $oldValues = $kategoriMenu->only(['nama_kategori', 'slug', 'urutan']);
+        $kategoriMenu->update(['nama_kategori' => $nama]);
+
+        $this->auditLog->record(
+            aksi: 'ubah_kategori_menu',
+            modul: 'menu',
+            pelaku: $request->user(),
+            tabelTarget: 'kategori_menu',
+            idTarget: $kategoriMenu->id_kategori,
+            nilaiLama: $oldValues,
+            nilaiBaru: $kategoriMenu->only(['nama_kategori', 'slug', 'urutan']),
+        );
+
+        return redirect()
+            ->route('admin.categories.index')
+            ->with('success', "Kategori \"{$kategoriMenu->nama_kategori}\" berhasil diperbarui.");
+    }
+
+    public function destroyCategory(Request $request, KategoriMenu $kategoriMenu): RedirectResponse
+    {
+        $menuCount = $kategoriMenu->menu()->whereNull('dihapus_pada')->count();
+        $paketCount = $kategoriMenu->paketMenu()->whereNull('dihapus_pada')->count();
+
+        if ($menuCount > 0 || $paketCount > 0) {
+            return redirect()
+                ->route('admin.categories.index')
+                ->with('warning', "Kategori \"{$kategoriMenu->nama_kategori}\" masih digunakan oleh {$menuCount} menu dan {$paketCount} paket, sehingga tidak dapat dihapus.");
+        }
+
+        $snapshot = $kategoriMenu->only(['nama_kategori', 'slug', 'urutan', 'status_aktif']);
+        $kategoriMenu->delete();
+
+        $this->auditLog->record(
+            aksi: 'hapus_kategori_menu',
+            modul: 'menu',
+            pelaku: $request->user(),
+            tabelTarget: 'kategori_menu',
+            idTarget: $kategoriMenu->id_kategori,
+            nilaiLama: $snapshot,
+        );
+
+        return redirect()
+            ->route('admin.categories.index')
+            ->with('success', "Kategori \"{$kategoriMenu->nama_kategori}\" berhasil dihapus.");
     }
 
     public function storeMenu(Request $request): RedirectResponse

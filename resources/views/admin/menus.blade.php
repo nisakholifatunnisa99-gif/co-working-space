@@ -4,13 +4,20 @@
     $menus = $menus ?? [];
     $packages = $packages ?? [];
     $categoryNames = $categoryNames ?? [];
+    $categoryItems = $categoryItems ?? [];
     $activeTab = $activeTab ?? 'menus';
     $permService = app(\App\Services\RolePermissionService::class);
     $userRole = (string) (auth()->user()?->peran ?? \App\Models\Pengguna::PERAN_ADMIN);
+    $canManageCategories = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'R');
     $canCreateCategory = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'C');
+    $canUpdateCategory = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'U');
+    $canDeleteCategory = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'D');
     $canCreateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'C');
     $canUpdateMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'U');
     $canDeleteMenu = $permService->hasPermission($userRole, 'manajemen_menu_paket', 'D');
+
+    $oldEditId = old('_edit_id');
+    $reopenEdit = old('_method') === 'PUT' && filled($oldEditId);
 @endphp
 
 @section('title', 'Manajemen Menu dan Paket — Admin Pangrango Space')
@@ -25,9 +32,14 @@
             status: 'all',
             page: 1,
             perPage: 6,
-            catModal: false,
             deleteItem: null,
             categories: @js($categoryNames),
+            categoryItems: @js($categoryItems),
+            categorySearch: '',
+            catFormModal: @js($errors->has('nama_kategori') || (session('warning') !== null && old('nama_kategori') !== null)),
+            editingCategory: @js($reopenEdit ? ['id' => (int) $oldEditId, 'name' => (string) old('nama_kategori', ''), 'update_url' => route('admin.categories.update', $oldEditId)] : null),
+            catFormName: @js(old('nama_kategori', '')),
+            deleteCategory: null,
             menus: @js($menus),
             packages: @js($packages),
             formatRupiah(n) { return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(n) || 0); },
@@ -49,9 +61,30 @@
                 if (item.status_persetujuan === 'menunggu') return 'Menunggu Owner';
                 if (item.status_persetujuan === 'ditolak') return 'Ditolak';
                 return null;
+            },
+            get filteredCategories() {
+                const q = this.categorySearch.trim().toLowerCase();
+                return !q ? this.categoryItems : this.categoryItems.filter((c) => c.name.toLowerCase().includes(q));
+            },
+            get catFormAction() {
+                return this.editingCategory ? this.editingCategory.update_url : '{{ route('admin.categories.store') }}';
+            },
+            openCreateCategory() {
+                this.editingCategory = null;
+                this.catFormName = '';
+                this.catFormModal = true;
+            },
+            openEditCategory(item) {
+                this.editingCategory = item;
+                this.catFormName = item.name;
+                this.catFormModal = true;
+            },
+            closeCategoryForm() {
+                this.catFormModal = false;
+                this.editingCategory = null;
             }
         }"
-        @keydown.escape.window="catModal = false; deleteItem = null"
+        @keydown.escape.window="closeCategoryForm(); deleteCategory = null; deleteItem = null"
         class="space-y-6"
     >
         {{-- Flash Messages --}}
@@ -75,6 +108,7 @@
             </div>
         @endif
 
+        <div x-show="tab !== 'categories'" class="space-y-6">
         {{-- Header & Switcher Daftar Menu / Paket Menu --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -112,9 +146,10 @@
             </div>
 
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-                @if ($canCreateCategory)
-                    <button @click="catModal = true" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] active:scale-95 text-[#1B3800] font-sans text-xs font-extrabold transition-all cursor-pointer">
-                        + Tambah Kategori
+                @if ($canManageCategories)
+                    <button @click="tab = 'categories'; categorySearch = ''" type="button" class="col-span-2 sm:col-span-1 w-full sm:w-auto text-center inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 bg-[#F4F6EE] hover:bg-[#D7F59E] active:scale-95 text-[#1B3800] font-sans text-xs font-extrabold transition-all cursor-pointer">
+                        <iconify-icon icon="lucide:tags" width="15" height="15"></iconify-icon>
+                        <span>Kelola Kategori</span>
                     </button>
                 @endif
                 @if ($canCreateMenu)
@@ -249,18 +284,133 @@
             </div>
         </div>
 
-        {{-- Modal Tambah Kategori --}}
+        </div>
+
+        {{-- Daftar Kategori --}}
+        <div x-cloak x-show="tab === 'categories'" class="space-y-6">
+            <button @click="tab = 'menus'" type="button" class="inline-flex items-center gap-1.5 text-xs font-body font-semibold text-slate-600 hover:text-[#1B3800] transition-colors cursor-pointer">
+                <iconify-icon icon="lucide:arrow-left" width="15" height="15"></iconify-icon>
+                <span>Kembali ke Manajemen Menu &amp; Paket</span>
+            </button>
+
+            <div>
+                <h1 class="font-sans text-2xl sm:text-3xl font-extrabold text-[#1B3800] tracking-tight">Daftar Kategori</h1>
+                <p class="mt-0.5 font-body text-xs sm:text-sm text-slate-600">Kelola daftar kategori yang digunakan untuk mengelompokkan menu dan paket di katalog.</p>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-2 flex-1">
+                    <div class="relative flex-1 sm:max-w-xs">
+                        <iconify-icon icon="lucide:search" width="15" height="15" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></iconify-icon>
+                        <input x-model="categorySearch" type="search" placeholder="Cari nama kategori..." class="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F6EE] text-xs focus:outline-none focus:ring-2 focus:ring-[#94DD22]">
+                    </div>
+                    <span class="px-3.5 py-2 rounded-full bg-[#F4F6EE] text-xs font-bold text-[#1B3800] whitespace-nowrap" x-text="`Total ${categoryItems.length} kategori`"></span>
+                </div>
+
+                @if ($canCreateCategory)
+                    <button @click="openCreateCategory()" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#94DD22] hover:bg-[#83CA10] active:scale-95 text-[#1B3800] font-sans text-xs font-extrabold transition-all cursor-pointer">
+                        <iconify-icon icon="lucide:plus" width="15" height="15"></iconify-icon>
+                        <span>Tambah Kategori</span>
+                    </button>
+                @endif
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[600px]">
+                    <thead>
+                        <tr class="bg-[#F4F6EE] text-[#1B3800] font-sans text-xs font-bold">
+                            <th class="py-3.5 px-5 w-20">No</th>
+                            <th class="py-3.5 px-4">Nama Kategori</th>
+                            <th class="py-3.5 px-4">Jumlah Menu</th>
+                            <th class="py-3.5 px-5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 font-body text-xs">
+                        <template x-for="(item, index) in filteredCategories" :key="item.id">
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="py-3.5 px-5 font-semibold text-slate-500" x-text="index + 1"></td>
+                                <td class="py-3.5 px-4 font-sans font-bold text-[#1B3800]" x-text="item.name"></td>
+                                <td class="py-3.5 px-4 text-slate-600" x-text="item.count_label"></td>
+                                <td class="py-3.5 px-5 space-x-1.5 whitespace-nowrap text-right">
+                                    @if ($canUpdateCategory)
+                                        <button @click="openEditCategory(item)" type="button" class="px-3.5 py-1 rounded-full border border-slate-200 hover:bg-[#F4F6EE] hover:border-[#1B3800]/40 active:bg-[#D7F59E] active:border-[#1B3800] active:scale-95 text-xs font-bold text-[#1B3800] transition-all duration-150 cursor-pointer">Edit</button>
+                                    @endif
+                                    @if ($canDeleteCategory)
+                                        <button @click="deleteCategory = item" type="button" class="px-3.5 py-1 rounded-full border border-red-200 hover:bg-red-50 hover:border-red-300 active:bg-red-100 active:border-red-400 active:scale-95 text-xs font-bold text-red-600 transition-all duration-150 cursor-pointer">Hapus</button>
+                                    @endif
+                                    @if (! $canUpdateCategory && ! $canDeleteCategory)
+                                        <span class="text-[11px] text-slate-400">Hanya Lihat</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="filteredCategories.length === 0">
+                            <td colspan="4" class="py-10 px-5 text-center text-slate-500">Belum ada kategori yang cocok dengan pencarian.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {{-- Popup Tambah / Edit Kategori --}}
         <template x-teleport="body">
-            <div x-cloak x-show="catModal" x-transition.opacity @click.self="catModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-                <form action="{{ route('admin.categories.store') }}" method="POST" x-show="catModal" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div x-cloak x-show="catFormModal" x-transition.opacity @click.self="closeCategoryForm()" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+                <form
+                    :action="catFormAction"
+                    method="POST"
+                    x-show="catFormModal"
+                    x-transition
+                    class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4"
+                >
                     @csrf
-                    <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Tambah Kategori Menu</h3>
-                    <input name="nama_kategori" type="text" required placeholder="Contoh: Minuman Dingin" class="w-full px-4 py-2.5 rounded-full border border-slate-300 text-xs focus:outline-none focus:border-[#94DD22]">
+                    <input type="hidden" name="_method" :value="editingCategory ? 'PUT' : 'POST'">
+                    <input type="hidden" name="_edit_id" :value="editingCategory?.id ?? ''">
+
+                    <div>
+                        <h3 class="font-sans text-lg font-extrabold text-[#1B3800]" x-text="editingCategory ? 'Edit Kategori' : 'Tambah Kategori'"></h3>
+                        <p class="mt-0.5 font-body text-xs text-slate-600">Masukkan nama kategori untuk mengelompokkan menu atau produk.</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="nama_kategori" class="block font-sans text-xs font-bold text-[#1B3800]">Nama Kategori</label>
+                        <input
+                            id="nama_kategori"
+                            x-model="catFormName"
+                            name="nama_kategori"
+                            type="text"
+                            required
+                            maxlength="100"
+                            placeholder="Contoh: Minuman Signature"
+                            class="w-full px-4 py-2.5 rounded-full border border-slate-300 text-xs font-body focus:outline-none focus:border-[#94DD22] @error('nama_kategori') border-red-400 @enderror"
+                        >
+                        @error('nama_kategori')
+                            <p class="text-[11px] font-body text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
                     <div class="grid grid-cols-2 gap-2.5">
-                        <button @click="catModal = false" type="button" class="py-2.5 rounded-full border border-slate-300 text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
-                        <button type="submit" class="py-2.5 rounded-full bg-[#1B3800] text-xs font-bold text-white cursor-pointer">Simpan</button>
+                        <button @click="closeCategoryForm()" type="button" class="py-2.5 rounded-full border border-slate-300 text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
+                        <button type="submit" class="py-2.5 rounded-full bg-[#94DD22] hover:bg-[#83CA10] active:scale-95 text-xs font-extrabold text-[#1B3800] transition-all cursor-pointer" x-text="editingCategory ? 'Simpan Perubahan' : 'Simpan Kategori'"></button>
                     </div>
                 </form>
+            </div>
+        </template>
+
+        {{-- Modal Konfirmasi Hapus Kategori --}}
+        <template x-teleport="body">
+            <div x-cloak x-show="deleteCategory" x-transition.opacity @click.self="deleteCategory = null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+                <div x-show="deleteCategory" x-transition class="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl space-y-4">
+                    <h3 class="font-sans text-lg font-extrabold text-[#1B3800]">Hapus Kategori?</h3>
+                    <p class="font-body text-xs text-slate-600">Kategori <strong x-text="deleteCategory?.name"></strong> akan dihapus jika tidak ada menu atau paket yang menggunakan kategori ini.</p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button @click="deleteCategory = null" type="button" class="py-2.5 rounded-full border border-slate-300 font-sans text-xs font-bold text-[#1B3800] cursor-pointer">Batal</button>
+                        <form :action="deleteCategory?.delete_url" method="POST" class="w-full">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="w-full py-2.5 rounded-full bg-red-600 hover:bg-red-700 font-sans text-xs font-bold text-white cursor-pointer">Ya, Hapus</button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </template>
 

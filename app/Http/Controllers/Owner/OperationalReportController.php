@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
+use App\Models\DetailTransaksiMenu;
 use App\Models\Ruangan;
 use App\Models\Transaksi;
 use App\Services\AuditLogService;
@@ -44,6 +45,7 @@ class OperationalReportController extends Controller
             'roomReports' => $reportData['roomReports'],
             'masterRooms' => $reportData['masterRooms'],
             'bookingEvents' => $reportData['bookingEvents'],
+            'menuEvents' => $reportData['menuEvents'] ?? [],
             'visitorEvents' => $reportData['visitorEvents'] ?? [],
             'visitorFirstDates' => $reportData['visitorFirstDates'] ?? [],
             'visitorAllCounts' => $reportData['visitorAllCounts'] ?? [],
@@ -373,6 +375,7 @@ class OperationalReportController extends Controller
         if ($includeEvents) {
             $data['masterRooms'] = array_values($roomsById);
             $data['bookingEvents'] = $allEvents;
+            $data['menuEvents'] = $this->buildMenuTelemetry($tz);
             $visitorBundle = $this->buildVisitorTelemetry($tz);
             $data['visitorEvents'] = $visitorBundle['events'];
             $data['visitorFirstDates'] = $visitorBundle['firstDates'];
@@ -380,6 +383,77 @@ class OperationalReportController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * Kumpulkan detail pemesanan menu F&B per saluran (Dine-In/Cafe, Add-On Ruangan, Takeaway).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function buildMenuTelemetry(string $tz): array
+    {
+        $details = DetailTransaksiMenu::query()
+            ->with([
+                'transaksi',
+                'menu.kategori',
+                'paketMenu',
+            ])
+            ->whereHas('transaksi', function ($q) {
+                $q->whereIn('status_transaksi', ['terkonfirmasi', 'checkin', 'selesai']);
+            })
+            ->orderByDesc('id_detail_menu')
+            ->get();
+
+        $events = [];
+        foreach ($details as $detail) {
+            $trx = $detail->transaksi;
+            if ($trx === null) {
+                continue;
+            }
+
+            $snapshot = is_array($trx->snapshot_harga) ? $trx->snapshot_harga : [];
+            $serviceType = Str::lower((string) ($snapshot['service_type'] ?? ''));
+            $lokasiAntar = Str::lower((string) ($snapshot['lokasi_antar'] ?? $snapshot['lokasi_layanan'] ?? $snapshot['area_layanan'] ?? ''));
+
+            if (
+                ($trx->id_ruangan !== null && (int) $trx->subtotal_ruangan > 0)
+                || $serviceType === 'cowork'
+                || str_contains($lokasiAntar, 'cowork')
+                || str_contains($lokasiAntar, 'ruang')
+            ) {
+                $channel = 'room_addon';
+            } elseif ($serviceType === 'takeaway' || str_contains($lokasiAntar, 'takeaway')) {
+                $channel = 'takeaway';
+            } else {
+                $channel = 'dine_in';
+            }
+
+            $name = (string) ($detail->menu?->nama_menu ?? $detail->paketMenu?->nama_paket ?? $detail->nama_item_saat_pesan ?? 'Menu');
+            $category = (string) ($detail->menu?->kategori?->nama_kategori ?? ($detail->id_paket_menu ? 'Paket Menu' : 'Lainnya'));
+
+            if ($detail->id_menu) {
+                $itemKey = 'menu-'.(int) $detail->id_menu;
+            } elseif ($detail->id_paket_menu) {
+                $itemKey = 'paket-'.(int) $detail->id_paket_menu;
+            } else {
+                $itemKey = 'name-'.Str::slug($name);
+            }
+
+            $dt = ($trx->tanggal_dibuat ?? $trx->waktu_mulai)?->copy()->timezone($tz);
+            $dateYmd = $dt ? $dt->format('Y-m-d') : '';
+
+            $events[] = [
+                'item_key' => $itemKey,
+                'name' => $name,
+                'category' => $category,
+                'date' => $dateYmd,
+                'channel' => $channel,
+                'qty' => (int) $detail->jumlah,
+                'revenue' => (int) $detail->subtotal,
+            ];
+        }
+
+        return $events;
     }
 
     /**
