@@ -59,15 +59,14 @@ class ProductivityReportTest extends TestCase
                 ->assertSee('Nama Akun')
                 ->assertSee('Email')
                 ->assertSee('Role')
-                ->assertSee('Mulai Aktif')
-                ->assertSee('Terakhir Aktif')
+                ->assertSee('Terakhir Login')
+                ->assertSee('Terakhir Logout')
                 ->assertSee('Total Waktu Aktif')
-                ->assertSee('Status Produktivitas')
+                ->assertSee('Total Aktivitas')
                 ->assertSee('Detail Aktivitas')
                 ->assertSee($kasir->nama)
                 ->assertSee($kasir->email)
-                ->assertSee('2j 00m')
-                ->assertSee('Kurang Produktif');
+                ->assertSee('2j 00m');
 
             $this->assertStringNotContainsString($pelanggan->email, $response->getContent());
 

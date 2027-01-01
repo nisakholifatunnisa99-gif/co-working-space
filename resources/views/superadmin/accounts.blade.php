@@ -847,46 +847,46 @@
                         </p>
 
                         {{-- Pilih Shift Kasir (muncul otomatis saat memilih Role Kasir) --}}
-                        <div x-cloak x-show="isKasirRole" x-transition class="rounded-2xl border-2 border-[#94DD22] bg-white p-4 space-y-3">
+                        <div x-cloak x-show="isKasirRole" x-transition class="rounded-[22px] border-2 border-[#86D92B] bg-white p-4 sm:p-5 space-y-3.5">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
-                                    <h4 class="font-sans text-sm font-extrabold text-[#1B3800]">
+                                    <h4 class="font-sans text-[15px] font-extrabold text-[#1B3800] leading-tight">
                                         Pilih Shift Kasir <span class="text-red-600">*</span>
                                     </h4>
-                                    <p class="mt-0.5 font-body text-[11px] text-slate-500 leading-relaxed">
+                                    <p class="mt-1 font-body text-[11px] text-slate-500 leading-relaxed">
                                         Centang satu atau lebih shift yang tersedia untuk kasir ini.
                                     </p>
                                 </div>
                                 <span
-                                    class="px-3 py-1 rounded-full bg-[#D7F59E] text-[#1B3800] font-sans text-[11px] font-extrabold whitespace-nowrap shrink-0"
+                                    class="inline-flex items-center px-3 py-1 rounded-full bg-[#DDF8A8] text-[#1B3800] font-sans text-[12px] font-extrabold whitespace-nowrap shrink-0"
                                     x-text="`${(form.kasir_shifts || []).length} Dipilih`"
                                 ></span>
                             </div>
 
-                            <div class="space-y-2.5">
+                            <div class="space-y-3">
                                 <template x-for="shiftOpt in availableShifts" :key="shiftOpt.id || shiftOpt.nama_shift">
                                     <button
                                         type="button"
                                         @click="toggleKasirShift(shiftOpt)"
                                         :aria-pressed="isShiftSelected(shiftOpt) ? 'true' : 'false'"
-                                        :class="isShiftSelected(shiftOpt) ? 'border-[#94DD22] bg-[#F4FBE8]' : 'border-slate-200 bg-[#F8FAF6] hover:border-slate-300'"
-                                        class="w-full flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors cursor-pointer"
+                                        :class="isShiftSelected(shiftOpt) ? 'border-[#8BDD2D] bg-[#F4FAEA] shadow-[inset_0_0_0_1px_rgba(139,221,45,0.18)]' : 'border-slate-300/80 bg-[#F7F8F5] hover:border-slate-400/70'"
+                                        class="w-full flex items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all cursor-pointer"
                                     >
                                         <div class="flex items-center gap-3 min-w-0">
                                             <span
-                                                :class="isShiftSelected(shiftOpt) ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-transparent border-slate-200'"
-                                                class="w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors"
+                                                :class="isShiftSelected(shiftOpt) ? 'bg-[#1B3800] text-white border-[#1B3800]' : 'bg-white text-transparent border-slate-300'"
+                                                class="w-[18px] h-[18px] rounded-full border-[1.5px] inline-flex items-center justify-center shrink-0 transition-colors"
                                             >
-                                                <iconify-icon icon="lucide:check" width="12" height="12" class="block"></iconify-icon>
+                                                <iconify-icon icon="lucide:check" width="11" height="11" class="block"></iconify-icon>
                                             </span>
                                             <div class="min-w-0">
-                                                <p class="font-sans text-xs font-extrabold text-[#1B3800]" x-text="shiftOpt.nama_shift"></p>
-                                                <p class="font-body text-[11px] text-slate-500" x-text="`${shiftOpt.jam_mulai} – ${shiftOpt.jam_akhir}`"></p>
+                                                <p class="font-sans text-[13px] font-extrabold text-[#1B3800] leading-tight" x-text="shiftOpt.nama_shift"></p>
+                                                <p class="mt-0.5 font-body text-[12px] text-slate-500 leading-tight" x-text="`${shiftOpt.jam_mulai} - ${shiftOpt.jam_akhir}`"></p>
                                             </div>
                                         </div>
                                         <span
-                                            :class="isShiftSelected(shiftOpt) ? 'bg-[#D7F59E] text-[#1B3800]' : 'bg-slate-200/70 text-slate-500'"
-                                            class="px-2.5 py-0.5 rounded-full font-sans text-[11px] font-bold shrink-0"
+                                            :class="isShiftSelected(shiftOpt) ? 'bg-[#DDF8A8] text-[#1B3800]' : 'bg-slate-200/70 text-slate-500'"
+                                            class="px-3 py-1 rounded-full font-sans text-[12px] font-bold shrink-0"
                                             x-text="isShiftSelected(shiftOpt) ? 'Aktif' : 'Opsional'"
                                         ></span>
                                     </button>
